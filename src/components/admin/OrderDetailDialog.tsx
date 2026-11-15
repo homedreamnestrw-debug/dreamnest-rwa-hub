@@ -7,6 +7,7 @@ import { Separator } from "@/components/ui/separator";
 import { MapPin, Phone, Mail, User, StickyNote, Package, MessageCircle, Truck, Mailbox, Save } from "lucide-react";
 import { loadStaffNames } from "@/lib/staffNames";
 import { useBranchName } from "@/components/admin/BranchFilter";
+import { OrderSourceDialog, sourceLabel } from "@/components/admin/orders/OrderSourcePicker";
 
 interface OrderDetailDialogProps {
   orderId: string | null;
@@ -20,6 +21,9 @@ export function OrderDetailDialog({ orderId, open, onOpenChange }: OrderDetailDi
   const [loading, setLoading] = useState(false);
   const [staffNames, setStaffNames] = useState<Record<string, string>>({});
   const branchName = useBranchName();
+  const [editSource, setEditSource] = useState(false);
+  const [referrer, setReferrer] = useState<{ user_id: string; full_name: string | null } | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (!orderId || !open) return;
@@ -28,13 +32,18 @@ export function OrderDetailDialog({ orderId, open, onOpenChange }: OrderDetailDi
     Promise.all([
       supabase.from("orders").select("*").eq("id", orderId).single(),
       supabase.from("order_items").select("*, product:products(name, images, sku), variant:product_variants(variant_name, sku, attributes)").eq("order_id", orderId),
-    ]).then(([orderRes, itemsRes]) => {
+    ]).then(async ([orderRes, itemsRes]) => {
       setOrder(orderRes.data);
+      const rid = (orderRes.data as any)?.referrer_id;
+      if (rid) {
+        const { data: rp } = await supabase.from("profiles").select("user_id, full_name").eq("user_id", rid).maybeSingle();
+        setReferrer(rp ?? null);
+      } else setReferrer(null);
       setItems(itemsRes.data || []);
       setLoading(false);
     });
     loadStaffNames().then(setStaffNames);
-  }, [orderId, open]);
+  }, [orderId, open, reload]);
 
   const formatRWF = (n: number) =>
     new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(n);
@@ -100,6 +109,13 @@ export function OrderDetailDialog({ orderId, open, onOpenChange }: OrderDetailDi
                     <span>Served by {staffNames[order.served_by] || "Staff"}</span>
                   </div>
                 )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <MessageCircle className="h-4 w-4 text-muted-foreground" />
+                  <span>Source: <strong>{sourceLabel(order.order_source)}</strong>
+                    {order.order_source === "referral" && referrer && <> — referred by {referrer.full_name || "Customer"}{order.referral_points_awarded > 0 && ` (+${order.referral_points_awarded} pts)`}</>}
+                  </span>
+                  <Button size="sm" variant="outline" className="h-7" onClick={() => setEditSource(true)}>Edit source</Button>
+                </div>
                 {order.location_id && (
                   <div className="flex items-center gap-2">
                     <MapPin className="h-4 w-4 text-muted-foreground" />
@@ -263,6 +279,16 @@ export function OrderDetailDialog({ orderId, open, onOpenChange }: OrderDetailDi
           </div>
         ) : null}
       </DialogContent>
+      <OrderSourceDialog
+        open={editSource}
+        onOpenChange={setEditSource}
+        orderId={order?.id ?? null}
+        orderTotal={Number(order?.total ?? 0)}
+        customerId={order?.customer_id}
+        initialSource={order?.order_source}
+        initialReferrer={referrer}
+        onSaved={() => setReload((r) => r + 1)}
+      />
     </Dialog>
   );
 }

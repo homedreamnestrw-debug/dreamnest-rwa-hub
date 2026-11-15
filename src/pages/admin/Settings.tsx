@@ -42,6 +42,8 @@ export default function Settings() {
     logo_url: "",
     loyalty_points_rate: 1,
     loyalty_redemption_rate: 0.5,
+    referral_points_enabled: true,
+    referral_points_percent: 1,
     smtp_host: "",
     smtp_port: 587,
     smtp_user: "",
@@ -70,6 +72,8 @@ export default function Settings() {
         logo_url: data.logo_url || "",
         loyalty_points_rate: Number(data.loyalty_points_rate),
         loyalty_redemption_rate: Number(data.loyalty_redemption_rate),
+        referral_points_enabled: (data as any).referral_points_enabled ?? true,
+        referral_points_percent: Number((data as any).referral_points_percent ?? 1),
         smtp_host: data.smtp_host || "",
         smtp_port: data.smtp_port || 587,
         smtp_user: data.smtp_user || "",
@@ -116,6 +120,8 @@ export default function Settings() {
       logo_url: form.logo_url || null,
       loyalty_points_rate: form.loyalty_points_rate,
       loyalty_redemption_rate: form.loyalty_redemption_rate,
+      referral_points_enabled: form.referral_points_enabled,
+      referral_points_percent: form.referral_points_percent,
       smtp_host: form.smtp_host || null,
       smtp_port: form.smtp_port || null,
       smtp_user: form.smtp_user || null,
@@ -154,7 +160,7 @@ export default function Settings() {
     return <div className="flex items-center justify-center py-16 text-muted-foreground">Loading settings...</div>;
   }
 
-  const f = (key: keyof typeof form, value: string | number) => setForm({ ...form, [key]: value });
+  const f = (key: keyof typeof form, value: string | number | boolean) => setForm({ ...form, [key]: value });
   const wc = (key: string, value: string) => setWebsiteContent((prev) => ({ ...prev, [key]: value }));
 
   const contentField = (key: string, label: string, multiline = false) => (
@@ -264,6 +270,17 @@ export default function Settings() {
                   <Label>Redemption Rate</Label>
                   <Input type="number" step="0.01" value={form.loyalty_redemption_rate} onChange={(e) => f("loyalty_redemption_rate", +e.target.value)} />
                   <p className="text-xs text-muted-foreground mt-1">RWF value per 1 point redeemed</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4 border-t pt-4">
+                <div className="flex items-center gap-2">
+                  <input id="refpts" type="checkbox" checked={form.referral_points_enabled} onChange={(e) => f("referral_points_enabled", e.target.checked)} />
+                  <Label htmlFor="refpts">Enable referral points</Label>
+                </div>
+                <div>
+                  <Label>Referral reward (% of order total)</Label>
+                  <Input type="number" step="0.1" min="0" value={form.referral_points_percent} onChange={(e) => f("referral_points_percent", +e.target.value)} />
+                  <p className="text-xs text-muted-foreground mt-1">Points given to the person who referred a sale</p>
                 </div>
               </div>
             </CardContent>

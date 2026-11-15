@@ -28,6 +28,7 @@ import { buildOrderInvoicePdfFromData } from "@/lib/receiptUtils";
 import type { Database } from "@/integrations/supabase/types";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ProductThumb } from "@/components/ui/product-thumb";
+import { OrderSourceDialog } from "@/components/admin/orders/OrderSourcePicker";
 
 type PaymentMethod = Database["public"]["Enums"]["payment_method"];
 
@@ -97,6 +98,7 @@ export default function POS() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [submitting, setSubmitting] = useState(false);
   const [receiptOrder, setReceiptOrder] = useState<CompletedOrder | null>(null);
+  const [sourcePrompt, setSourcePrompt] = useState<{ id: string; total: number; customerId: string | null } | null>(null);
   const [receiptFormat, setReceiptFormat] = useState<"thermal" | "a4">("thermal");
   const [customerNote, setCustomerNote] = useState("");
   const [selectedLocation, setSelectedLocation] = useState<string>("");
@@ -714,6 +716,7 @@ export default function POS() {
       // Sale fully committed — clear rollback id so the catch below doesn't undo it
       createdOrderId = null;
 
+      setSourcePrompt({ id: order.id, total: Math.max(0, total), customerId: selectedCustomer?.user_id || null });
       setReceiptOrder({
         order_number: order.order_number,
         items: [...cart],
@@ -1558,6 +1561,13 @@ export default function POS() {
           )}
         </div>
       )}
+      <OrderSourceDialog
+        open={!!sourcePrompt}
+        onOpenChange={(o) => { if (!o) setSourcePrompt(null); }}
+        orderId={sourcePrompt?.id ?? null}
+        orderTotal={sourcePrompt?.total ?? 0}
+        customerId={sourcePrompt?.customerId}
+      />
     </>
   );
 }

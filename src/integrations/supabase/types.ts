@@ -119,6 +119,8 @@ export type Database = {
           receipt_footer: string | null
           receipt_header: string | null
           receipt_logo_url: string | null
+          referral_points_enabled: boolean
+          referral_points_percent: number
           shop_enabled: boolean
           smtp_host: string | null
           smtp_port: number | null
@@ -146,6 +148,8 @@ export type Database = {
           receipt_footer?: string | null
           receipt_header?: string | null
           receipt_logo_url?: string | null
+          referral_points_enabled?: boolean
+          referral_points_percent?: number
           shop_enabled?: boolean
           smtp_host?: string | null
           smtp_port?: number | null
@@ -173,6 +177,8 @@ export type Database = {
           receipt_footer?: string | null
           receipt_header?: string | null
           receipt_logo_url?: string | null
+          referral_points_enabled?: boolean
+          referral_points_percent?: number
           shop_enabled?: boolean
           smtp_host?: string | null
           smtp_port?: number | null
@@ -1143,11 +1149,14 @@ export type Database = {
           marketing_opt_in: boolean
           notes: string | null
           order_number: number
+          order_source: string | null
           payment_approved: boolean
           payment_approved_at: string | null
           payment_approved_by: string | null
           payment_method: Database["public"]["Enums"]["payment_method"] | null
           payment_status: Database["public"]["Enums"]["payment_status"]
+          referral_points_awarded: number
+          referrer_id: string | null
           save_info: boolean
           served_by: string | null
           shipping_address: string | null
@@ -1172,11 +1181,14 @@ export type Database = {
           marketing_opt_in?: boolean
           notes?: string | null
           order_number?: number
+          order_source?: string | null
           payment_approved?: boolean
           payment_approved_at?: string | null
           payment_approved_by?: string | null
           payment_method?: Database["public"]["Enums"]["payment_method"] | null
           payment_status?: Database["public"]["Enums"]["payment_status"]
+          referral_points_awarded?: number
+          referrer_id?: string | null
           save_info?: boolean
           served_by?: string | null
           shipping_address?: string | null
@@ -1201,11 +1213,14 @@ export type Database = {
           marketing_opt_in?: boolean
           notes?: string | null
           order_number?: number
+          order_source?: string | null
           payment_approved?: boolean
           payment_approved_at?: string | null
           payment_approved_by?: string | null
           payment_method?: Database["public"]["Enums"]["payment_method"] | null
           payment_status?: Database["public"]["Enums"]["payment_status"]
+          referral_points_awarded?: number
+          referrer_id?: string | null
           save_info?: boolean
           served_by?: string | null
           shipping_address?: string | null
@@ -2222,6 +2237,10 @@ export type Database = {
       reject_order_payment: {
         Args: { order_id: string; rejection_note?: string }
         Returns: undefined
+      }
+      set_order_source: {
+        Args: { p_order_id: string; p_referrer?: string; p_source: string }
+        Returns: number
       }
       transfer_stock: {
         Args: {
