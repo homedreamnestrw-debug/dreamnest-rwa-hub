@@ -22,3 +22,8 @@
 ## PhotoRoom image polishing
 - [x] PhotoRoom background removal with cached cutouts (Products editor + Creative Studio)
 - [x] Clean up stored cutouts when a product is permanently deleted
+
+## Order and receipt cancellation
+- [x] Database synchronization, required reason, safe stock restoration, historical receipt backfill
+- [ ] Cancellation dialog in Orders and Invoices, paid-document cancellation, manager email alert
+- [ ] Verify stock restoration, email delivery, and preview behavior end to end

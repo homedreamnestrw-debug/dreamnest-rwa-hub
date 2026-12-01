@@ -17,6 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { downloadInvoicePdf, shareInvoiceOnWhatsApp } from "@/lib/receiptUtils";
 import { InvoicePreview } from "@/components/admin/InvoicePreview";
+import { CancellationDialog, type CancellationTarget } from "@/components/admin/CancellationDialog";
 import { loadStaffNames } from "@/lib/staffNames";
 import { BranchFilter, useBranchName } from "@/components/admin/BranchFilter";
 import { toast } from "@/hooks/use-toast";
@@ -32,6 +33,8 @@ type InvoiceRow = Invoice & {
   _order_channel?: "online" | "in_store" | null;
   _order_number?: number | null;
   _order_id?: string | null;
+  _order_payment_approved?: boolean;
+  _order_stock_reverted?: boolean;
 };
 
 const docTypes = Constants.public.Enums.document_type;
@@ -67,6 +70,7 @@ export default function Invoices() {
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [viewing, setViewing] = useState<InvoiceRow | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<InvoiceRow | null>(null);
   const [editing, setEditing] = useState<Invoice | null>(null);
   const [auditLog, setAuditLog] = useState<any[]>([]);
   const [showAudit, setShowAudit] = useState(false);
@@ -125,7 +129,7 @@ export default function Invoices() {
     // Fetch orders so we can auto-list those without an invoice/receipt yet
     const { data: orderData } = await supabase
       .from("orders")
-      .select("id, order_number, channel, total, subtotal, tax_amount, discount_amount, status, payment_status, payment_approved, notes, created_at, customer_id, served_by, location_id")
+      .select("id, order_number, channel, total, subtotal, tax_amount, discount_amount, status, payment_status, payment_approved, stock_reverted, notes, created_at, customer_id, served_by, location_id")
       .order("created_at", { ascending: false });
 
     const billedOrderIds = new Set((invoiceData || []).filter(i => i.order_id).map(i => i.order_id as string));
@@ -163,6 +167,8 @@ export default function Invoices() {
           _order_channel: o.channel,
           _order_number: o.order_number,
           _order_id: o.id,
+          _order_payment_approved: o.payment_approved,
+          _order_stock_reverted: o.stock_reverted,
         } as InvoiceRow;
       });
 
@@ -173,6 +179,8 @@ export default function Invoices() {
         _order_channel: (o?.channel as "online" | "in_store" | null) ?? null,
         _order_number: o?.order_number ?? null,
         _order_id: o?.id ?? null,
+        _order_payment_approved: o?.payment_approved ?? false,
+        _order_stock_reverted: o?.stock_reverted ?? false,
       } as InvoiceRow;
     });
 
@@ -275,6 +283,10 @@ export default function Invoices() {
 
   const updateStatus = async (id: string, status: Invoice["status"]) => {
     const invoice = invoices.find(i => i.id === id);
+    if (status === "cancelled") {
+      if (invoice) setCancelTarget(invoice);
+      return;
+    }
     const update: any = { status };
     if (status === "paid") update.paid_at = new Date().toISOString();
     const { error } = await supabase.from("invoices").update(update).eq("id", id);
@@ -322,6 +334,12 @@ export default function Invoices() {
 
   const handleSaveEdit = async () => {
     if (!editing) return;
+    if (editForm.status === "cancelled" && editing.status !== "cancelled") {
+      const target = invoices.find((item) => item.id === editing.id) || editing;
+      setEditing(null);
+      setCancelTarget(target);
+      return;
+    }
     if (editLineItems.length === 0) { toast({ title: "Add at least one line item", variant: "destructive" }); return; }
     if (editLineItems.some(it => !it.description.trim())) { toast({ title: "All items need a description", variant: "destructive" }); return; }
 
@@ -505,9 +523,8 @@ export default function Invoices() {
     if (id) updateStatus(id, "sent");
   };
 
-  const handleCancel = async (row: InvoiceRow) => {
-    const id = await resolveRealId(row);
-    if (id) updateStatus(id, "cancelled");
+  const handleCancel = (row: InvoiceRow) => {
+    setCancelTarget(row);
   };
 
   const handleEdit = async (row: InvoiceRow) => {
@@ -554,6 +571,17 @@ export default function Invoices() {
     pos: invoices.filter(i => i._order_channel === "in_store").length,
     manual: invoices.filter(i => !i._order_channel && !i.order_id).length,
   };
+
+  const cancellationDialogTarget: CancellationTarget | null = cancelTarget ? {
+    orderId: cancelTarget._order_id || cancelTarget.order_id,
+    invoiceId: cancelTarget._virtual ? null : cancelTarget.id,
+    reference: cancelTarget.document_number,
+    order: (cancelTarget._order_id || cancelTarget.order_id) ? {
+      channel: cancelTarget._order_channel,
+      payment_approved: cancelTarget._order_payment_approved,
+      stock_reverted: cancelTarget._order_stock_reverted,
+    } : null,
+  } : null;
 
   return (
     <div className="space-y-6">
@@ -906,6 +934,7 @@ export default function Invoices() {
           {viewing && (
             <div className="space-y-4">
               <InvoicePreview
+                key={`${viewing.id}-${viewing.status}-${viewing.updated_at}`}
                 invoiceId={viewing._virtual ? null : viewing.id}
                 fallback={{
                   document_number: viewing.document_number,
@@ -925,6 +954,8 @@ export default function Invoices() {
                   client_phone: (viewing as any).client_phone,
                   client_email: (viewing as any).client_email,
                   client_address: (viewing as any).client_address,
+                  cancellation_reason: viewing.cancellation_reason,
+                  cancelled_at: viewing.cancelled_at,
                 }}
               />
               <div className="flex gap-2 flex-wrap justify-end pt-2 border-t">
@@ -933,8 +964,8 @@ export default function Invoices() {
                 <Button size="sm" variant="outline" onClick={() => handleShare(viewing)}><Share2 className="h-3.5 w-3.5 mr-1" /> WhatsApp</Button>
                 {viewing.status === "draft" && <Button size="sm" onClick={() => { handleMarkSent(viewing); setViewing(null); }}>Mark as Sent</Button>}
                 {(viewing.status === "sent" || viewing.status === "overdue") && <Button size="sm" onClick={() => { handleMarkPaid(viewing); setViewing(null); }}>Mark as Paid</Button>}
-                {viewing.status !== "cancelled" && viewing.status !== "paid" && (
-                  <Button size="sm" variant="destructive" onClick={() => { handleCancel(viewing); setViewing(null); }}>Cancel</Button>
+                {viewing.status !== "cancelled" && (
+                  <Button size="sm" variant="destructive" onClick={() => handleCancel(viewing)}>Cancel</Button>
                 )}
               </div>
             </div>
@@ -1081,6 +1112,16 @@ export default function Invoices() {
           </ScrollArea>
         </DialogContent>
       </Dialog>
+
+      <CancellationDialog
+        target={cancellationDialogTarget}
+        onOpenChange={(open) => !open && setCancelTarget(null)}
+        onCancelled={() => {
+          setViewing((current) => current ? { ...current, status: "cancelled" } : current);
+          setCancelTarget(null);
+          fetchData();
+        }}
+      />
     </div>
   );
 }

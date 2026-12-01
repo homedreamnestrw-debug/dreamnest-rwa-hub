@@ -860,6 +860,10 @@ export type Database = {
       }
       invoices: {
         Row: {
+          cancellation_email_sent_at: string | null
+          cancellation_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
           client_address: string | null
           client_email: string | null
           client_name: string | null
@@ -884,6 +888,10 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          cancellation_email_sent_at?: string | null
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
           client_address?: string | null
           client_email?: string | null
           client_name?: string | null
@@ -908,6 +916,10 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          cancellation_email_sent_at?: string | null
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
           client_address?: string | null
           client_email?: string | null
           client_name?: string | null
@@ -1136,6 +1148,10 @@ export type Database = {
       }
       orders: {
         Row: {
+          cancellation_email_sent_at: string | null
+          cancellation_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
           channel: Database["public"]["Enums"]["sale_channel"]
           created_at: string
           customer_id: string | null
@@ -1162,12 +1178,18 @@ export type Database = {
           shipping_address: string | null
           shipping_city: string | null
           status: Database["public"]["Enums"]["order_status"]
+          stock_restored_at: string | null
+          stock_reverted: boolean
           subtotal: number
           tax_amount: number
           total: number
           updated_at: string
         }
         Insert: {
+          cancellation_email_sent_at?: string | null
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
           channel?: Database["public"]["Enums"]["sale_channel"]
           created_at?: string
           customer_id?: string | null
@@ -1194,12 +1216,18 @@ export type Database = {
           shipping_address?: string | null
           shipping_city?: string | null
           status?: Database["public"]["Enums"]["order_status"]
+          stock_restored_at?: string | null
+          stock_reverted?: boolean
           subtotal?: number
           tax_amount?: number
           total?: number
           updated_at?: string
         }
         Update: {
+          cancellation_email_sent_at?: string | null
+          cancellation_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
           channel?: Database["public"]["Enums"]["sale_channel"]
           created_at?: string
           customer_id?: string | null
@@ -1226,6 +1254,8 @@ export type Database = {
           shipping_address?: string | null
           shipping_city?: string | null
           status?: Database["public"]["Enums"]["order_status"]
+          stock_restored_at?: string | null
+          stock_reverted?: boolean
           subtotal?: number
           tax_amount?: number
           total?: number
@@ -2131,6 +2161,22 @@ export type Database = {
       }
       approve_order_payment: { Args: { order_id: string }; Returns: undefined }
       can_access_location: { Args: { _loc: string }; Returns: boolean }
+      cancel_invoice: {
+        Args: {
+          p_invoice_id: string
+          p_reason: string
+          p_restore_stock?: boolean
+        }
+        Returns: Json
+      }
+      cancel_order: {
+        Args: {
+          p_order_id: string
+          p_reason: string
+          p_restore_stock?: boolean
+        }
+        Returns: Json
+      }
       create_guest_order: {
         Args: { p_items: Json; p_order: Json }
         Returns: {
@@ -2237,6 +2283,10 @@ export type Database = {
       reject_order_payment: {
         Args: { order_id: string; rejection_note?: string }
         Returns: undefined
+      }
+      restore_order_stock: {
+        Args: { p_order_id: string; p_reason: string }
+        Returns: number
       }
       set_order_source: {
         Args: { p_order_id: string; p_referrer?: string; p_source: string }

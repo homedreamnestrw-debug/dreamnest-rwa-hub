@@ -9,6 +9,7 @@ import { Search, Eye, ArrowDownAZ, ArrowUpAZ } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { Constants } from "@/integrations/supabase/types";
 import { OrderDetailDialog } from "@/components/admin/OrderDetailDialog";
+import { CancellationDialog } from "@/components/admin/CancellationDialog";
 import { loadStaffNames } from "@/lib/staffNames";
 import { BranchFilter, useBranchName } from "@/components/admin/BranchFilter";
 import {
@@ -26,6 +27,7 @@ export default function Orders() {
   const [customTo, setCustomTo] = useState("");
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
+  const [cancelOrder, setCancelOrder] = useState<any | null>(null);
   const [staffNames, setStaffNames] = useState<Record<string, string>>({});
   const [branch, setBranch] = useState("all");
   const branchName = useBranchName();
@@ -44,6 +46,11 @@ export default function Orders() {
   useEffect(() => { fetchOrders(); }, []);
 
   const updateStatus = async (id: string, status: string) => {
+    if (status === "cancelled") {
+      const order = orders.find((item) => item.id === id);
+      if (order) setCancelOrder(order);
+      return;
+    }
     const { error } = await supabase.from("orders").update({ status: status as any }).eq("id", id);
     if (error) { toast({ title: "Error", description: error.message, variant: "destructive" }); return; }
     toast({ title: `Order updated to ${status}` });
@@ -291,6 +298,19 @@ export default function Orders() {
         orderId={detailOrderId}
         open={!!detailOrderId}
         onOpenChange={(open) => !open && setDetailOrderId(null)}
+        onOrderChanged={fetchOrders}
+      />
+      <CancellationDialog
+        target={cancelOrder ? {
+          orderId: cancelOrder.id,
+          reference: `Order #${cancelOrder.order_number}`,
+          order: cancelOrder,
+        } : null}
+        onOpenChange={(open) => !open && setCancelOrder(null)}
+        onCancelled={() => {
+          setCancelOrder(null);
+          fetchOrders();
+        }}
       />
     </div>
   );

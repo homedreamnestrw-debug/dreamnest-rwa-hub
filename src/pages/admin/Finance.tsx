@@ -12,6 +12,7 @@ import { Search, CheckCircle2, XCircle, Eye, Clock, ShieldCheck } from "lucide-r
 import { toast } from "@/hooks/use-toast";
 import { OrderDetailDialog } from "@/components/admin/OrderDetailDialog";
 import { autoCreateReceiptForOrder } from "@/lib/receiptUtils";
+import { sendCancellationEmail } from "@/lib/cancellationEmail";
 
 export default function Finance() {
   const [orders, setOrders] = useState<any[]>([]);
@@ -99,7 +100,17 @@ export default function Finance() {
     if (error) {
       toast({ title: "Error", description: error.message, variant: "destructive" });
     } else {
-      toast({ title: "Payment rejected", description: "Order has been cancelled." });
+      let managerAlertSent = false;
+      try {
+        managerAlertSent = await sendCancellationEmail({ orderId: rejectDialog.orderId });
+      } catch (e) {
+        console.error("Manager cancellation alert failed:", e);
+      }
+      toast({
+        title: managerAlertSent ? "Payment rejected" : "Payment rejected; manager email not sent",
+        description: managerAlertSent ? "Order cancelled and the manager was emailed." : "Order cancelled; check the Zoho email settings.",
+        variant: managerAlertSent ? undefined : "destructive",
+      });
       if (order) sendNotification(order, "rejected", rejectNote);
     }
     setProcessing(null);

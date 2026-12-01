@@ -4,24 +4,27 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { MapPin, Phone, Mail, User, StickyNote, Package, MessageCircle, Truck, Mailbox, Save } from "lucide-react";
+import { MapPin, Phone, Mail, User, StickyNote, Package, MessageCircle, Truck, Mailbox, Save, XCircle } from "lucide-react";
 import { loadStaffNames } from "@/lib/staffNames";
 import { useBranchName } from "@/components/admin/BranchFilter";
 import { OrderSourceDialog, sourceLabel } from "@/components/admin/orders/OrderSourcePicker";
+import { CancellationDialog } from "@/components/admin/CancellationDialog";
 
 interface OrderDetailDialogProps {
   orderId: string | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onOrderChanged?: () => void;
 }
 
-export function OrderDetailDialog({ orderId, open, onOpenChange }: OrderDetailDialogProps) {
+export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged }: OrderDetailDialogProps) {
   const [order, setOrder] = useState<any>(null);
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [staffNames, setStaffNames] = useState<Record<string, string>>({});
   const branchName = useBranchName();
   const [editSource, setEditSource] = useState(false);
+  const [showCancel, setShowCancel] = useState(false);
   const [referrer, setReferrer] = useState<{ user_id: string; full_name: string | null } | null>(null);
   const [reload, setReload] = useState(0);
 
@@ -186,11 +189,23 @@ export function OrderDetailDialog({ orderId, open, onOpenChange }: OrderDetailDi
                   <h3 className="text-sm font-medium text-muted-foreground mb-2">Order Notes</h3>
                   <div className="flex items-start gap-2 text-sm">
                     <StickyNote className="h-4 w-4 text-muted-foreground mt-0.5" />
-                    <p className="text-sm">{order.notes}</p>
+                    <p className="whitespace-pre-wrap text-sm">{order.notes}</p>
                   </div>
                 </div>
                 <Separator />
               </>
+            )}
+
+            {order.status === "cancelled" && (
+              <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+                <h3 className="font-medium text-destructive">Cancellation</h3>
+                <p className="mt-1 whitespace-pre-wrap">{order.cancellation_reason || "No reason recorded"}</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {order.cancelled_by ? `By ${staffNames[order.cancelled_by] || "Staff"} · ` : ""}
+                  {order.cancelled_at ? new Date(order.cancelled_at).toLocaleString() : "Date not recorded"}
+                  {order.stock_restored_at ? " · Stock returned" : ""}
+                </p>
+              </div>
             )}
 
             {/* Items */}
@@ -257,6 +272,13 @@ export function OrderDetailDialog({ orderId, open, onOpenChange }: OrderDetailDi
               Created: {new Date(order.created_at).toLocaleString()}
             </p>
 
+            {order.status !== "cancelled" && (
+              <Button variant="destructive" className="w-full gap-2" onClick={() => setShowCancel(true)}>
+                <XCircle className="h-4 w-4" />
+                Cancel order &amp; linked receipts
+              </Button>
+            )}
+
             {/* WhatsApp Button */}
             {order.guest_phone && (() => {
               const phone = order.guest_phone.replace(/[^0-9+]/g, "").replace(/^\+/, "");
@@ -287,7 +309,23 @@ export function OrderDetailDialog({ orderId, open, onOpenChange }: OrderDetailDi
         customerId={order?.customer_id}
         initialSource={order?.order_source}
         initialReferrer={referrer}
-        onSaved={() => setReload((r) => r + 1)}
+        onSaved={() => {
+          setReload((r) => r + 1);
+          onOrderChanged?.();
+        }}
+      />
+      <CancellationDialog
+        target={showCancel && order ? {
+          orderId: order.id,
+          reference: `Order #${order.order_number}`,
+          order,
+        } : null}
+        onOpenChange={setShowCancel}
+        onCancelled={() => {
+          setShowCancel(false);
+          setReload((r) => r + 1);
+          onOrderChanged?.();
+        }}
       />
     </Dialog>
   );

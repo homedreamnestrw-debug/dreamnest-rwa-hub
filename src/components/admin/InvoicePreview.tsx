@@ -25,6 +25,8 @@ interface PreviewProps {
     client_phone?: string | null;
     client_email?: string | null;
     client_address?: string | null;
+    cancellation_reason?: string | null;
+    cancelled_at?: string | null;
   };
 }
 
@@ -212,6 +214,14 @@ export function InvoicePreview({ invoiceId, fallback }: PreviewProps) {
             </div>
           )}
 
+          {data.status === "cancelled" && (
+            <div className="mt-5 border border-red-200 bg-red-50 p-3 text-xs text-red-900">
+              <div className="font-semibold">CANCELLED</div>
+              <div className="mt-1 whitespace-pre-wrap">{data.cancellation_reason || "No cancellation reason recorded."}</div>
+              {data.cancelled_at && <div className="mt-1">{format(new Date(data.cancelled_at), "MMM d, yyyy HH:mm")}</div>}
+            </div>
+          )}
+
           {footer && <div className="text-center text-xs italic text-gray-500 mt-8 pt-3 border-t">{footer}</div>}
         </div>
       </TabsContent>
@@ -261,6 +271,12 @@ export function InvoicePreview({ invoiceId, fallback }: PreviewProps) {
           <div className="flex justify-between font-bold text-sm border-t border-black mt-1 pt-1"><span>TOTAL</span><span>{formatRWF(data.total)}</span></div>
 
           <div className="border-t border-dashed border-black my-2" />
+          {data.status === "cancelled" && (
+            <div className="my-2 border border-red-200 bg-red-50 p-2 text-red-900">
+              <div className="font-bold">CANCELLED</div>
+              <div className="whitespace-pre-wrap">{data.cancellation_reason || "No reason recorded"}</div>
+            </div>
+          )}
           {footer && <div className="text-center italic text-[10px]">{footer}</div>}
         </div>
       </TabsContent>
