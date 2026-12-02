@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
       reason = order.cancellation_reason || "No reason recorded";
       cancelledBy = order.cancelled_by;
       cancelledAt = order.cancelled_at;
-      stockText = order.stock_reverted && (order.channel === "in_store" || order.payment_approved)
+      stockText = order.stock_restored_at
         ? "Items returned to branch inventory"
         : order.channel === "online" && !order.payment_approved
           ? "No stock had been deducted"

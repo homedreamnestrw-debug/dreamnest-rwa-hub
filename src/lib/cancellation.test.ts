@@ -17,6 +17,10 @@ describe("cancellation stock rules", () => {
     expect(canRestoreStock({ channel: "online", payment_approved: true, stock_reverted: true })).toBe(false);
   });
 
+  it("never restores stock when staff switch off the return", () => {
+    expect(shouldRestoreStock({ channel: "in_store", payment_approved: true, stock_reverted: false }, false)).toBe(false);
+  });
+
   it("requires a concrete cancellation reason", () => {
     expect(cancellationReasonError("   ")).toBe("Enter a cancellation reason (at least 3 characters).");
     expect(cancellationReasonError("Wrong variant")).toBeNull();

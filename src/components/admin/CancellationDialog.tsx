@@ -61,7 +61,7 @@ export function CancellationDialog({ target, onOpenChange, onCancelled }: Props)
       const response = await supabase.rpc("cancel_order", {
         p_order_id: target.orderId,
         p_reason: reason.trim(),
-        p_restore_stock: restoreStock && restorable,
+        p_restore_stock: shouldRestoreStock(target.order, restoreStock),
       });
       result = (response.data || {}) as CancellationResult;
       rpcError = response.error;

@@ -25,5 +25,5 @@
 
 ## Order and receipt cancellation
 - [x] Database synchronization, required reason, safe stock restoration, historical receipt backfill
-- [ ] Cancellation dialog in Orders and Invoices, paid-document cancellation, manager email alert
-- [ ] Verify stock restoration, email delivery, and preview behavior end to end
+- [x] Cancellation dialog in Orders and Invoices, paid-document cancellation, manager email alert
+- [ ] Live test: one real cancellation (stock return + manager email) — needs a signed-in staff test
