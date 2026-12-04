@@ -198,6 +198,14 @@ export interface LayoutMeta {
 }
 
 export const LAYOUT_META: Record<StyleVariant, LayoutMeta> = {
+  emerald_silk: {
+    bg: "cream",
+    description: "Centered title · emerald and gold frame · flowing footer",
+  },
+  espresso_frame: {
+    bg: "charcoal",
+    description: "Espresso and gold showcase · optional description and pillars",
+  },
   editorial: {
     bg: "cream",
     description: "Clean rounded image panel · serif headline beside",

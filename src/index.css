@@ -42,6 +42,15 @@
     --warm-brown: 25 35% 28%;
     --soft-gold: 40 50% 72%;
     --linen: 32 25% 92%;
+    /* Fixed artwork inks: independent of the admin interface theme. */
+    --studio-paper: 36 36% 96%;
+    --studio-emerald: 151 34% 16%;
+    --studio-emerald-wave: 151 29% 21%;
+    --studio-espresso: 24 35% 13%;
+    --studio-espresso-wave: 24 30% 19%;
+    --studio-gold: 39 51% 62%;
+    --studio-ink: 25 30% 12%;
+    --studio-transparent: transparent;
 
     --sidebar-background: 25 30% 12%;
     --sidebar-foreground: 35 30% 96%;

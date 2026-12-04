@@ -26,6 +26,8 @@ import {
   PHONE,
 } from "./templates/productCardRenderers";
 import { CANVAS_STRINGS, StudioLanguage } from "@/lib/studioLanguage";
+import { LuxuryFrame } from "./LuxuryFrame";
+import { isLuxuryFrame } from "./templates/luxuryFrameLayout";
 
 export interface ElementPositions {
   [key: string]: { x: number; y: number };
@@ -411,6 +413,20 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
 
     const onDarkStyle = ["bold_banner", "catalogue", "split_dark"].includes(config.style);
     const textOnBg = onDarkStyle ? COLORS.warmWhite : COLORS.charcoal;
+
+    if (isLuxuryFrame(config.style)) {
+      return <Stage ref={ref} width={w * scale} height={h * scale} scaleX={scale} scaleY={scale}>
+        <Layer>
+          <LuxuryFrame config={config} product={product} logo={logo} image={mainImg}
+            satellites={sats} w={w} h={h} texts={texts} positions={positions}
+            editMode={editMode} locked={locked} onPositionsChange={onPositionsChange}
+            onEdit={onEditElement} onSwapImage={(index) => {
+              const url = satelliteUrls[index];
+              if (url) onSwapMainImage?.(url);
+            }} />
+        </Layer>
+      </Stage>;
+    }
 
     return (
       <>

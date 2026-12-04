@@ -5,6 +5,7 @@ import {
 } from "./templates/productCardRenderers";
 import { STYLE_VARIANTS, FORMATS } from "./templates/brandTokens";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 
 interface Props {
   baseConfig: RenderConfig;
@@ -38,11 +39,14 @@ export function VariationGrid({
       {STYLE_VARIANTS.map((s) => {
         const isSel = s.key === selected;
         return (
-          <button
+          <Button
             key={s.key}
+            variant="ghost"
+            aria-label={s.label}
+            aria-pressed={isSel}
             onClick={() => onSelect(s.key)}
             className={cn(
-              "group flex flex-col items-stretch overflow-hidden rounded-md border bg-card p-1 text-left transition-colors hover:border-primary",
+              "group h-auto flex flex-col items-stretch gap-0 overflow-hidden rounded-md border bg-card p-1 text-left transition-colors hover:border-primary",
               orientation === "row" && "flex-shrink-0",
               isSel && "border-primary ring-2 ring-primary/40",
             )}
@@ -61,7 +65,7 @@ export function VariationGrid({
             <div className="mt-1 truncate text-center text-[10px] font-medium">
               {s.label}
             </div>
-          </button>
+          </Button>
         );
       })}
     </div>

@@ -10,6 +10,8 @@ import {
   Line,
 } from "react-konva";
 import useImage from "use-image";
+import { LuxuryFrame } from "./LuxuryFrame";
+import { isLuxuryFrame } from "./templates/luxuryFrameLayout";
 import Konva from "konva";
 import {
   COLORS,
@@ -1104,6 +1106,8 @@ export const CardPreview = forwardRef<Konva.Stage, CardPreviewProps>(
         scaleY={scale}
       >
         <Layer>
+          {isLuxuryFrame(config.style) && <LuxuryFrame config={config} product={product} logo={logo}
+            image={productImg} w={w} h={h} />}
           {config.style === "editorial" && LayoutEditorial(ctx)}
           {config.style === "editorial_soft" && LayoutEditorialSoft(ctx)}
           {config.style === "magazine" && LayoutMagazine(ctx)}

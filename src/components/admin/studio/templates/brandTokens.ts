@@ -63,9 +63,13 @@ export type StyleVariant =
   | "invitation"
   | "product_focus"
   | "mirror_reflection"
+  | "emerald_silk"
+  | "espresso_frame"
   | "image_only";
 
 export const STYLE_VARIANTS: { key: StyleVariant; label: string }[] = [
+  { key: "emerald_silk", label: "Emerald Silk" },
+  { key: "espresso_frame", label: "Espresso Gold" },
   { key: "editorial", label: "Editorial Frame" },
   { key: "editorial_soft", label: "Editorial Soft" },
   { key: "magazine", label: "Magazine Stack" },

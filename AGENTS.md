@@ -1,2 +1,3 @@
 - Branch separation: staff with profiles.assigned_location_id see only orders/invoices of that branch via RLS (can_access_location); admins and unassigned staff see all. Why: per-store privacy enforced server-side, UI filters are convenience only.
 - Order cancellation goes through cancel_order/cancel_invoice RPCs (reason required, stock restored once via orders.stock_reverted); status triggers keep orders and invoices in sync. Why: one audited path, no double restocks.
+- Luxury Studio templates use a shared Konva renderer for thumbnails and editable exports; text and images remain shared while positions are cached per template/format, so switching cannot lose product details or carry misplaced elements across layouts.

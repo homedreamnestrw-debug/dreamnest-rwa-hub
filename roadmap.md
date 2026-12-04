@@ -1,5 +1,11 @@
 # DreamNest roadmap
 
+## Creative Studio luxury frames
+- [x] Emerald Silk and Espresso Gold frames with title beneath the header
+- [x] Optional editable description / feature pillars, shared images and export
+- [x] Preserve details and template-specific positions while switching; isolated desktop/mobile rendering and PNG export verified
+- [ ] Signed-in Creative Studio check — unavailable because this project's Supabase sign-in is externally managed
+
 ## Business Calendar & Task Manager
 
 ### Done (Phase 1)

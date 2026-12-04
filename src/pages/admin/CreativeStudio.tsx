@@ -49,6 +49,8 @@ import { Sparkles, Edit3, Lock, Unlock, RotateCcw, Undo2, Redo2 } from "lucide-r
 import { useUndoRedo } from "@/hooks/useUndoRedo";
 import { LanguageSelector } from "@/components/admin/studio/LanguageSelector";
 import { useStudioLanguage } from "@/lib/studioLanguage";
+import { ShowcaseTextPanel } from "@/components/admin/studio/ShowcaseTextPanel";
+import { restoreTemplatePositions } from "@/components/admin/studio/templates/luxuryFrameLayout";
 
 export default function CreativeStudio() {
   const { logo } = useBrandAssets();
@@ -56,7 +58,7 @@ export default function CreativeStudio() {
 
   const [product, setProduct] = useState<ProductData | null>(null);
   const [mainImageUrl, setMainImageUrl] = useState<string | null>(null);
-  const [style, setStyle] = useState<StyleVariant>("editorial");
+  const [style, setStyle] = useState<StyleVariant>("emerald_silk");
   const [format, setFormat] = useState<PlatformFormat>("ig_post");
   const [styleValue, setStyleValue] = useState<StyleControlsValue>({
     font: "serif",
@@ -71,6 +73,14 @@ export default function CreativeStudio() {
     { positions: {}, texts: {} },
   );
   const { positions, texts } = canvasHistory.value;
+  const positionCache = useRef<Record<string, ElementPositions>>({});
+  const selectTemplate = (nextStyle: StyleVariant, nextFormat = format) => {
+    positionCache.current[`${style}:${format}`] = positions;
+    canvasHistory.set((prev) => restoreTemplatePositions(prev, positionCache.current[`${nextStyle}:${nextFormat}`]));
+    setStyle(nextStyle);
+    setFormat(nextFormat);
+    setEditing(null);
+  };
   const setPositions = (p: ElementPositions) =>
     canvasHistory.set((prev) => ({ ...prev, positions: p }));
   const setTexts = (t: ElementTexts) =>
@@ -94,6 +104,7 @@ export default function CreativeStudio() {
       setMainImageUrl(product?.imageUrl ?? null);
     }
     canvasHistory.reset({ positions: {}, texts: {} });
+    positionCache.current = {};
   }, [product?.id]);
 
   // Keyboard shortcuts: Cmd/Ctrl+Z = undo, Cmd/Ctrl+Shift+Z (or +Y) = redo
@@ -127,7 +138,18 @@ export default function CreativeStudio() {
   );
 
   const dim = FORMATS[format];
-  const maxW = 560;
+  const previewContainer = useRef<HTMLDivElement>(null);
+  const [availableWidth, setAvailableWidth] = useState(560);
+  useEffect(() => {
+    const element = previewContainer.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setAvailableWidth(Math.max(100, entry.contentRect.width));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const maxW = Math.min(560, availableWidth);
   const maxH = 640;
   const scaleW = maxW / dim.w;
   const scaleH = maxH / dim.h;
@@ -184,7 +206,7 @@ export default function CreativeStudio() {
             {/* LEFT controls */}
             <Card>
               <CardContent className="p-3">
-                <Accordion type="multiple" defaultValue={["product", "format", "canvas"]}>
+                <Accordion type="multiple" defaultValue={["product", "showcase", "canvas"]}>
                   <AccordionItem value="product">
                     <AccordionTrigger className="text-sm">1. Product & Images</AccordionTrigger>
                     <AccordionContent className="space-y-3">
@@ -228,7 +250,15 @@ export default function CreativeStudio() {
                   <AccordionItem value="format">
                     <AccordionTrigger className="text-sm">2. Platform format</AccordionTrigger>
                     <AccordionContent>
-                      <PlatformFormatTabs value={format} onChange={setFormat} />
+                      <PlatformFormatTabs value={format} onChange={(next) => selectTemplate(style, next)} />
+                    </AccordionContent>
+                  </AccordionItem>
+
+                  <AccordionItem value="showcase">
+                    <AccordionTrigger className="text-sm">3. Product title & description</AccordionTrigger>
+                    <AccordionContent>
+                      <ShowcaseTextPanel product={product} texts={texts} onTextsChange={setTexts}
+                        value={overlays} onChange={setOverlays} />
                     </AccordionContent>
                   </AccordionItem>
 
@@ -324,7 +354,7 @@ export default function CreativeStudio() {
                           size="sm"
                           variant="outline"
                           onClick={() =>
-                            canvasHistory.set({ positions: {}, texts: {} })
+                            canvasHistory.set((prev) => ({ ...prev, positions: {} }))
                           }
                         >
                           <RotateCcw className="h-3.5 w-3.5" /> Reset positions
@@ -345,7 +375,7 @@ export default function CreativeStudio() {
               <Card>
                 <CardContent className="space-y-2 p-3">
                   <div className="text-xs font-medium text-muted-foreground">Platform format</div>
-                  <PlatformFormatTabs value={format} onChange={setFormat} />
+                  <PlatformFormatTabs value={format} onChange={(next) => selectTemplate(style, next)} />
                 </CardContent>
               </Card>
               <Card>
@@ -356,7 +386,7 @@ export default function CreativeStudio() {
                     product={product}
                     logo={logo}
                     selected={style}
-                    onSelect={setStyle}
+                    onSelect={selectTemplate}
                     orientation="row"
                   />
                 </CardContent>
@@ -388,7 +418,8 @@ export default function CreativeStudio() {
                       />
                     </div>
                   </div>
-                  <div className="flex justify-center rounded-md border bg-muted/30 p-4">
+                  <div className="rounded-md border bg-muted/30 p-2 sm:p-4">
+                    <div ref={previewContainer} className="flex min-w-0 justify-center">
                     <div
                       className="relative overflow-hidden rounded-sm shadow-lg"
                       style={{
@@ -427,6 +458,7 @@ export default function CreativeStudio() {
                           onCancel={() => setEditing(null)}
                         />
                       )}
+                    </div>
                     </div>
                   </div>
                 </CardContent>
