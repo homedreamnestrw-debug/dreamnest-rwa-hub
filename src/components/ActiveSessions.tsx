@@ -62,9 +62,16 @@ export function ActiveSessions() {
     if (!user) return;
     const { browser, device } = parseUA(navigator.userAgent);
     const register = async () => {
+      let authSessionId: string | null = null;
+      try {
+        const { data: sess } = await supabase.auth.getSession();
+        const tok = sess.session?.access_token;
+        if (tok) authSessionId = JSON.parse(atob(tok.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).session_id ?? null;
+      } catch { /* ignore */ }
       await supabase.from("active_sessions").upsert(
         {
           user_id: user.id,
+          auth_session_id: authSessionId,
           session_token: currentToken,
           user_agent: navigator.userAgent,
           browser,
@@ -81,7 +88,11 @@ export function ActiveSessions() {
         .from("active_sessions")
         .update({ last_active_at: new Date().toISOString() })
         .eq("session_token", currentToken)
-        .then(() => {});
+        .select("terminated_at")
+        .maybeSingle()
+        .then(({ data }) => {
+          if (data?.terminated_at) signOut();
+        });
     }, 60_000);
     return () => window.clearInterval(h);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -89,10 +100,11 @@ export function ActiveSessions() {
 
   const terminate = async (s: Session) => {
     const isCurrent = s.session_token === currentToken;
-    await supabase
-      .from("active_sessions")
-      .update({ terminated_at: new Date().toISOString() })
-      .eq("id", s.id);
+    const { error } = await supabase.rpc("terminate_active_session" as never, { _id: s.id } as never);
+    if (error) {
+      toast({ title: "Could not terminate session", variant: "destructive" });
+      return;
+    }
     toast({ title: isCurrent ? "Signing out this device..." : "Session terminated" });
     if (isCurrent) {
       await signOut();

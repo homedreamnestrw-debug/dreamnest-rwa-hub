@@ -16,6 +16,7 @@ export type Database = {
     Tables: {
       active_sessions: {
         Row: {
+          auth_session_id: string | null
           browser: string | null
           created_at: string
           device: string | null
@@ -30,6 +31,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          auth_session_id?: string | null
           browser?: string | null
           created_at?: string
           device?: string | null
@@ -43,6 +45,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          auth_session_id?: string | null
           browser?: string | null
           created_at?: string
           device?: string | null
@@ -2343,6 +2346,7 @@ export type Database = {
         Args: { p_order_id: string; p_referrer?: string; p_source: string }
         Returns: number
       }
+      terminate_active_session: { Args: { _id: string }; Returns: undefined }
       transfer_stock: {
         Args: {
           p_from_location: string
