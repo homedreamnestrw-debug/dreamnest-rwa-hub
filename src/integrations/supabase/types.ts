@@ -2222,6 +2222,21 @@ export type Database = {
         }
         Returns: Json
       }
+      complete_pos_sale: {
+        Args: {
+          p_initial_payment?: number
+          p_items: Json
+          p_order: Json
+          p_tax_rate: number
+          p_voucher_amount?: number
+          p_voucher_code?: string
+        }
+        Returns: {
+          id: string
+          order_number: number
+          receipt_id: string
+        }[]
+      }
       create_guest_order: {
         Args: { p_items: Json; p_order: Json }
         Returns: {

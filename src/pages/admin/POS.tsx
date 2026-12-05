@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { cn } from "@/lib/utils";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ProductThumb } from "@/components/ui/product-thumb";
 import { OrderSourceDialog } from "@/components/admin/orders/OrderSourcePicker";
+import { branchQuantity, primaryPOSLocation } from "@/lib/posStock";
 
 type PaymentMethod = Database["public"]["Enums"]["payment_method"];
 
@@ -91,6 +92,8 @@ const Scroller = ({ mobile, className, children }: any) =>
 
 export default function POS() {
   const { user, isBranchLocked, assignedLocationId } = useAuth();
+  const queryClient = useQueryClient();
+  const checkoutPending = useRef(false);
   const isMobileView = useIsMobile();
   const [search, setSearch] = useState("");
   const [sortMode, setSortMode] = useState<"default" | "az" | "za" | "price_asc" | "price_desc">("default");
@@ -136,28 +139,40 @@ export default function POS() {
   const searchRef = useRef<HTMLInputElement>(null);
   const customerSearchRef = useRef<HTMLInputElement>(null);
 
-  const { data: products } = useQuery({
-    queryKey: ["pos-products"],
+  const { data: products, isFetching: productsFetching, isError: productsError } = useQuery({
+    queryKey: ["pos-products", selectedLocation],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("products")
         .select("id, name, price, stock_quantity, sku, images, category_id, variant_attributes, categories(name)")
         .eq("is_active", true)
         .order("name");
-      return data ?? [];
+      if (error) throw error;
+      if (!data?.length) return [];
+      const { data: stockRows, error: stockError } = await supabase
+        .from("product_stock")
+        .select("product_id, quantity")
+        .eq("location_id", selectedLocation)
+        .in("product_id", data.map((product) => product.id));
+      if (stockError) throw stockError;
+      const stock = new Map((stockRows ?? []).map((row) => [row.product_id, row.quantity]));
+      return data.map((product) => ({ ...product, stock_quantity: branchQuantity(stock, product.id) }));
     },
+    enabled: !!selectedLocation,
     refetchInterval: 30000,
   });
 
   const { data: locations } = useQuery({
     queryKey: ["stock-locations"],
     queryFn: async () => {
-      const { data } = await supabase.from("stock_locations").select("*").eq("is_active", true).order("name");
+      const { data, error } = await supabase.from("stock_locations").select("*").eq("is_active", true).order("created_at");
+      if (error) throw error;
       return data ?? [];
     },
   });
 
   const fetchVariantsForLocation = useCallback(async (productId?: string) => {
+    if (!selectedLocation) return [];
     let query = supabase
       .from("product_variants")
       .select("id, product_id, variant_name, attributes, price_override, stock_quantity, sku, is_active")
@@ -170,23 +185,37 @@ export default function POS() {
 
     let variants = (data ?? []) as (VariantOption & { product_id: string })[];
     if (selectedLocation && variants.length > 0) {
-      const { data: stockRows } = await supabase
+      const { data: stockRows, error: stockError } = await supabase
         .from("variant_stock")
         .select("variant_id, quantity")
         .eq("location_id", selectedLocation)
         .in("variant_id", variants.map((v) => v.id));
+      if (stockError) throw stockError;
       const stockByVariant = new Map((stockRows ?? []).map((s: any) => [s.variant_id, Number(s.quantity ?? 0)]));
-      variants = variants.map((v) => stockByVariant.has(v.id) ? { ...v, stock_quantity: stockByVariant.get(v.id)! } : v);
+      variants = variants.map((v) => ({ ...v, stock_quantity: branchQuantity(stockByVariant, v.id) }));
     }
 
     return variants;
   }, [selectedLocation]);
 
-  const { data: posVariants = [] } = useQuery({
+  const { data: posVariants = [], isFetching: variantsFetching, isError: variantsError } = useQuery({
     queryKey: ["pos-product-variants", selectedLocation],
     queryFn: () => fetchVariantsForLocation(),
+    enabled: !!selectedLocation,
     refetchInterval: 30000,
   });
+  const stockReady = !!selectedLocation && !!products && !productsFetching && !variantsFetching && !productsError && !variantsError;
+
+  // Recheck cart limits when the branch changes or stock is refreshed after another sale.
+  useEffect(() => {
+    if (!stockReady) return;
+    const productStock = new Map((products ?? []).map((product) => [product.id, product.stock_quantity]));
+    const variantStock = new Map(posVariants.map((variant) => [variant.id, variant.stock_quantity]));
+    setCart((previous) => previous.map((item) => ({
+      ...item,
+      stock: branchQuantity(item.variant_id ? variantStock : productStock, item.variant_id ?? item.product_id),
+    })));
+  }, [products, posVariants, stockReady]);
 
   const variantsByProduct = useMemo(() => {
     const map = new Map<string, (VariantOption & { product_id: string })[]>();
@@ -223,7 +252,7 @@ export default function POS() {
       return;
     }
     if (locations && locations.length > 0 && !selectedLocation) {
-      setSelectedLocation(locations[0].id);
+      setSelectedLocation(primaryPOSLocation(locations, null));
     }
   }, [locations, selectedLocation, isBranchLocked, assignedLocationId]);
 
@@ -327,6 +356,7 @@ export default function POS() {
   const cartKey = (productId: string, variantId: string | null) => `${productId}::${variantId ?? ""}`;
 
   const addToCart = useCallback((product: any, qty: number = 1, variant: VariantOption | null = null) => {
+    if (!stockReady) return;
     const stockMax = variant ? (variant.stock_quantity ?? 0) : product.stock_quantity;
     if (stockMax <= 0) {
       toast.error("Out of stock");
@@ -365,7 +395,7 @@ export default function POS() {
     });
     setSearch("");
     searchRef.current?.focus();
-  }, []);
+  }, [stockReady]);
 
   const productHasVariantSchema = useCallback((product: any): boolean => {
     const attrs = product?.variant_attributes;
@@ -385,12 +415,14 @@ export default function POS() {
   }, [productHasVariantSchema, variantsByProduct]);
 
   const openProduct = useCallback(async (product: any) => {
+    if (!stockReady) return;
     let variants = variantsByProduct.get(product.id) ?? [];
     if (variants.length === 0 && !productHasVariantSchema(product)) {
       try {
         variants = await fetchVariantsForLocation(product.id);
       } catch {
-        variants = [];
+        toast.error("Could not load branch stock. Please try again.");
+        return;
       }
     }
 
@@ -419,7 +451,7 @@ export default function POS() {
     setQtyPromptProduct(product);
     setQtyPromptVariant(null);
     setQtyPromptValue("1");
-  }, [fetchVariantsForLocation, getProductAvailableStock, productHasVariantSchema, variantsByProduct]);
+  }, [fetchVariantsForLocation, getProductAvailableStock, productHasVariantSchema, variantsByProduct, stockReady]);
 
   const confirmQtyPrompt = () => {
     if (!qtyPromptProduct) return;
@@ -584,7 +616,16 @@ export default function POS() {
     new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
 
   const handleCheckout = async () => {
-    if (cart.length === 0) return;
+    if (cart.length === 0 || checkoutPending.current) return;
+    if (!stockReady) {
+      toast.error("Please wait for branch stock to load before completing the sale.");
+      return;
+    }
+    const unavailable = cart.find((item) => item.quantity > item.stock);
+    if (unavailable) {
+      toast.error(`${unavailable.name}: only ${unavailable.stock} available at this branch. Update the cart or choose another branch.`);
+      return;
+    }
 
     // Credit sale validation
     if (isCredit && !creditEligible) {
@@ -592,8 +633,8 @@ export default function POS() {
       return;
     }
 
+    checkoutPending.current = true;
     setSubmitting(true);
-    let createdOrderId: string | null = null;
 
     try {
       const paidAmount = isCredit && amountPaid ? Number(amountPaid) : 0;
@@ -601,15 +642,11 @@ export default function POS() {
       const paymentStatus = isFullyPaidByVoucher ? "paid" : isCredit ? (paidAmount >= total ? "paid" : paidAmount > 0 ? "partial" : "unpaid") : "paid";
       const orderStatus = isCredit && paymentStatus !== "paid" ? "pending" : "delivered";
 
-      const { data: order, error: orderErr } = await supabase
-        .from("orders")
-        .insert({
+      const orderPayload = {
           customer_id: selectedCustomer?.user_id || null,
           guest_name: !selectedCustomer?.user_id && customerName ? customerName : null,
           guest_phone: !selectedCustomer?.user_id && customerPhone ? customerPhone : null,
           guest_email: !selectedCustomer?.user_id && customerEmail ? customerEmail : null,
-          channel: "in_store" as const,
-          status: orderStatus as any,
           payment_status: paymentStatus as any,
           payment_method: effectivePaymentMethod,
           subtotal,
@@ -617,104 +654,33 @@ export default function POS() {
           discount_amount: discountAmount + voucherDiscount,
           total: Math.max(0, total),
           notes: customerNote || null,
-          location_id: selectedLocation || null,
-          served_by: user?.id || null,
+          location_id: selectedLocation,
           shipping_address: customerAddress || null,
-        })
-        .select("id, order_number")
-        .single();
-
-      if (orderErr) throw orderErr;
-      createdOrderId = order.id;
-
-      // Auto-save new POS customer as contact (with full details for credit, or any new customer)
-      if (!selectedCustomer && (customerPhone || customerEmail)) {
-        await supabase.from("contacts").insert({
-          full_name: customerName || null,
-          phone: customerPhone || null,
-          email: customerEmail || null,
-          shipping_address: customerAddress || null,
-          tin: customerTin || null,
-          source: "pos",
-        });
-      }
-
-      // Calculate per-item discount proportionally
-      const totalItemDiscounts = cart.reduce((sum, i) => sum + (i.price - i.selling_price) * i.quantity, 0);
-      
+          customer_tin: customerTin || null,
+          client_name: selectedCustomer?.full_name || customerName || null,
+          client_phone: selectedCustomer?.phone || customerPhone || null,
+          client_email: customerEmail || null,
+      };
       const items = cart.map((i) => ({
-        order_id: order.id,
         product_id: i.product_id,
         variant_id: i.variant_id,
         quantity: i.quantity,
         unit_price: i.selling_price,
         discount: (i.price - i.selling_price) * i.quantity,
         total: i.selling_price * i.quantity,
+        description: i.name,
       }));
-
-      const { error: itemsErr } = await supabase.from("order_items").insert(items);
-      if (itemsErr) throw itemsErr;
-
-      if (isCredit && paidAmount > 0) {
-        await supabase.from("credit_payments").insert({
-          order_id: order.id,
-          amount: paidAmount,
-          payment_method: paymentMethod,
-          received_by: user?.id || null,
-          note: "Initial payment at POS",
-        });
-      }
-
-      // Record voucher redemption if used — use secure RPC (validates + decrements atomically)
-      if (voucherData && voucherDiscount > 0) {
-        const { error: redeemErr } = await supabase.rpc("redeem_voucher" as any, {
-          p_voucher_code: voucherData.code,
-          p_order_id: order.id,
-          p_amount: voucherDiscount,
-        });
-        if (redeemErr) throw redeemErr;
-      }
-
-      // Auto-create receipt in invoices
-      const receiptPayload = {
-        document_number: "TEMP",
-        document_type: "receipt" as const,
-        order_id: order.id,
-        customer_id: selectedCustomer?.user_id || null,
-        subtotal,
-        tax_rate: Math.round(vatRate * 100),
-        tax_amount: taxAmount,
-        discount: discountAmount + voucherDiscount,
-        total: Math.max(0, total),
-        status: (paymentStatus === "paid" ? "paid" : "sent") as any,
-        paid_at: paymentStatus === "paid" ? new Date().toISOString() : null,
-        notes: customerNote || null,
-      };
-      await supabase.from("invoices").insert(receiptPayload);
-
-      const { data: createdReceipt } = await supabase
-        .from("invoices")
-        .select("id")
-        .eq("order_id", order.id)
-        .eq("document_type", "receipt")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .single();
-
-      if (createdReceipt) {
-        const invoiceItems = cart.map((i) => ({
-          invoice_id: createdReceipt.id,
-          description: i.name,
-          quantity: i.quantity,
-          unit_price: i.selling_price,
-          tax: Math.round((i.selling_price * i.quantity) - (i.selling_price * i.quantity) / (1 + vatRate)),
-          total: i.selling_price * i.quantity,
-        }));
-        await supabase.from("invoice_items").insert(invoiceItems);
-      }
-
-      // Sale fully committed — clear rollback id so the catch below doesn't undo it
-      createdOrderId = null;
+      const { data, error } = await supabase.rpc("complete_pos_sale", {
+        p_order: orderPayload,
+        p_items: items,
+        p_tax_rate: Math.round(vatRate * 100),
+        p_initial_payment: paidAmount,
+        p_voucher_code: voucherData?.code ?? null,
+        p_voucher_amount: voucherDiscount,
+      });
+      if (error) throw error;
+      const order = data?.[0];
+      if (!order) throw new Error("Sale confirmation was not returned. Check Orders before retrying.");
 
       setSourcePrompt({ id: order.id, total: Math.max(0, total), customerId: selectedCustomer?.user_id || null });
       setReceiptOrder({
@@ -744,22 +710,14 @@ export default function POS() {
       setVoucherData(null);
       // VAT is always inclusive — no toggle to reset
       clearCustomer();
+      void queryClient.invalidateQueries();
     } catch (err: any) {
-      // Roll back the order if it was created but a later step failed
-      // (e.g. stock-deduction trigger raised "Insufficient stock" on order_items insert).
-      // Without this, every failed checkout left an empty paid/delivered order
-      // in the DB, which then surfaced as blank receipts in Invoices.
-      if (createdOrderId) {
-        try {
-          await supabase.from("invoices").delete().eq("order_id", createdOrderId);
-          await supabase.from("order_items").delete().eq("order_id", createdOrderId);
-          await supabase.from("orders").delete().eq("id", createdOrderId);
-        } catch {
-          // best-effort cleanup
-        }
-      }
+      // The database rolls back every sale record and stock change together.
+      void queryClient.invalidateQueries({ queryKey: ["pos-products"] });
+      void queryClient.invalidateQueries({ queryKey: ["pos-product-variants"] });
       toast.error(err.message || "Failed to process sale");
     } finally {
+      checkoutPending.current = false;
       setSubmitting(false);
     }
   };
@@ -962,7 +920,12 @@ export default function POS() {
             <div className={cn("flex min-h-0 min-w-0 flex-col p-1", !isMobileView && "flex-1 h-full")}>
               <div className="toolbar-row mb-4">
                 {locations && locations.length > 0 && (
-                  <Select value={selectedLocation} onValueChange={setSelectedLocation} disabled={isBranchLocked}>
+                  <Select value={selectedLocation} onValueChange={(location) => {
+                    setSelectedLocation(location);
+                    closeVariantPicker();
+                    setQtyPromptProduct(null);
+                    setQtyPromptVariant(null);
+                  }} disabled={isBranchLocked || submitting}>
                     <SelectTrigger className="w-full sm:w-48 h-11">
                       <MapPin className="h-4 w-4 mr-1 shrink-0 text-muted-foreground" />
                       <SelectValue placeholder="Location" />
@@ -1010,7 +973,7 @@ export default function POS() {
                       <button
                         key={product.id}
                         onClick={() => openProduct(product)}
-                        disabled={availableStock <= 0}
+                        disabled={!stockReady || submitting || availableStock <= 0}
                         className="min-w-0 text-left p-2 sm:p-3 border rounded-lg hover:border-primary hover:bg-primary/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         <div className="relative mb-2">
@@ -1312,7 +1275,7 @@ export default function POS() {
                             <div className="flex justify-between pt-1 text-lg font-medium"><span>Total</span><span className="font-serif">{formatPrice(Math.max(0, total))}</span></div>
                           </div>
 
-                          <Button className="h-12 w-full text-base" onClick={handleCheckout} disabled={submitting || (isCredit && !creditEligible)} variant={isCredit ? "secondary" : "default"}>
+                          <Button className="h-12 w-full text-base" onClick={handleCheckout} disabled={submitting || !stockReady || (isCredit && !creditEligible)} variant={isCredit ? "secondary" : "default"}>
                             {submitting ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing...</>) : isFullyPaidByVoucher ? `Pay with Voucher` : isCredit ? `Sell on Credit — ${formatPrice(total)}` : `Complete Sale — ${formatPrice(total)}`}
                           </Button>
                         </div>

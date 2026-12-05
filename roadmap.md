@@ -1,5 +1,11 @@
 # DreamNest roadmap
 
+## POS sale completion
+- [ ] Default to the primary active branch and display only selected-branch stock
+- [ ] Save order, items, receipt, payments and stock in one transaction; notify only on success
+- [ ] Remove false notifications for missing orders #201 and #202
+- [ ] Verify checkout, stock deduction and failure rollback
+
 ## Creative Studio luxury frames
 - [x] Emerald Silk and Espresso Gold frames with title beneath the header
 - [x] Optional editable description / feature pillars, shared images and export
