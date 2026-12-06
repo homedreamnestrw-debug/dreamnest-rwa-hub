@@ -1,10 +1,11 @@
 # DreamNest roadmap
 
 ## POS sale completion
-- [ ] Default to the primary active branch and display only selected-branch stock
-- [ ] Save order, items, receipt, payments and stock in one transaction; notify only on success
-- [ ] Remove false notifications for missing orders #201 and #202
-- [ ] Verify checkout, stock deduction and failure rollback
+- [x] Default to the primary active branch and display only selected-branch stock
+- [x] Save order, items, receipt, payments and stock in one transaction; notify only on success
+- [x] Remove false notifications for missing orders #201 and #202
+- [x] Verify checkout, stock deduction and failure rollback with transaction-safe database tests and isolated POS interaction tests
+- [ ] Live signed-in POS sale → Orders / Invoices / Dashboard check — blocked because this externally managed Supabase connection cannot provide a test sign-in
 
 ## Creative Studio luxury frames
 - [x] Emerald Silk and Espresso Gold frames with title beneath the header

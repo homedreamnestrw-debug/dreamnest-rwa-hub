@@ -640,8 +640,6 @@ export default function POS() {
       const paidAmount = isCredit && amountPaid ? Number(amountPaid) : 0;
       const effectivePaymentMethod = isFullyPaidByVoucher ? "voucher" as PaymentMethod : (isCredit && paidAmount <= 0 ? null : paymentMethod);
       const paymentStatus = isFullyPaidByVoucher ? "paid" : isCredit ? (paidAmount >= total ? "paid" : paidAmount > 0 ? "partial" : "unpaid") : "paid";
-      const orderStatus = isCredit && paymentStatus !== "paid" ? "pending" : "delivered";
-
       const orderPayload = {
           customer_id: selectedCustomer?.user_id || null,
           guest_name: !selectedCustomer?.user_id && customerName ? customerName : null,
