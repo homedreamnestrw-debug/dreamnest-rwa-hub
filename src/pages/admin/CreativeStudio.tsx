@@ -50,7 +50,7 @@ import { useUndoRedo } from "@/hooks/useUndoRedo";
 import { LanguageSelector } from "@/components/admin/studio/LanguageSelector";
 import { useStudioLanguage } from "@/lib/studioLanguage";
 import { ShowcaseTextPanel } from "@/components/admin/studio/ShowcaseTextPanel";
-import { restoreTemplatePositions } from "@/components/admin/studio/templates/luxuryFrameLayout";
+import { isLuxuryFrame, restoreTemplatePositions } from "@/components/admin/studio/templates/luxuryFrameLayout";
 
 export default function CreativeStudio() {
   const { logo } = useBrandAssets();
@@ -67,7 +67,7 @@ export default function CreativeStudio() {
     logoPosition: "top-left",
     textPosition: "bottom",
   });
-  const [overlays, setOverlays] = useState(DEFAULT_OVERLAYS);
+  const [overlays, setOverlays] = useState({ ...DEFAULT_OVERLAYS, addressText: "KG 1 Avenue 31, Kigali, Rwanda" });
   const [caption, setCaption] = useState("");
   const canvasHistory = useUndoRedo<{ positions: ElementPositions; texts: ElementTexts }>(
     { positions: {}, texts: {} },
@@ -258,7 +258,7 @@ export default function CreativeStudio() {
                     <AccordionTrigger className="text-sm">3. Product title & description</AccordionTrigger>
                     <AccordionContent>
                       <ShowcaseTextPanel product={product} texts={texts} onTextsChange={setTexts}
-                        value={overlays} onChange={setOverlays} />
+                        value={overlays} onChange={setOverlays} luxury={isLuxuryFrame(style)} />
                     </AccordionContent>
                   </AccordionItem>
 

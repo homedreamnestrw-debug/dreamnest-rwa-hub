@@ -24,6 +24,9 @@ export interface OverlayToggles {
   salePct: number;
   showSku: boolean;
   showDescription: boolean;
+  luxuryTitleSize?: number; // px relative to the shorter canvas dimension (1080-base)
+  luxuryDescriptionSize?: number;
+  luxuryPriceSize?: number;
   showWatermarkUrl: boolean;
   showLogo: boolean;
   // New

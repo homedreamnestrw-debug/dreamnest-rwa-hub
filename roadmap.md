@@ -8,6 +8,9 @@
 - [ ] Live signed-in POS sale → Orders / Invoices / Dashboard check — blocked because this externally managed Supabase connection cannot provide a test sign-in
 
 ## Creative Studio luxury frames
+- [x] Refine square rounded picture boxes, compact inline branding and adjustable text sizes
+- [x] Editable poster price without currency prefix and bottom shop address
+- [x] Verify both refined templates and exports — isolated desktop/phone rendering, PNG/JPG downloads and price/layout tests passed
 - [x] Emerald Silk and Espresso Gold frames with title beneath the header
 - [x] Optional editable description / feature pillars, shared images and export
 - [x] Preserve details and template-specific positions while switching; isolated desktop/mobile rendering and PNG export verified

@@ -2,3 +2,5 @@
 - Order cancellation goes through cancel_order/cancel_invoice RPCs (reason required, stock restored once via orders.stock_reverted); status triggers keep orders and invoices in sync. Why: one audited path, no double restocks.
 - POS checkout uses the security-invoker complete_pos_sale RPC; branch stock never falls back to global totals, and a deferred trigger notifies only after receipt items exist. Why: failed checkout cannot leave sales, partial stock deductions or false notifications.
 - Luxury Studio templates use a shared Konva renderer for thumbnails and editable exports; text and images remain shared while positions are cached per template/format, so switching cannot lose product details or carry misplaced elements across layouts.
+
+- Luxury poster price overrides are shared presentation text, never catalogue price updates; keep formatting scoped to luxury frames so sales currency remains unchanged.

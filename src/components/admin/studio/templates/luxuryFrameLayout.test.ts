@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { restoreTemplatePositions } from "./luxuryFrameLayout";
+import { luxuryFrameLayout, luxuryPriceText, restoreTemplatePositions } from "./luxuryFrameLayout";
 
 describe("switching Creative Studio templates", () => {
   it("keeps edited product details when switching to a new template", () => {
@@ -15,4 +15,32 @@ describe("switching Creative Studio templates", () => {
     expect(next.positions).toEqual({ productName: { x: 55, y: 130 } });
     expect(next.texts.productName).toBe("Premium Towels");
   });
+});
+
+describe("luxury poster price", () => {
+  it("shows the product amount without the RWF prefix", () => {
+    expect(luxuryPriceText(10000, false, 0)).toBe("10,000");
+  });
+  it("keeps manually typed shorthand instead of converting it to a number", () => {
+    expect(luxuryPriceText(10000, false, 0, "10k")).toBe("10k");
+  });
+  it("uses the sale amount until custom text is entered", () => {
+    expect(luxuryPriceText(10000, true, 10)).toBe("9,000");
+    expect(luxuryPriceText(10000, true, 10, "Special 8K")).toBe("Special 8K");
+  });
+  it("allows clearing the poster price", () => {
+    expect(luxuryPriceText(10000, false, 0, "")).toBe("");
+  });
+});
+
+describe("square photo layout", () => {
+  it.each([[1080, 1080], [1080, 1920], [800, 800], [1200, 630]])(
+    "keeps the box square and within the poster at %sx%s", (w, h) => {
+      for (const description of [true, false]) for (const features of [true, false]) {
+        const layout = luxuryFrameLayout(w, h, description, features);
+        expect(layout.frame.w).toBe(layout.frame.h);
+        expect(layout.frame.x * 2 + layout.frame.w).toBeCloseTo(w);
+        expect(layout.frame.y + layout.frame.h).toBeLessThan(layout.footerY);
+      }
+    });
 });

@@ -4,6 +4,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ElementTexts } from "./BrandedEditor";
+import { luxuryPriceText } from "./templates/luxuryFrameLayout";
 import type { OverlayToggles, ProductData } from "./templates/productCardRenderers";
 
 interface Props {
@@ -12,9 +13,10 @@ interface Props {
   onTextsChange: (texts: ElementTexts) => void;
   value: OverlayToggles;
   onChange: (value: OverlayToggles) => void;
+  luxury?: boolean;
 }
 
-export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChange }: Props) {
+export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChange, luxury = false }: Props) {
   const mode = value.showDescription ? (value.showFeatureBar ? "both" : "description") : value.showFeatureBar ? "features" : "none";
   return <div className="space-y-3">
     <div className="flex items-center justify-between gap-2">
@@ -23,6 +25,44 @@ export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChan
     </div>
     <Input aria-label="Product title" value={texts.productName ?? product?.name ?? ""}
       onChange={(e) => onTextsChange({ ...texts, productName: e.target.value })} />
+    {luxury && <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor="showcase-price-visible">Show price</Label>
+        <Switch id="showcase-price-visible" checked={value.showPrice} onCheckedChange={(showPrice) => onChange({ ...value, showPrice })} />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="showcase-price">Price text</Label>
+        <Input id="showcase-price" placeholder="10k" value={product ? luxuryPriceText(product.price, value.showSale, value.salePct, texts.price) : texts.price ?? ""}
+          onChange={(e) => onTextsChange({ ...texts, price: e.target.value })} />
+        <p className="text-xs text-muted-foreground">Type 10k, 22K, or your own text. The product selling price stays unchanged.</p>
+        <button type="button" className="text-xs text-primary underline" onClick={() => {
+          const next = { ...texts }; delete next.price; onTextsChange(next);
+        }}>Use product price</button>
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor="showcase-address-visible">Show shop address</Label>
+        <Switch id="showcase-address-visible" checked={value.showAddress} onCheckedChange={(showAddress) => onChange({ ...value, showAddress, showActionAddress: showAddress })} />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="showcase-address">Shop address</Label>
+        <Input id="showcase-address" value={texts.address ?? value.addressText}
+          onChange={(e) => {
+            onTextsChange({ ...texts, address: e.target.value });
+            onChange({ ...value, addressText: e.target.value });
+          }} />
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {([
+          ["luxuryTitleSize", "Title size", 34],
+          ["luxuryDescriptionSize", "Description size", 20],
+          ["luxuryPriceSize", "Price size", 30],
+        ] as const).map(([key, label, fallback]) => <div key={key} className="space-y-1">
+          <Label htmlFor={`showcase-${key}`} className="text-xs">{label}</Label>
+          <Input id={`showcase-${key}`} type="number" min={12} max={64} value={value[key] ?? fallback}
+            onChange={(e) => onChange({ ...value, [key]: Math.max(12, Math.min(64, Number(e.target.value) || fallback)) })} />
+        </div>)}
+      </div>
+    </div>}
     <Label>Below the photo</Label>
     <Tabs value={mode} onValueChange={(next) => onChange({ ...value,
       showDescription: next === "description" || next === "both", showFeatureBar: next === "features" || next === "both" })}>
