@@ -2299,6 +2299,19 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      get_product_variants: {
+        Args: { p_product_id: string }
+        Returns: {
+          attributes: Json
+          id: string
+          image_url: string
+          is_active: boolean
+          price_override: number
+          sku: string
+          stock_quantity: number
+          variant_name: string
+        }[]
+      }
       get_public_business_settings: {
         Args: Record<PropertyKey, never>
         Returns: {
