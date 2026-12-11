@@ -203,6 +203,7 @@ export default function Products() {
     description_fr: "",
     description_rw: "",
     price: 0,
+    compare_at_price: null as number | null,
     cost_price: 0,
     sku: "",
     low_stock_threshold: 5,
@@ -233,7 +234,7 @@ export default function Products() {
   useEffect(() => { fetchData(); }, []);
 
   const resetForm = () => {
-    setForm({ name: "", slug: "", description: "", description_fr: "", description_rw: "", price: 0, cost_price: 0, sku: "", low_stock_threshold: 5, category_id: "", tax_enabled: true, is_active: true, is_online: false, country_of_origin: "", supplier_invoice: "", featured: false, images: [], hidden_images: [], ai_attributes: {} });
+    setForm({ name: "", slug: "", description: "", description_fr: "", description_rw: "", price: 0, compare_at_price: null, cost_price: 0, sku: "", low_stock_threshold: 5, category_id: "", tax_enabled: true, is_active: true, is_online: false, country_of_origin: "", supplier_invoice: "", featured: false, images: [], hidden_images: [], ai_attributes: {} });
     setLocationStock({});
     setOptionsSchema({});
     setVariantRows([]);
@@ -249,6 +250,7 @@ export default function Products() {
       description_fr: (p as any).description_fr || "",
       description_rw: (p as any).description_rw || "",
       price: p.price,
+      compare_at_price: (p as any).compare_at_price ?? null,
       cost_price: p.cost_price,
       sku: p.sku || "",
       low_stock_threshold: p.low_stock_threshold,
@@ -277,7 +279,7 @@ export default function Products() {
     setOptionsSchema(schema);
     const { data: vData } = await supabase
       .from("product_variants")
-      .select("id, variant_name, attributes, sku, price_override, cost_price, is_active, image_url, description")
+      .select("id, variant_name, attributes, sku, price_override, compare_at_price, cost_price, is_active, image_url, description")
       .eq("product_id", p.id)
       .eq("is_active", true);
     const variantIds = (vData ?? []).map((v) => v.id);
@@ -299,6 +301,7 @@ export default function Products() {
         attributes: (v.attributes ?? {}) as Record<string, string>,
         sku: v.sku ?? "",
         price_override: v.price_override,
+        compare_at_price: v.compare_at_price ?? null,
         cost_price: v.cost_price ?? null,
         is_active: v.is_active,
         image_url: v.image_url ?? null,
@@ -335,6 +338,7 @@ export default function Products() {
       ai_attributes: form.ai_attributes as any,
       country_of_origin: form.country_of_origin.trim() || null,
       supplier_invoice: form.supplier_invoice.trim() || null,
+      compare_at_price: form.compare_at_price || null,
     };
     if (editing) { delete payload.is_active; delete payload.is_online; }
 
@@ -588,6 +592,21 @@ export default function Products() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div><Label>Price (RWF)</Label><Input type="number" value={form.price} onChange={(e) => setForm({ ...form, price: +e.target.value })} /></div>
+                <div>
+                  <Label>Original price before discount</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    placeholder="Leave blank if not on sale"
+                    value={form.compare_at_price ?? ""}
+                    onChange={(e) => setForm({ ...form, compare_at_price: e.target.value === "" ? null : +e.target.value })}
+                  />
+                  {!!form.compare_at_price && form.compare_at_price > form.price && (
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Shop shows -{Math.round(((form.compare_at_price - form.price) / form.compare_at_price) * 100)}%
+                    </p>
+                  )}
+                </div>
                 {canManageStock && (
                   <div><Label>Cost Price</Label><Input type="number" value={form.cost_price} onChange={(e) => setForm({ ...form, cost_price: +e.target.value })} /></div>
                 )}

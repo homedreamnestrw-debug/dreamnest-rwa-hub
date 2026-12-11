@@ -1416,6 +1416,7 @@ export type Database = {
           id: string
           image_url: string | null
           is_active: boolean
+          compare_at_price: number | null
           price_override: number | null
           product_id: string
           sku: string | null
@@ -1433,6 +1434,7 @@ export type Database = {
           id?: string
           image_url?: string | null
           is_active?: boolean
+          compare_at_price?: number | null
           price_override?: number | null
           product_id: string
           sku?: string | null
@@ -1449,6 +1451,7 @@ export type Database = {
           id?: string
           image_url?: string | null
           is_active?: boolean
+          compare_at_price?: number | null
           price_override?: number | null
           product_id?: string
           sku?: string | null
@@ -1479,6 +1482,7 @@ export type Database = {
           category_id: string | null
           cost_price: number
           country_of_origin: string | null
+          compare_at_price: number | null
           created_at: string
           description: string | null
           description_fr: string | null
@@ -1506,6 +1510,7 @@ export type Database = {
           category_id?: string | null
           cost_price?: number
           country_of_origin?: string | null
+          compare_at_price?: number | null
           created_at?: string
           description?: string | null
           description_fr?: string | null
@@ -1532,6 +1537,7 @@ export type Database = {
           category_id?: string | null
           cost_price?: number
           country_of_origin?: string | null
+          compare_at_price?: number | null
           created_at?: string
           description?: string | null
           description_fr?: string | null
@@ -2305,6 +2311,7 @@ export type Database = {
           attributes: Json
           id: string
           image_url: string
+          compare_at_price: number
           is_active: boolean
           price_override: number
           sku: string

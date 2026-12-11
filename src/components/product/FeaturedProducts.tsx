@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { PriceTag } from "@/components/product/VariantPicker";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { visibleImages } from "@/lib/utils";
@@ -15,7 +16,7 @@ export function FeaturedProducts({ excludeId, title = "You May Also Like", limit
     queryFn: async () => {
       let query = supabase
         .from("products")
-        .select("id, name, slug, price, images, hidden_images")
+        .select("id, name, slug, price, compare_at_price, images, hidden_images")
         .eq("is_active", true)
         .eq("is_online", true)
         .eq("featured", true)
@@ -55,7 +56,7 @@ export function FeaturedProducts({ excludeId, title = "You May Also Like", limit
               ); })()}
             </div>
             <h3 className="text-sm font-medium line-clamp-1 group-hover:underline">{p.name}</h3>
-            <p className="text-sm font-serif text-muted-foreground mt-1">{formatPrice(p.price)}</p>
+            <PriceTag size="sm" className="mt-1 [&>p:first-child]:text-sm [&>p:first-child]:text-muted-foreground" price={p.price} compareAtPrice={(p as any).compare_at_price} format={formatPrice} />
           </Link>
         ))}
       </div>

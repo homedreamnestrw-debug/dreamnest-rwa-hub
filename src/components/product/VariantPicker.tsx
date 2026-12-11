@@ -162,24 +162,38 @@ export function VariantPicker({ optionNames, optionsSchema, variants, selectedOp
   );
 }
 
+/** Whole-number discount percentage, or 0 when there is no real discount. */
+export function discountPercent(price: number, compareAtPrice?: number | null): number {
+  if (!compareAtPrice || compareAtPrice <= price) return 0;
+  return Math.round(((compareAtPrice - price) / compareAtPrice) * 100);
+}
+
 interface PriceTagProps {
   price: number;
   /** Price before discount. The discount badge only shows when this is higher than price. */
   compareAtPrice?: number | null;
   format: (n: number) => string;
+  /** "lg" on the product page, "sm" on product cards. */
+  size?: "lg" | "sm";
+  className?: string;
 }
 
-export function PriceTag({ price, compareAtPrice, format }: PriceTagProps) {
-  const hasDiscount = !!compareAtPrice && compareAtPrice > price;
-  const pct = hasDiscount ? Math.round(((compareAtPrice! - price) / compareAtPrice!) * 100) : 0;
+export function PriceTag({ price, compareAtPrice, format, size = "lg", className }: PriceTagProps) {
+  const pct = discountPercent(price, compareAtPrice);
+  const lg = size === "lg";
 
   return (
-    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <p className="text-3xl font-serif">{format(price)}</p>
-      {hasDiscount && pct > 0 && (
+    <div className={cn("flex flex-wrap items-baseline", lg ? "gap-x-3 gap-y-1" : "gap-x-2", className)}>
+      <p className={cn("font-serif", lg ? "text-3xl" : "text-lg")}>{format(price)}</p>
+      {pct > 0 && (
         <>
-          <p className="text-lg text-muted-foreground line-through">{format(compareAtPrice!)}</p>
-          <span className="self-center rounded-sm bg-foreground px-2 py-0.5 text-xs font-medium tracking-wide text-background">
+          <p className={cn("text-muted-foreground line-through", lg ? "text-lg" : "text-xs")}>{format(compareAtPrice!)}</p>
+          <span
+            className={cn(
+              "self-center rounded-sm bg-foreground font-medium tracking-wide text-background",
+              lg ? "px-2 py-0.5 text-xs" : "px-1.5 py-px text-[10px]",
+            )}
+          >
             -{pct}%
           </span>
         </>

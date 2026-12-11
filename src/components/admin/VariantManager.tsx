@@ -16,6 +16,8 @@ export interface VariantRow {
   attributes: Record<string, string>; // {Size: "Queen", Color: "Beige"}
   sku: string;
   price_override: number | null;
+  /** Price before discount. When higher than the selling price the shop shows a -% badge. */
+  compare_at_price?: number | null;
   cost_price?: number | null;
   is_active: boolean;
   image_url: string | null; // optional override image (must be one of product.images)
@@ -122,6 +124,7 @@ export function VariantManager({
         attributes: attrs,
         sku: "",
         price_override: null,
+        compare_at_price: null,
         cost_price: null,
         is_active: true,
         image_url: null,
@@ -227,7 +230,7 @@ export function VariantManager({
       {variants.length > 0 && (
         <div className="space-y-2">
           <div className="text-xs text-muted-foreground">
-            {variants.length} variant{variants.length === 1 ? "" : "s"} — SKU auto-fills if blank; price/cost use the product's if blank, and stock per location.
+            {variants.length} variant{variants.length === 1 ? "" : "s"} — SKU auto-fills if blank; price/cost use the product's if blank, "Was" is the price before a discount, and stock per location.
           </div>
           <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
             {variants.map((v, idx) => (
@@ -269,6 +272,17 @@ export function VariantManager({
                     className="h-7 w-28 text-xs"
                     min={0}
                     title="Selling price"
+                  />
+                  <Input
+                    type="number"
+                    placeholder="Was (optional)"
+                    value={v.compare_at_price ?? ""}
+                    onChange={(e) =>
+                      updateVariant(idx, { compare_at_price: e.target.value === "" ? null : +e.target.value })
+                    }
+                    className="h-7 w-28 text-xs"
+                    min={0}
+                    title="Original price before discount. Leave blank when not on sale."
                   />
                   {showCost && (
                     <Input
@@ -408,6 +422,7 @@ export async function persistVariants(
           attributes: v.attributes,
           sku,
           price_override: v.price_override,
+          compare_at_price: v.compare_at_price || null,
           cost_price: v.cost_price ?? null,
           image_url: v.image_url ?? null,
           description: v.description ?? null,
@@ -425,6 +440,7 @@ export async function persistVariants(
           attributes: v.attributes,
           sku,
           price_override: v.price_override,
+          compare_at_price: v.compare_at_price || null,
           cost_price: v.cost_price ?? null,
           image_url: v.image_url ?? null,
           description: v.description ?? null,

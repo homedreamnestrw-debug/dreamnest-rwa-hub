@@ -34,7 +34,7 @@ export default function ProductDetail() {
     queryFn: async () => {
       const { data } = await supabase
         .from("products")
-        .select("id, name, slug, description, price, sku, images, hidden_images, stock_quantity, low_stock_threshold, category_id, tax_enabled, is_active, is_online, featured, variant_attributes, created_at, updated_at, categories(name, slug)")
+        .select("id, name, slug, description, price, compare_at_price, sku, images, hidden_images, stock_quantity, low_stock_threshold, category_id, tax_enabled, is_active, is_online, featured, variant_attributes, created_at, updated_at, categories(name, slug)")
         .eq("slug", slug!)
         .maybeSingle();
       if (data && (!(data as any).is_active || !(data as any).is_online)) return null;
@@ -101,6 +101,13 @@ export default function ProductDetail() {
   }, [matchedVariant, product?.images]);
 
   const effectivePrice = matchedVariant?.price_override ?? product?.price ?? 0;
+  // A variant's own "was" price wins. A variant with its own selling price but no
+  // "was" price is not on sale, so the product's "was" price only applies when
+  // the variant sells at the product price.
+  const effectiveCompareAt: number | null = matchedVariant
+    ? ((matchedVariant as any).compare_at_price ??
+        (matchedVariant.price_override == null ? (product as any)?.compare_at_price ?? null : null))
+    : (product as any)?.compare_at_price ?? null;
   const effectiveStock = hasVariants
     ? (matchedVariant?.stock_quantity ?? 0)
     : (product?.stock_quantity ?? 0);
@@ -334,7 +341,7 @@ export default function ProductDetail() {
               </div>
             )}
 
-            <PriceTag price={effectivePrice} format={formatPrice} />
+            <PriceTag price={effectivePrice} compareAtPrice={effectiveCompareAt} format={formatPrice} />
 
             {localizedDescription && (
               <p className="text-muted-foreground leading-relaxed">{localizedDescription}</p>
