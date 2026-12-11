@@ -438,11 +438,48 @@ export async function persistVariants(
     if (error) return { error: error.message };
   }
 
+  // SKUs must be unique across all variants (product_variants_sku_key), including
+  // inactive ones and other products. Auto-generated codes use the first two
+  // letters of each value, so "Grey / Queen" and "Green / Queen" both give
+  // -GR-QU. Look up the SKUs already in use and pick a free one for each row.
+  const skuOwner = new Map<string, string>(); // sku -> variant id (or "new:<index>")
+  {
+    const prefixes = new Set<string>();
+    if (baseSku) prefixes.add(baseSku);
+    variants.forEach((v) => { if (v.sku) prefixes.add(v.sku); });
+    for (const prefix of prefixes) {
+      const { data } = await supabase
+        .from("product_variants")
+        .select("id, sku")
+        .ilike("sku", `${prefix.replace(/[%_\\]/g, "\\$&")}%`);
+      (data ?? []).forEach((r: any) => { if (r.sku) skuOwner.set(r.sku, r.id); });
+    }
+  }
+  const pickSku = (v: VariantRow, vi: number, ownerId: string): { sku: string | null; error?: string } => {
+    const typed = (v.sku || "").trim();
+    if (typed) {
+      const owner = skuOwner.get(typed);
+      if (owner && owner !== ownerId) {
+        return { sku: null, error: `SKU "${typed}" (${v.variant_name}) is already used by another variant. Change it or leave it blank to auto-generate.` };
+      }
+      skuOwner.set(typed, ownerId);
+      return { sku: typed };
+    }
+    if (!baseSku) return { sku: null };
+    const base = buildVariantSku(baseSku, v.variant_name, vi);
+    let sku = base;
+    for (let n = 2; skuOwner.has(sku) && skuOwner.get(sku) !== ownerId; n++) sku = `${base}-${n}`;
+    skuOwner.set(sku, ownerId);
+    return { sku };
+  };
+
   // Upsert each variant
   for (const [vi, v] of variants.entries()) {
-    const sku = v.sku || (baseSku ? buildVariantSku(baseSku, v.variant_name, vi) : null);
     const key = keyOf(v.attributes);
     const match = existingByKey.get(key) as any;
+    const picked = pickSku(v, vi, match?.id ?? `new:${vi}`);
+    if (picked.error) return { error: picked.error };
+    const sku = picked.sku;
     let variantId: string;
     if (match) {
       const { error } = await supabase
