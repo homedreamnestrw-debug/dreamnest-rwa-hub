@@ -131,6 +131,25 @@ export function buildVariantRows(
   return out;
 }
 
+/** Renames an option group in the rows; rows keep their id, stock and prices. */
+export function renameOptionInRows(rows: VariantRow[], oldName: string, newName: string): VariantRow[] {
+  return rows.map((v) => {
+    if (!(oldName in v.attributes)) return v;
+    const attrs = Object.fromEntries(Object.entries(v.attributes).map(([k, val]) => [k === oldName ? newName : k, val]));
+    return { ...v, attributes: attrs };
+  });
+}
+
+/** Renames one value (e.g. colour "Gray" -> "Grey"); rows keep their id, stock and prices. */
+export function renameValueInRows(rows: VariantRow[], optionName: string, oldVal: string, newVal: string): VariantRow[] {
+  return rows.map((v) => {
+    if (v.attributes[optionName] !== oldVal) return v;
+    const attrs = { ...v.attributes, [optionName]: newVal };
+    const parts = v.variant_name.split(" / ").map((p) => (p === oldVal ? newVal : p));
+    return { ...v, attributes: attrs, variant_name: parts.join(" / ") };
+  });
+}
+
 export function VariantManager({
   basePrice,
   locations,
@@ -170,13 +189,17 @@ export function VariantManager({
     if (options[name]) { toast({ title: `"${name}" already exists`, variant: "destructive" }); return; }
     // Keep group order
     onOptionsChange(Object.fromEntries(optionNames.map((n) => [n === oldName ? name : n, options[n]])));
-    onVariantsChange(
-      variants.map((v) => {
-        if (!(oldName in v.attributes)) return v;
-        const attrs = Object.fromEntries(Object.entries(v.attributes).map(([k, val]) => [k === oldName ? name : k, val]));
-        return { ...v, attributes: attrs };
-      })
-    );
+    onVariantsChange(renameOptionInRows(variants, oldName, name));
+  };
+
+  const [editingValue, setEditingValue] = useState<{ name: string; val: string } | null>(null);
+  const renameValue = (name: string, oldVal: string, raw: string) => {
+    setEditingValue(null);
+    const val = raw.trim();
+    if (!val || val === oldVal) return;
+    if (options[name].includes(val)) { toast({ title: `"${val}" already exists`, variant: "destructive" }); return; }
+    onOptionsChange({ ...options, [name]: options[name].map((v) => (v === oldVal ? val : v)) });
+    onVariantsChange(renameValueInRows(variants, name, oldVal, val));
   };
 
   const removeOption = (name: string) => {
@@ -219,7 +242,7 @@ export function VariantManager({
       <div className="flex items-center justify-between gap-2">
         <div>
           <Label className="text-sm font-medium">Options</Label>
-          <p className="text-xs text-muted-foreground">Type a value and press Enter (or separate several with commas). Variants are created automatically; existing ones keep their stock and prices.</p>
+          <p className="text-xs text-muted-foreground">Type a value and press Enter (or separate several with commas). Click a value to rename it. Variants are created automatically; existing ones keep their stock and prices.</p>
         </div>
       </div>
 
@@ -256,12 +279,27 @@ export function VariantManager({
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               {options[name].map((v) => (
+                editingValue?.name === name && editingValue.val === v ? (
+                  <Input
+                    key={v}
+                    autoFocus
+                    defaultValue={v}
+                    aria-label={`Rename ${v}`}
+                    className="h-6 w-28 text-xs"
+                    onBlur={(e) => renameValue(name, v, e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); }
+                      if (e.key === "Escape") setEditingValue(null);
+                    }}
+                  />
+                ) : (
                 <Badge key={v} variant="secondary" className="gap-1 font-normal">
-                  {v}
+                  <button type="button" title="Click to rename" onClick={() => setEditingValue({ name, val: v })}>{v}</button>
                   <button type="button" onClick={() => removeOptionValue(name, v)} aria-label={`Remove ${v}`}>
                     <X className="h-3 w-3" />
                   </button>
                 </Badge>
+                )
               ))}
               <Input
                 placeholder={`Add ${name.toLowerCase()}…`}
