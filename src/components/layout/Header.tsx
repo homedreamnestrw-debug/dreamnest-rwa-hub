@@ -50,12 +50,12 @@ export function Header() {
             </Button>
             {user && <NotificationBell />}
             {user && (
-              <Link to="/wishlist">
+              <Link to="/wishlist" className="hidden md:block">
                 <Button variant="ghost" size="icon"><Heart className="h-5 w-5" /></Button>
               </Link>
             )}
 
-            <Link to="/cart" className="relative">
+            <Link to="/cart" className="relative hidden md:block">
               <Button variant="ghost" size="icon">
                 <ShoppingCart className="h-5 w-5" />
               </Button>

@@ -170,3 +170,10 @@
   }
 }
 
+
+/* Keep bottom toasts clear of the mobile bottom navigation bar */
+@media (max-width: 767px) {
+  [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(env(safe-area-inset-bottom) + 5rem) !important;
+  }
+}
