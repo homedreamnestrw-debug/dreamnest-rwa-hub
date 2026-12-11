@@ -1,3 +1,4 @@
+import { DEFAULT_SHOP_ADDRESS } from "@/lib/storeAddress";
 import {
   COLORS,
   ColorKey,
@@ -116,7 +117,7 @@ export const DEFAULT_OVERLAYS: OverlayToggles = {
   categoryStripStyle: "terracotta",
   categoryStripFontSize: "sm",
   showAddress: false,
-  addressText: "31 KG 1 Ave, Kigali, Rwanda",
+  addressText: DEFAULT_SHOP_ADDRESS,
   showActionPhone: true,
   showActionWeb: true,
   showActionAddress: false,

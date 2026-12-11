@@ -2,12 +2,12 @@ import { Link } from "react-router-dom";
 import { MapPin, Gift, Instagram } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
+import { DEFAULT_SHOP_ADDRESS, mapsSearchUrl } from "@/lib/storeAddress";
 
-export const DEFAULT_SHOP_ADDRESS = "KG 1 Avenue 31, Kigali, Rwanda";
+export { DEFAULT_SHOP_ADDRESS };
 export const DEFAULT_INSTAGRAM_URL = "https://www.instagram.com/dreamnestrw";
 
-export const mapsUrl = (address: string) =>
-  `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+export const mapsUrl = mapsSearchUrl;
 
 export function useVisitShopInfo() {
   const { content: c } = useWebsiteContent();
