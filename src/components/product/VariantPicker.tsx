@@ -151,6 +151,7 @@ export function VariantPicker({ optionNames, optionsSchema, variants, selectedOp
                     )}
                   >
                     {val}
+                    {!inStock && <span className="sr-only"> (out of stock)</span>}
                   </button>
                 );
               })}
