@@ -15,37 +15,8 @@ import { SEO } from "@/components/SEO";
 import { FeaturedProducts } from "@/components/product/FeaturedProducts";
 import { pickLocalizedDescription } from "@/lib/studioLanguage";
 import { visibleImages } from "@/lib/utils";
+import { VariantPicker, PriceTag } from "@/components/product/VariantPicker";
 
-/**
- * Best-effort mapping of a free-text color value (e.g. "Rabbit plush warm sun orange",
- * "deep coffee", "milk white") to a CSS color for the swatch dot. Picks the last
- * recognized color keyword in the string. Falls back to neutral muted.
- */
-function cssColorFromName(label: string): string {
-  const map: Record<string, string> = {
-    white: "#f5f5f5", milk: "#f5efe6", ivory: "#fffff0", cream: "#fffdd0",
-    black: "#1a1a1a", gray: "#9ca3af", grey: "#9ca3af", silver: "#c0c0c0",
-    red: "#dc2626", crimson: "#b91c1c", maroon: "#7f1d1d", pink: "#ec4899",
-    rose: "#f43f5e", coral: "#fb7185",
-    orange: "#f97316", peach: "#fdba74", sun: "#fbbf24", amber: "#f59e0b",
-    yellow: "#eab308", gold: "#d4af37",
-    green: "#16a34a", olive: "#65a30d", mint: "#86efac", sage: "#84cc16",
-    teal: "#14b8a6", cyan: "#06b6d4", turquoise: "#2dd4bf",
-    blue: "#2563eb", navy: "#1e3a8a", denim: "#3b82f6", sky: "#0ea5e9",
-    purple: "#9333ea", violet: "#7c3aed", lavender: "#c4b5fd", lilac: "#c084fc",
-    brown: "#78350f", coffee: "#4b2e1e", chocolate: "#3f2415", tan: "#d2b48c",
-    beige: "#e8d8b8", khaki: "#bdb76b", camel: "#c19a6b", sand: "#dec39c",
-    deep: "", warm: "", plush: "", rabbit: "", wool: "", dark: "", light: "",
-  };
-  const tokens = label.toLowerCase().split(/[\s/\-_,]+/).filter(Boolean);
-  // pick last token that maps to a color
-  let chosen = "";
-  for (const t of tokens) {
-    const hit = map[t];
-    if (hit) chosen = hit;
-  }
-  return chosen || "hsl(var(--muted))";
-}
 export default function ProductDetail() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
@@ -363,81 +334,20 @@ export default function ProductDetail() {
               </div>
             )}
 
-            <p className="text-3xl font-serif">{formatPrice(effectivePrice)}</p>
+            <PriceTag price={effectivePrice} format={formatPrice} />
 
             {localizedDescription && (
               <p className="text-muted-foreground leading-relaxed">{localizedDescription}</p>
             )}
 
             {hasVariants && (
-              <div className="space-y-5">
-                {optionNames.map((opt) => {
-                  const isColor = opt.toLowerCase().includes("color") || opt.toLowerCase().includes("colour");
-                  return (
-                    <div key={opt} className="space-y-2">
-                      <p className="text-sm text-muted-foreground">{opt}</p>
-                      <div className="flex flex-col gap-2">
-                        {(optionsSchema[opt] ?? []).map((val) => {
-                          // Variants that contain this option value, regardless of other selections.
-                          // Buttons stay clickable so users can always change their selection;
-                          // we only show an "Out" hint when no combination with this value has stock.
-                          const variantsWithVal = variants!.filter(
-                            (v: any) => (v.attributes ?? {})[opt] === val
-                          );
-                          // Variants matching THIS value AND any already-selected other options
-                          const compatibleVariants = variantsWithVal.filter((v: any) =>
-                            optionNames.every((n) => {
-                              if (n === opt) return true;
-                              const sel = selectedOptions[n];
-                              if (!sel) return true;
-                              return (v.attributes ?? {})[n] === sel;
-                            })
-                          );
-                          const anyStock = variantsWithVal.some(
-                            (v: any) => (v.stock_quantity ?? 0) > 0
-                          );
-                          const compatibleStock = compatibleVariants.some(
-                            (v: any) => (v.stock_quantity ?? 0) > 0
-                          );
-                          const isSelected = selectedOptions[opt] === val;
-                          // Show Out hint only when this value has no stock at all in any variant
-                          const showOut = !anyStock && !isSelected;
-                          // Subtle dim if currently incompatible with other selections (but still selectable)
-                          const dim = !compatibleStock && anyStock && !isSelected;
-                          return (
-                            <button
-                              key={val}
-                              type="button"
-                              onClick={() => setSelectedOptions({ ...selectedOptions, [opt]: val })}
-                              className={[
-                                "w-full text-left rounded-full border px-5 py-3 text-sm transition-all",
-                                "flex items-center gap-3",
-                                isSelected
-                                  ? "bg-foreground text-background border-foreground"
-                                  : "bg-background text-foreground border-border hover:border-foreground",
-                                showOut ? "opacity-60" : "",
-                                dim ? "opacity-75" : "",
-                              ].join(" ")}
-                            >
-                              {isColor && (
-                                <span
-                                  className="inline-block h-5 w-5 rounded-full border border-border shrink-0"
-                                  style={{ backgroundColor: cssColorFromName(val) }}
-                                  aria-hidden
-                                />
-                              )}
-                              <span className="flex-1">{val}</span>
-                              {showOut && (
-                                <span className="text-xs uppercase tracking-wide text-muted-foreground">Out of stock</span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <VariantPicker
+                optionNames={optionNames}
+                optionsSchema={optionsSchema}
+                variants={variants as any[]}
+                selectedOptions={selectedOptions}
+                onSelect={(opt, val) => setSelectedOptions({ ...selectedOptions, [opt]: val })}
+              />
             )}
 
             {/* Quantity + Add to Cart */}
