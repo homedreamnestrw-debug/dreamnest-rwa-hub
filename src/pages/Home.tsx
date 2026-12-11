@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { PriceTag } from "@/components/product/VariantPicker";
 import { Button } from "@/components/ui/button";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { useQuery } from "@tanstack/react-query";
@@ -21,7 +22,7 @@ export default function Home() {
     queryFn: async () => {
       const { data } = await supabase
         .from("products")
-        .select("id, name, slug, price, images, hidden_images, stock_quantity, low_stock_threshold, categories(name)")
+        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, categories(name)")
         .eq("is_active", true)
         .eq("is_online", true)
         .eq("featured", true)
@@ -171,7 +172,7 @@ export default function Home() {
                     <div className="space-y-1">
                       <p className="text-xs text-muted-foreground uppercase tracking-wider">{product.categories?.name}</p>
                       <h3 className="font-medium text-foreground group-hover:text-soft-gold transition-colors">{product.name}</h3>
-                      <p className="font-serif text-lg">{formatPrice(product.price)}</p>
+                      <PriceTag size="sm" price={product.price} compareAtPrice={(product as any).compare_at_price} format={formatPrice} />
                     </div>
                   </Link>
                 ))

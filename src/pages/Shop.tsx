@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PriceTag } from "@/components/product/VariantPicker";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -32,7 +33,7 @@ export default function Shop() {
     queryFn: async () => {
       let query = supabase
         .from("products")
-        .select("id, name, slug, price, images, hidden_images, stock_quantity, low_stock_threshold, category_id, categories(name, slug)")
+        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, category_id, categories(name, slug)")
         .eq("is_active", true)
         .eq("is_online", true);
 
@@ -138,7 +139,7 @@ export default function Shop() {
                 <div className="space-y-1">
                   <p className="text-xs text-muted-foreground uppercase tracking-wider">{product.categories?.name}</p>
                   <h3 className="font-medium group-hover:text-soft-gold transition-colors">{product.name}</h3>
-                  <p className="font-serif text-lg">{formatPrice(product.price)}</p>
+                  <PriceTag size="sm" price={product.price} compareAtPrice={(product as any).compare_at_price} format={formatPrice} />
                   {product.stock_quantity <= product.low_stock_threshold && product.stock_quantity > 0 && (
                     <p className="text-xs text-destructive">Low stock</p>
                   )}
