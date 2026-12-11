@@ -87,9 +87,10 @@ export default function Checkout() {
   const vatRate = settings?.vat_percentage ? Number(settings.vat_percentage) / 100 : 0.18;
 
   const subtotal = cartItems.reduce((sum, item) => sum + (item.unit_price ?? item.product?.price ?? 0) * item.quantity, 0);
-  const taxAmount = 0;
-  const voucherDiscount = voucherData ? Math.min(voucherData.balance, subtotal) : 0;
-  const total = subtotal - voucherDiscount;
+  // Shown as an estimate only: place_online_order re-prices everything on the server.
+  const deliveryFee = form.delivery_method === "ship" ? Number(settings?.delivery_fee ?? 0) : 0;
+  const voucherDiscount = voucherData ? Math.min(voucherData.balance, subtotal + deliveryFee) : 0;
+  const total = subtotal + deliveryFee - voucherDiscount;
   const isFullyPaidByVoucher = voucherDiscount > 0 && total <= 0;
 
   const applyVoucher = async () => {
@@ -142,124 +143,32 @@ export default function Checkout() {
 
     setSubmitting(true);
     try {
-      // Final live stock check to prevent overselling
-      const productIds = cartItems.map((i) => i.product?.id ?? i.product_id).filter(Boolean) as string[];
-      const { data: liveProducts, error: stockError } = await supabase
-        .from("products")
-        .select("id, name, stock_quantity")
-        .in("id", productIds);
-      if (stockError) throw stockError;
-
-      const stockMap = new Map(liveProducts?.map((p) => [p.id, p]) ?? []);
-      const insufficient = cartItems
-        .map((item) => {
-          const pid = item.product?.id ?? item.product_id;
-          const live = stockMap.get(pid);
-          if (!live) return `${item.product?.name ?? "Item"} is no longer available`;
-          if (live.stock_quantity <= 0) return `${live.name} is out of stock`;
-          if (item.quantity > live.stock_quantity) return `${live.name}: only ${live.stock_quantity} left (you requested ${item.quantity})`;
-          return null;
-        })
-        .filter(Boolean);
-      if (insufficient.length > 0) {
-        toast.error(insufficient.join(" • "));
-        setSubmitting(false);
-        return;
-      }
-
-      const effectivePaymentMethod = isFullyPaidByVoucher ? "voucher" : form.payment_method;
-      // SECURITY: payment_status and payment_approved are ALWAYS 'unpaid'/false at insert.
-      // Only the admin `approve_order_payment` RPC (which also validates & deducts stock)
-      // may flip these fields. Voucher-fully-paid orders still need admin approval.
-      const orderPayload: any = {
-        channel: "online" as const,
-        status: "pending" as const,
-        payment_status: "unpaid" as const,
-        payment_method: effectivePaymentMethod,
-        subtotal,
-        tax_amount: taxAmount,
-        discount_amount: voucherDiscount,
-        total: Math.max(0, total),
-        shipping_address: form.delivery_method === "pickup" ? "Store Pickup" : form.shipping_address,
-        shipping_city: form.delivery_method === "pickup" ? "Store Pickup" : form.shipping_city,
-        notes: form.notes || null,
-        delivery_method: form.delivery_method,
-        marketing_opt_in: form.marketing_opt_in,
-        save_info: form.save_info,
-        payment_approved: false,
-      };
-
-      let order: { id: string; order_number: number };
-
-      if (user) {
-        orderPayload.customer_id = user.id;
-
-        const { data: inserted, error: orderError } = await supabase
-          .from("orders")
-          .insert(orderPayload)
-          .select("id, order_number")
-          .single();
-
-        if (orderError) throw orderError;
-        order = inserted as { id: string; order_number: number };
-
-        const orderItems = cartItems.map((item) => {
-          const unit = item.unit_price ?? item.product?.price ?? 0;
-          return {
-            order_id: order.id,
-            product_id: item.product?.id ?? item.product_id,
-            variant_id: item.variant_id,
-            quantity: item.quantity,
-            unit_price: unit,
-            discount: 0,
-            total: unit * item.quantity,
-          };
-        });
-
-        const { error: itemsError } = await supabase.from("order_items").insert(orderItems);
-        if (itemsError) throw itemsError;
-      } else {
-        // Guest checkout: use secure RPC so guest PII is never exposed via public SELECT.
-        const guestPayload = {
-          ...orderPayload,
+      // The server prices every item, checks product and variant stock, applies the
+      // delivery fee and voucher, and saves the order atomically. The client sends
+      // only what the shopper chose.
+      const { data: placed, error: placeError } = await supabase.rpc("place_online_order", {
+        p_order: {
+          payment_method: form.payment_method,
+          delivery_method: form.delivery_method,
+          shipping_address: form.shipping_address,
+          shipping_city: form.shipping_city,
+          notes: form.notes,
+          marketing_opt_in: form.marketing_opt_in,
+          save_info: form.save_info,
           guest_name: form.full_name,
           guest_email: form.email,
           guest_phone: form.phone,
-        };
-        delete (guestPayload as any).customer_id;
-
-        const guestItems = cartItems.map((item) => {
-          const unit = item.unit_price ?? item.product?.price ?? 0;
-          return {
-            product_id: item.product?.id ?? item.product_id,
-            variant_id: item.variant_id,
-            quantity: item.quantity,
-            unit_price: unit,
-            discount: 0,
-            total: unit * item.quantity,
-          };
-        });
-
-        const { data: rpcData, error: rpcError } = await supabase.rpc("create_guest_order" as any, {
-          p_order: guestPayload,
-          p_items: guestItems,
-        });
-
-        if (rpcError) throw rpcError;
-        const row = Array.isArray(rpcData) ? rpcData[0] : rpcData;
-        if (!row) throw new Error("Order creation failed");
-        order = { id: row.id, order_number: row.order_number };
-      }
-
-      // Record voucher redemption if used — use secure RPC (validates + decrements atomically)
-      if (voucherData && voucherDiscount > 0) {
-        const { error: redeemErr } = await supabase.rpc("redeem_voucher" as any, {
-          p_voucher_code: voucherData.code,
-          p_order_id: order.id,
-          p_amount: voucherDiscount,
-        });
-        if (redeemErr) throw redeemErr;
-      }
+        },
+        p_items: cartItems.map((item) => ({
+          product_id: item.product?.id ?? item.product_id,
+          variant_id: item.variant_id,
+          quantity: item.quantity,
+        })),
+        p_voucher_code: voucherData && voucherDiscount > 0 ? voucherData.code : undefined,
+      });
+      if (placeError) throw placeError;
+      const order = Array.isArray(placed) ? placed[0] : placed;
+      if (!order) throw new Error("Order creation failed");
 
       if (user && form.save_info) {
         await supabase
@@ -283,20 +192,20 @@ export default function Checkout() {
 
       // Build item summary for emails
       const itemsList = cartItems
-        .map((item) => `${escapeHtml(item.product?.name)} × ${item.quantity} — ${formatPrice((item.product?.price ?? 0) * item.quantity)}`)
+        .map((item) => `${escapeHtml(item.product?.name)} × ${item.quantity} — ${formatPrice((item.unit_price ?? item.product?.price ?? 0) * item.quantity)}`)
         .join("<br/>");
 
       const customerEmail = user ? (user.email || form.email) : form.email;
       const customerName = form.full_name;
       const orderNum = order.order_number;
-      const paymentLabel = (form.payment_method || "").replace("_", " ");
+      const paymentLabel = (order.payment_method || "").replace("_", " ");
 
       // Send email notifications only for authenticated users
       if (user) {
         supabase.functions.invoke("notify-customer", {
           body: {
             to: "sales@dreamnestrw.com",
-            subject: `New Online Order #${orderNum} — ${formatPrice(total)}`,
+            subject: `New Online Order #${orderNum} — ${formatPrice(order.total)}`,
             html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px">
               <h2 style="color:#5c4033">🛒 New Online Order #${orderNum}</h2>
               <p><strong>Customer:</strong> ${escapeHtml(customerName)}</p>
@@ -310,8 +219,10 @@ export default function Checkout() {
               <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
               <p style="font-size:14px">${itemsList}</p>
               <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
-              <p><strong>Subtotal (VAT incl.):</strong> ${formatPrice(subtotal)}</p>
-              <p style="font-size:18px"><strong>Total: ${formatPrice(total)}</strong></p>
+              <p><strong>Subtotal (VAT incl.):</strong> ${formatPrice(order.subtotal)}</p>
+              ${order.delivery_fee > 0 ? `<p><strong>Delivery:</strong> ${formatPrice(order.delivery_fee)}</p>` : ""}
+              ${order.discount_amount > 0 ? `<p><strong>Voucher:</strong> -${formatPrice(order.discount_amount)}</p>` : ""}
+              <p style="font-size:18px"><strong>Total: ${formatPrice(order.total)}</strong></p>
               <p style="color:#999;font-size:12px;margin-top:24px">This order requires payment approval before processing.</p>
             </div>`,
           },
@@ -330,7 +241,7 @@ export default function Checkout() {
                 <p style="font-size:14px"><strong>Items:</strong></p>
                 <p style="font-size:14px">${itemsList}</p>
                 <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
-                <p><strong>Total: ${formatPrice(total)}</strong></p>
+                <p><strong>Total: ${formatPrice(order.total)}</strong></p>
                 <p><strong>Payment:</strong> ${escapeHtml(paymentLabel)}</p>
                 <p><strong>${form.delivery_method === "pickup" ? "Pickup" : "Delivery to"}:</strong> ${form.delivery_method === "pickup" ? "At our store" : `${escapeHtml(form.shipping_address)}, ${escapeHtml(form.shipping_city)}`}</p>
                 <p style="margin-top:24px">If you have any questions, feel free to reply to this email or contact us at <strong>+250 788 742 122</strong>.</p>
@@ -549,7 +460,7 @@ export default function Checkout() {
                   {cartItems.map((item) => (
                     <div key={item.id} className="flex justify-between text-sm">
                       <span className="text-muted-foreground">{item.product?.name} × {item.quantity}</span>
-                      <span>{formatPrice((item.product?.price ?? 0) * item.quantity)}</span>
+                      <span>{formatPrice((item.unit_price ?? item.product?.price ?? 0) * item.quantity)}</span>
                     </div>
                   ))}
                   <Separator />
@@ -586,6 +497,9 @@ export default function Checkout() {
                   <div className="space-y-2 text-sm">
                     <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>{formatPrice(subtotal)}</span></div>
                     <p className="text-xs text-muted-foreground">Prices are VAT inclusive.</p>
+                    {form.delivery_method === "ship" && deliveryFee > 0 && (
+                      <div className="flex justify-between"><span className="text-muted-foreground">Delivery</span><span>{formatPrice(deliveryFee)}</span></div>
+                    )}
                     {voucherDiscount > 0 && (
                       <div className="flex justify-between text-green-600"><span>Voucher Discount</span><span>-{formatPrice(voucherDiscount)}</span></div>
                     )}

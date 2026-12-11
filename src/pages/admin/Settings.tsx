@@ -52,6 +52,7 @@ export default function Settings() {
     receipt_logo_url: "",
     shop_enabled: true,
     vouchers_enabled: true,
+    delivery_fee: 0,
   });
 
   const fetchSettings = async () => {
@@ -82,6 +83,7 @@ export default function Settings() {
         receipt_logo_url: (data as any).receipt_logo_url || "",
         shop_enabled: (data as any).shop_enabled ?? true,
         vouchers_enabled: (data as any).vouchers_enabled ?? true,
+        delivery_fee: Number(data.delivery_fee ?? 0),
       });
     }
     setLoading(false);
@@ -130,6 +132,7 @@ export default function Settings() {
       receipt_logo_url: form.receipt_logo_url || null,
       shop_enabled: form.shop_enabled,
       vouchers_enabled: form.vouchers_enabled,
+      delivery_fee: Math.max(0, Math.round(form.delivery_fee || 0)),
     } as any).eq("id", settings.id);
 
     setSaving(false);
@@ -248,6 +251,11 @@ export default function Settings() {
               <div className="grid grid-cols-2 gap-4">
                 <div><Label>Currency</Label><Input value={form.currency} onChange={(e) => f("currency", e.target.value)} /></div>
                 <div><Label>VAT Percentage (%)</Label><Input type="number" value={form.vat_percentage} onChange={(e) => f("vat_percentage", +e.target.value)} /></div>
+                <div>
+                  <Label>Online Delivery Fee ({form.currency})</Label>
+                  <Input type="number" min={0} value={form.delivery_fee} onChange={(e) => f("delivery_fee", +e.target.value)} />
+                  <p className="text-xs text-muted-foreground mt-1">Added to shipped online orders. 0 means free delivery; pickup is always free.</p>
+                </div>
               </div>
             </CardContent>
           </Card>
