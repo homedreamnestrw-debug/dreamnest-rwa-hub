@@ -3,6 +3,7 @@ import { Instagram, Facebook } from "lucide-react";
 import logo from "@/assets/logo.png";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { useAuth } from "@/contexts/AuthContext";
+import { DEFAULT_SHOP_ADDRESS } from "@/lib/storeAddress";
 
 // TikTok icon (not in lucide) — simple inline SVG
 const TikTokIcon = ({ className }: { className?: string }) => (
@@ -52,7 +53,7 @@ export function Footer() {
           <div className="space-y-4">
             <h4 className="font-serif text-lg">Get in Touch</h4>
             <div className="flex flex-col gap-2 text-sm text-primary-foreground/70">
-              <span>{c.contact_address ?? "KG 123 Street, Kigali"}</span>
+              <span>{c.contact_address || DEFAULT_SHOP_ADDRESS}</span>
               <span>{c.contact_phone ?? "+250 788 000 000"}</span>
               <span>{c.contact_email ?? "sales@dreamnestrw.com"}</span>
             </div>

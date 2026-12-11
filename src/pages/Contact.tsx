@@ -9,10 +9,12 @@ import { toast } from "sonner";
 import { Mail, Phone, MapPin } from "lucide-react";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { SEO } from "@/components/SEO";
+import { DEFAULT_SHOP_ADDRESS, mapsDirectionsUrl, mapsEmbedUrl } from "@/lib/storeAddress";
 
 export default function Contact() {
   const [loading, setLoading] = useState(false);
   const { content: c } = useWebsiteContent();
+  const address = c.contact_address || DEFAULT_SHOP_ADDRESS;
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -45,7 +47,7 @@ export default function Contact() {
     <PublicLayout>
       <SEO
         title="Contact DreamNest — Bedding & Home Decor Store in Kigali, Rwanda"
-        description="Contact DreamNest in Kigali for premium bedding Rwanda, bedroom sets, pillows, storage boxes and home decor. Visit 31 KG 1 Ave, Kigali, or call +250 788 000 000."
+        description={`Contact DreamNest in Kigali for premium bedding Rwanda, bedroom sets, pillows, storage boxes and home decor. Visit us at ${address}${c.contact_phone ? `, or call ${c.contact_phone}` : ""}.`}
         keywords="contact DreamNest, bedding Kigali, home decor Kigali, premium bedding Rwanda, bedroom sets Kigali"
       />
       <div className="container mx-auto px-4 py-16">
@@ -95,7 +97,7 @@ export default function Contact() {
               <div>
                 <h3 className="font-serif text-lg mb-1">{c.contact_label_visit ?? "Visit Us"}</h3>
                 <p className="text-muted-foreground text-sm">
-                  {c.contact_address ?? "KG 123 Street, Kigali, Rwanda"}
+                  {address}
                 </p>
               </div>
             </div>
@@ -125,13 +127,13 @@ export default function Contact() {
           <div className="text-center mb-6">
             <h2 className="text-2xl lg:text-3xl font-serif mb-2">Find Us on the Map</h2>
             <p className="text-muted-foreground text-sm">
-              {c.contact_address ?? "31 KG 1 Ave, Kigali, Rwanda"}
+              {address}
             </p>
           </div>
           <div className="rounded-lg overflow-hidden shadow-lg border border-border aspect-[16/9]">
             <iframe
               title="DreamNest Location"
-              src="https://www.google.com/maps?q=31+KG+1+Ave,+Kigali,+Rwanda&output=embed"
+              src={mapsEmbedUrl(address)}
               width="100%"
               height="100%"
               style={{ border: 0 }}
@@ -142,7 +144,7 @@ export default function Contact() {
           </div>
           <div className="text-center mt-4">
             <a
-              href="https://www.google.com/maps/dir/?api=1&destination=31+KG+1+Ave,+Kigali,+Rwanda"
+              href={mapsDirectionsUrl(address)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 text-soft-gold hover:underline text-sm font-medium"

@@ -9,6 +9,7 @@ import heroBedroom from "@/assets/hero-bedroom.jpg";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { SEO } from "@/components/SEO";
+import { DEFAULT_SHOP_ADDRESS } from "@/lib/storeAddress";
 import { visibleImages } from "@/lib/utils";
 
 export default function Home() {
@@ -52,7 +53,7 @@ export default function Home() {
           "@type": "Organization",
           name: "DreamNest",
           url: "https://dreamnestrw.com",
-          address: { "@type": "PostalAddress", streetAddress: "31 KG 1 Ave", addressLocality: "Kigali", addressCountry: "RW" },
+          address: { "@type": "PostalAddress", streetAddress: c.contact_address || DEFAULT_SHOP_ADDRESS, addressLocality: "Kigali", addressCountry: "RW" },
         }}
       />
       {/* Hero */}

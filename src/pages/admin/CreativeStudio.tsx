@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Konva from "konva";
+import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import {
@@ -67,7 +68,17 @@ export default function CreativeStudio() {
     logoPosition: "top-left",
     textPosition: "bottom",
   });
-  const [overlays, setOverlays] = useState({ ...DEFAULT_OVERLAYS, addressText: "KG 1 Avenue 31, Kigali, Rwanda" });
+  const [overlays, setOverlays] = useState({ ...DEFAULT_OVERLAYS });
+  // Keep the poster address in step with the shop address set in admin Settings,
+  // unless the user has already typed a custom one in the studio.
+  const { content: siteContent } = useWebsiteContent();
+  const shopAddress = siteContent.contact_address;
+  useEffect(() => {
+    if (!shopAddress) return;
+    setOverlays((prev) =>
+      prev.addressText === DEFAULT_OVERLAYS.addressText ? { ...prev, addressText: shopAddress } : prev,
+    );
+  }, [shopAddress]);
   const [caption, setCaption] = useState("");
   const canvasHistory = useUndoRedo<{ positions: ElementPositions; texts: ElementTexts }>(
     { positions: {}, texts: {} },
