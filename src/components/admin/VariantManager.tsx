@@ -455,6 +455,13 @@ export async function persistVariants(
       (data ?? []).forEach((r: any) => { if (r.sku) skuOwner.set(r.sku, r.id); });
     }
   }
+  // Reserve SKUs typed on new rows first, so an earlier blank row's generated
+  // code doesn't take a SKU a later row asked for.
+  variants.forEach((v, vi) => {
+    const typed = (v.sku || "").trim();
+    const match = existingByKey.get(keyOf(v.attributes)) as any;
+    if (typed && !skuOwner.has(typed)) skuOwner.set(typed, match?.id ?? `new:${vi}`);
+  });
   const pickSku = (v: VariantRow, vi: number, ownerId: string): { sku: string | null; error?: string } => {
     const typed = (v.sku || "").trim();
     if (typed) {
