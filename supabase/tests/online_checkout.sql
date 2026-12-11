@@ -124,6 +124,26 @@ BEGIN
       RAISE EXCEPTION 'Customer INSERT policies on orders are still present';
     END IF;
 
+    -- 7b. Guest email/phone already on existing contacts must not block the order.
+    RESET ROLE;
+    INSERT INTO public.contacts(full_name, email, phone) VALUES ('Existing A', lower(v_code) || '@a.test', '0700' || right(v_code, 6));
+    INSERT INTO public.contacts(full_name, email, phone) VALUES ('Existing B', lower(v_code) || '@b.test', '0711' || right(v_code, 6));
+    SET LOCAL ROLE anon;
+    -- Same email as A, brand-new phone.
+    PERFORM public.place_online_order(
+      jsonb_build_object('guest_name', 'G', 'guest_phone', '0799' || right(v_code, 6), 'guest_email', lower(v_code) || '@a.test',
+        'delivery_method', 'pickup', 'payment_method', 'cash'),
+      jsonb_build_array(jsonb_build_object('product_id', v_plain, 'quantity', 1)));
+    -- Email of A, phone of B.
+    PERFORM public.place_online_order(
+      jsonb_build_object('guest_name', 'G', 'guest_phone', '0711' || right(v_code, 6), 'guest_email', lower(v_code) || '@a.test',
+        'delivery_method', 'pickup', 'payment_method', 'cash'),
+      jsonb_build_array(jsonb_build_object('product_id', v_plain, 'quantity', 1)));
+    RESET ROLE;
+    IF (SELECT count(*) FROM public.contacts WHERE email = lower(v_code) || '@a.test') <> 1 THEN
+      RAISE EXCEPTION 'Guest contact was duplicated';
+    END IF;
+
     -- 8. Signed-in customer: order is linked to auth.uid(), not to any id the client sends.
     INSERT INTO auth.users(id, email) VALUES (gen_random_uuid(), lower(v_code) || '@example.com') RETURNING id INTO v_user;
     PERFORM set_config('request.jwt.claim.sub', v_user::text, true);
