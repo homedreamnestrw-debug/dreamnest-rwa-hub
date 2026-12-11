@@ -296,12 +296,22 @@ export default function Products() {
 
     // Load variant schema + variants + variant stock
     const schema = ((p as any).variant_attributes ?? {}) as OptionsSchema;
-    setOptionsSchema(Object.keys(schema).length > 0 ? schema : { ...DEFAULT_OPTIONS });
     const { data: vData } = await supabase
       .from("product_variants")
       .select("id, variant_name, attributes, sku, price_override, compare_at_price, cost_price, is_active, image_url, description")
       .eq("product_id", p.id)
       .eq("is_active", true);
+    // Make sure every option value used by an existing variant is in the
+    // schema, so editing options can't orphan (and reset) existing variants.
+    const merged: OptionsSchema = Object.fromEntries(Object.entries(schema).map(([k, vals]) => [k, [...vals]]));
+    (vData ?? []).forEach((v: any) => {
+      Object.entries((v.attributes ?? {}) as Record<string, string>).forEach(([k, val]) => {
+        if (!val) return;
+        merged[k] = merged[k] ?? [];
+        if (!merged[k].includes(val)) merged[k].push(val);
+      });
+    });
+    setOptionsSchema(Object.keys(merged).length > 0 ? merged : { ...DEFAULT_OPTIONS });
     const variantIds = (vData ?? []).map((v) => v.id);
     let stockByVariant: Record<string, Record<string, number>> = {};
     if (variantIds.length > 0) {

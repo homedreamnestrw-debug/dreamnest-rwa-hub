@@ -50,6 +50,87 @@ const cartesian = (lists: string[][]): string[][] => {
   );
 };
 
+const blankRow = (attrs: Record<string, string>, names: string[], locations: { id: string }[]): VariantRow => {
+  const stock: Record<string, number> = {};
+  locations.forEach((l) => { stock[l.id] = 0; });
+  return {
+    variant_name: names.map((n) => attrs[n]).join(" / "),
+    attributes: attrs,
+    sku: "",
+    price_override: null,
+    compare_at_price: null,
+    cost_price: null,
+    is_active: true,
+    image_url: null,
+    description: null,
+    stock,
+  };
+};
+
+/**
+ * Variant rows for an options schema, keeping existing rows (their id, SKU,
+ * prices, image and stock) wherever they still fit:
+ * - a row whose values all still exist is kept as is;
+ * - when a new option group is added (e.g. Size on a colour-only product), each
+ *   existing row is kept for the first value of the new group, so nothing is reset;
+ * - when a group is removed, rows that become identical are merged (stock added up);
+ * - a new combination is only created when it uses a newly added value, so a
+ *   combination deleted by hand doesn't come back.
+ */
+export function buildVariantRows(
+  options: OptionsSchema,
+  rows: VariantRow[],
+  locations: { id: string }[],
+  /** Options before this change; values not in it count as newly added. */
+  prevOptions: OptionsSchema = {},
+): VariantRow[] {
+  const names = Object.keys(options).filter((n) => options[n].length > 0);
+  if (names.length === 0) return [];
+  const combos = cartesian(names.map((n) => options[n]));
+  const isNew = (n: string, val: string) => !(prevOptions[n] ?? []).includes(val);
+
+  const claimed = new Set<number>();
+  const out: VariantRow[] = [];
+  for (const combo of combos) {
+    const attrs: Record<string, string> = {};
+    names.forEach((n, i) => { attrs[n] = combo[i]; });
+    const variant_name = combo.join(" / ");
+
+    const exact = rows.findIndex((r, i) => !claimed.has(i) && names.every((n) => r.attributes[n] === attrs[n]));
+    if (exact >= 0) {
+      claimed.add(exact);
+      out.push({ ...rows[exact], attributes: attrs, variant_name });
+      continue;
+    }
+    // Row from before a new group was added: all the values it has match.
+    const partial = rows.findIndex((r, i) =>
+      !claimed.has(i) &&
+      names.some((n) => r.attributes[n] === undefined) &&
+      names.every((n) => r.attributes[n] === undefined || r.attributes[n] === attrs[n]) &&
+      !rows.some((o, j) => j !== i && names.every((n) => o.attributes[n] === attrs[n]))
+    );
+    if (partial >= 0) {
+      claimed.add(partial);
+      out.push({ ...rows[partial], attributes: attrs, variant_name });
+      continue;
+    }
+    if (rows.length === 0 || names.some((n) => isNew(n, attrs[n]))) {
+      out.push(blankRow(attrs, names, locations));
+    }
+  }
+
+  // Merge rows that became duplicates (e.g. after removing an option group).
+  rows.forEach((r, i) => {
+    if (claimed.has(i)) return;
+    const target = out.find((o) => names.every((n) => o.attributes[n] === r.attributes[n]));
+    if (!target) return;
+    const stock = { ...target.stock };
+    Object.entries(r.stock).forEach(([loc, q]) => { stock[loc] = (stock[loc] || 0) + (q || 0); });
+    target.stock = stock;
+  });
+  return out;
+}
+
 export function VariantManager({
   basePrice,
   locations,
@@ -69,6 +150,12 @@ export function VariantManager({
   // Groups that have at least one value; only these make variants.
   const usedNames = optionNames.filter((n) => options[n].length > 0);
   const hasOptions = usedNames.length > 0;
+
+  // Applies an options change and keeps the variant rows in step with it.
+  const applyOptions = (nextOptions: OptionsSchema, rows: VariantRow[] = variants) => {
+    onOptionsChange(nextOptions);
+    onVariantsChange(buildVariantRows(nextOptions, rows, locations, options));
+  };
 
   const addOption = () => {
     let i = 1;
@@ -94,14 +181,11 @@ export function VariantManager({
 
   const removeOption = (name: string) => {
     const { [name]: _, ...rest } = options;
-    onOptionsChange(rest);
-    // strip from variants
-    onVariantsChange(
-      variants.map((v) => {
-        const { [name]: __, ...attrs } = v.attributes;
-        return { ...v, attributes: attrs, variant_name: Object.values(attrs).join(" / ") };
-      })
-    );
+    const stripped = variants.map((v) => {
+      const { [name]: __, ...attrs } = v.attributes;
+      return { ...v, attributes: attrs };
+    });
+    applyOptions(rest, stripped);
   };
 
   const addOptionValue = (name: string) => {
@@ -109,45 +193,13 @@ export function VariantManager({
     if (vals.length === 0) return;
     const next = [...options[name]];
     vals.forEach((v) => { if (!next.includes(v)) next.push(v); });
-    onOptionsChange({ ...options, [name]: next });
     setNewOptValue({ ...newOptValue, [name]: "" });
+    if (next.length === options[name].length) return;
+    applyOptions({ ...options, [name]: next });
   };
 
   const removeOptionValue = (name: string, val: string) => {
-    onOptionsChange({ ...options, [name]: options[name].filter((v) => v !== val) });
-    onVariantsChange(variants.filter((v) => v.attributes[name] !== val));
-  };
-
-  const generateRows = () => {
-    if (!hasOptions) return;
-    const lists = usedNames.map((n) => options[n]);
-    const combos = cartesian(lists);
-    const existingByKey = new Map(
-      variants.map((v) => [usedNames.map((n) => v.attributes[n] ?? "").join("|"), v])
-    );
-    const next: VariantRow[] = combos.map((combo) => {
-      const attrs: Record<string, string> = {};
-      usedNames.forEach((n, i) => { attrs[n] = combo[i]; });
-      const key = combo.join("|");
-      const existing = existingByKey.get(key);
-      const variant_name = combo.join(" / ");
-      if (existing) return { ...existing, attributes: attrs, variant_name };
-      const initStock: Record<string, number> = {};
-      locations.forEach((l) => { initStock[l.id] = 0; });
-      return {
-        variant_name,
-        attributes: attrs,
-        sku: "",
-        price_override: null,
-        compare_at_price: null,
-        cost_price: null,
-        is_active: true,
-        image_url: null,
-        description: null,
-        stock: initStock,
-      };
-    });
-    onVariantsChange(next);
+    applyOptions({ ...options, [name]: options[name].filter((v) => v !== val) });
   };
 
   const updateVariant = (idx: number, patch: Partial<VariantRow>) => {
@@ -167,13 +219,8 @@ export function VariantManager({
       <div className="flex items-center justify-between gap-2">
         <div>
           <Label className="text-sm font-medium">Options</Label>
-          <p className="text-xs text-muted-foreground">Type a value and press Enter (or separate several with commas).</p>
+          <p className="text-xs text-muted-foreground">Type a value and press Enter (or separate several with commas). Variants are created automatically; existing ones keep their stock and prices.</p>
         </div>
-        {hasOptions && (
-          <Button type="button" variant="outline" size="sm" onClick={generateRows}>
-            <Sparkles className="h-3.5 w-3.5 mr-1" /> {variants.length > 0 ? "Update variants" : "Create variants"}
-          </Button>
-        )}
       </div>
 
       {/* Option groups: Color and Size by default, more can be added */}
@@ -426,10 +473,14 @@ export async function persistVariants(
     Object.keys(attrs).sort().map((k) => `${k}=${attrs[k]}`).join("|");
 
   const existingByKey = new Map((existing ?? []).map((e: any) => [keyOf(e.attributes ?? {}), e]));
+  const existingById = new Map((existing ?? []).map((e: any) => [e.id as string, e]));
   const incomingKeys = new Set(variants.map((v) => keyOf(v.attributes)));
+  const incomingIds = new Set(variants.map((v) => v.id).filter(Boolean));
 
   // Deactivate removed
-  const toDeactivate = (existing ?? []).filter((e: any) => e.is_active && !incomingKeys.has(keyOf(e.attributes ?? {})));
+  const toDeactivate = (existing ?? []).filter(
+    (e: any) => e.is_active && !incomingIds.has(e.id) && !incomingKeys.has(keyOf(e.attributes ?? {}))
+  );
   if (toDeactivate.length > 0) {
     const { error } = await supabase
       .from("product_variants")
@@ -455,6 +506,13 @@ export async function persistVariants(
       (data ?? []).forEach((r: any) => { if (r.sku) skuOwner.set(r.sku, r.id); });
     }
   }
+  // Reserve SKUs typed on new rows first, so an earlier blank row's generated
+  // code doesn't take a SKU a later row asked for.
+  variants.forEach((v, vi) => {
+    const typed = (v.sku || "").trim();
+    const match = ((v.id && existingById.get(v.id)) || existingByKey.get(keyOf(v.attributes))) as any;
+    if (typed && !skuOwner.has(typed)) skuOwner.set(typed, match?.id ?? `new:${vi}`);
+  });
   const pickSku = (v: VariantRow, vi: number, ownerId: string): { sku: string | null; error?: string } => {
     const typed = (v.sku || "").trim();
     if (typed) {
@@ -476,7 +534,9 @@ export async function persistVariants(
   // Upsert each variant
   for (const [vi, v] of variants.entries()) {
     const key = keyOf(v.attributes);
-    const match = existingByKey.get(key) as any;
+    // Match by id first so a variant whose options changed (e.g. a Size was
+    // added) keeps its row and stock instead of being replaced.
+    const match = ((v.id && existingById.get(v.id)) || existingByKey.get(key)) as any;
     const picked = pickSku(v, vi, match?.id ?? `new:${vi}`);
     if (picked.error) return { error: picked.error };
     const sku = picked.sku;
