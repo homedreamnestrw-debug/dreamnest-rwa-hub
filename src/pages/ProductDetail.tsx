@@ -92,13 +92,38 @@ export default function ProductDetail() {
   const displayImages = product ? visibleImages(product as any) : [];
 
   // When a variant with its own image is selected, switch the gallery to that image
+  // Image linked to the current selection: the exact variant's image, or, while
+  // the customer has only picked some options (e.g. a colour but no size yet),
+  // the first variant matching those picks that has an image.
+  const selectionImage: string | null = (() => {
+    if (!hasVariants) return null;
+    if ((matchedVariant as any)?.image_url) return (matchedVariant as any).image_url;
+    const picked = Object.entries(selectedOptions).filter(([, v]) => !!v);
+    if (picked.length === 0) return null;
+    const hit = variants!.find(
+      (v: any) => v.image_url && picked.every(([n, val]) => (v.attributes ?? {})[n] === val)
+    ) as any;
+    return hit?.image_url ?? null;
+  })();
+  // A linked image that isn't in the gallery (e.g. hidden from it) is shown directly.
+  const [overrideImage, setOverrideImage] = useState<string | null>(null);
+
   useEffect(() => {
-    const variantImg = (matchedVariant as any)?.image_url as string | null | undefined;
-    if (variantImg && displayImages.length > 0) {
-      const idx = displayImages.indexOf(variantImg);
-      if (idx >= 0) setSelectedImage(idx);
+    if (!selectionImage) return;
+    const idx = displayImages.indexOf(selectionImage);
+    if (idx >= 0) {
+      setSelectedImage(idx);
+      setOverrideImage(null);
+    } else {
+      setOverrideImage(selectionImage);
     }
-  }, [matchedVariant, product?.images]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectionImage, product?.id]);
+
+  useEffect(() => {
+    setSelectedImage(0);
+    setOverrideImage(null);
+  }, [product?.id]);
 
   const effectivePrice = matchedVariant?.price_override ?? product?.price ?? 0;
   // A variant's own "was" price wins. A variant with its own selling price but no
@@ -300,23 +325,36 @@ export default function ProductDetail() {
           {/* Images */}
           <div className="space-y-4">
             <div className="aspect-square rounded-lg overflow-hidden bg-muted">
-              {displayImages[selectedImage] ? (
-                <img src={displayImages[selectedImage]} alt={product.name} className="w-full h-full object-cover" />
+              {overrideImage || displayImages[selectedImage] ? (
+                <img
+                  key={overrideImage ?? displayImages[selectedImage]}
+                  src={overrideImage ?? displayImages[selectedImage]}
+                  alt={product.name}
+                  className="w-full h-full object-cover animate-in fade-in duration-300"
+                />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-muted-foreground font-serif text-2xl">DreamNest</div>
               )}
             </div>
             {displayImages.length > 1 && (
-              <div className="flex gap-3">
-                {displayImages.map((img: string, i: number) => (
-                  <button
-                    key={i}
-                    onClick={() => setSelectedImage(i)}
-                    className={`w-20 h-20 rounded-md overflow-hidden border-2 transition-colors ${i === selectedImage ? "border-foreground" : "border-transparent"}`}
-                  >
-                    <img src={img} alt="" className="w-full h-full object-cover" />
-                  </button>
-                ))}
+              <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 snap-x [scrollbar-width:thin]">
+                {displayImages.map((img: string, i: number) => {
+                  const active = !overrideImage && i === selectedImage;
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      aria-label={`Show image ${i + 1}`}
+                      aria-current={active}
+                      onClick={() => { setSelectedImage(i); setOverrideImage(null); }}
+                      className={`relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 snap-start rounded-md overflow-hidden bg-muted transition-all ${
+                        active ? "ring-[1.5px] ring-foreground ring-offset-2 ring-offset-background" : "opacity-70 hover:opacity-100"
+                      }`}
+                    >
+                      <img src={img} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>

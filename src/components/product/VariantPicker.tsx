@@ -68,7 +68,12 @@ export function VariantPicker({ optionNames, optionsSchema, variants, selectedOp
     <div className="space-y-5">
       {optionNames.map((opt) => {
         const isColor = isColorOption(opt);
-        const values = optionsSchema[opt] ?? [];
+        // Sold-out values go last; otherwise keep the order set in admin.
+        const valueInStock = (val: string) =>
+          variants.some((v) => (v.attributes ?? {})[opt] === val && (v.stock_quantity ?? 0) > 0);
+        const values = [...(optionsSchema[opt] ?? [])].sort(
+          (a, b) => Number(valueInStock(b)) - Number(valueInStock(a)),
+        );
         const selected = selectedOptions[opt];
 
         return (
