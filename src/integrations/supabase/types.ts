@@ -133,7 +133,6 @@ export type Database = {
           tagline: string | null
           updated_at: string
           vat_percentage: number
-          delivery_fee: number
           vouchers_enabled: boolean
           whatsapp_number: string | null
         }
@@ -164,7 +163,6 @@ export type Database = {
           tagline?: string | null
           updated_at?: string
           vat_percentage?: number
-          delivery_fee?: number
           vouchers_enabled?: boolean
           whatsapp_number?: string | null
         }
@@ -194,7 +192,6 @@ export type Database = {
           tagline?: string | null
           updated_at?: string
           vat_percentage?: number
-          delivery_fee?: number
           vouchers_enabled?: boolean
           whatsapp_number?: string | null
         }
@@ -1183,7 +1180,6 @@ export type Database = {
           channel: Database["public"]["Enums"]["sale_channel"]
           created_at: string
           customer_id: string | null
-          delivery_fee: number
           delivery_method: Database["public"]["Enums"]["delivery_method"]
           discount_amount: number
           guest_email: string | null
@@ -1223,7 +1219,6 @@ export type Database = {
           channel?: Database["public"]["Enums"]["sale_channel"]
           created_at?: string
           customer_id?: string | null
-          delivery_fee?: number
           delivery_method?: Database["public"]["Enums"]["delivery_method"]
           discount_amount?: number
           guest_email?: string | null
@@ -1262,7 +1257,6 @@ export type Database = {
           channel?: Database["public"]["Enums"]["sale_channel"]
           created_at?: string
           customer_id?: string | null
-          delivery_fee?: number
           delivery_method?: Database["public"]["Enums"]["delivery_method"]
           discount_amount?: number
           guest_email?: string | null
@@ -2302,7 +2296,6 @@ export type Database = {
       get_public_business_settings: {
         Args: Record<PropertyKey, never>
         Returns: {
-          delivery_fee: number
           address: string
           business_name: string
           city: string
@@ -2351,18 +2344,6 @@ export type Database = {
           _type: string
         }
         Returns: undefined
-      }
-      place_online_order: {
-        Args: { p_items: Json; p_order: Json; p_voucher_code?: string }
-        Returns: {
-          delivery_fee: number
-          discount_amount: number
-          id: string
-          order_number: number
-          payment_method: Database["public"]["Enums"]["payment_method"]
-          subtotal: number
-          total: number
-        }[]
       }
       redeem_voucher: {
         Args: { p_amount: number; p_order_id: string; p_voucher_code: string }
