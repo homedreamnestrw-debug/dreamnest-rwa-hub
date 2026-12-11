@@ -73,7 +73,8 @@ export default function ProductDetail() {
     (product as any)?.variant_attributes && typeof (product as any).variant_attributes === "object"
       ? ((product as any).variant_attributes as Record<string, string[]>)
       : {};
-  const optionNames = Object.keys(optionsSchema);
+  // Ignore option groups that have no values.
+  const optionNames = Object.keys(optionsSchema).filter((n) => (optionsSchema[n] ?? []).length > 0);
   const hasVariants = optionNames.length > 0 && (variants?.length ?? 0) > 0;
 
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});

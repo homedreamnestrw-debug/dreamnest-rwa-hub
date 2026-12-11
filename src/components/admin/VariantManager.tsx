@@ -8,8 +8,11 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, X, Sparkles, ImageIcon, Trash2 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
+import { percentOff, regularPrice, applyPercentOff } from "@/lib/discount";
 
 export type OptionsSchema = Record<string, string[]>;
+/** Every product starts with these two option groups; empty groups aren't saved. */
+export const DEFAULT_OPTIONS: OptionsSchema = { Color: [], Size: [] };
 export interface VariantRow {
   id?: string;             // existing variant id
   variant_name: string;    // e.g. "Queen / Beige"
@@ -59,19 +62,34 @@ export function VariantManager({
   baseCost = 0,
   showCost = true,
 }: Props) {
-  const [newOptName, setNewOptName] = useState("");
   const [newOptValue, setNewOptValue] = useState<Record<string, string>>({});
   const lastNamesRef = useRef<Record<number, string>>({});
 
   const optionNames = Object.keys(options);
-  const hasOptions = optionNames.length > 0;
+  // Groups that have at least one value; only these make variants.
+  const usedNames = optionNames.filter((n) => options[n].length > 0);
+  const hasOptions = usedNames.length > 0;
 
   const addOption = () => {
-    const name = newOptName.trim();
-    if (!name) return;
-    if (options[name]) { toast({ title: "Option already exists" }); return; }
+    let i = 1;
+    let name = "Option";
+    while (options[name]) name = `Option ${++i}`;
     onOptionsChange({ ...options, [name]: [] });
-    setNewOptName("");
+  };
+
+  const renameOption = (oldName: string, raw: string) => {
+    const name = raw.trim();
+    if (!name || name === oldName) return;
+    if (options[name]) { toast({ title: `"${name}" already exists`, variant: "destructive" }); return; }
+    // Keep group order
+    onOptionsChange(Object.fromEntries(optionNames.map((n) => [n === oldName ? name : n, options[n]])));
+    onVariantsChange(
+      variants.map((v) => {
+        if (!(oldName in v.attributes)) return v;
+        const attrs = Object.fromEntries(Object.entries(v.attributes).map(([k, val]) => [k === oldName ? name : k, val]));
+        return { ...v, attributes: attrs };
+      })
+    );
   };
 
   const removeOption = (name: string) => {
@@ -87,10 +105,11 @@ export function VariantManager({
   };
 
   const addOptionValue = (name: string) => {
-    const val = (newOptValue[name] || "").trim();
-    if (!val) return;
-    if (options[name].includes(val)) return;
-    onOptionsChange({ ...options, [name]: [...options[name], val] });
+    const vals = (newOptValue[name] || "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (vals.length === 0) return;
+    const next = [...options[name]];
+    vals.forEach((v) => { if (!next.includes(v)) next.push(v); });
+    onOptionsChange({ ...options, [name]: next });
     setNewOptValue({ ...newOptValue, [name]: "" });
   };
 
@@ -101,18 +120,14 @@ export function VariantManager({
 
   const generateRows = () => {
     if (!hasOptions) return;
-    const lists = optionNames.map((n) => options[n]);
-    if (lists.some((l) => l.length === 0)) {
-      toast({ title: "Add at least one value to every option", variant: "destructive" });
-      return;
-    }
+    const lists = usedNames.map((n) => options[n]);
     const combos = cartesian(lists);
     const existingByKey = new Map(
-      variants.map((v) => [optionNames.map((n) => v.attributes[n] ?? "").join("|"), v])
+      variants.map((v) => [usedNames.map((n) => v.attributes[n] ?? "").join("|"), v])
     );
     const next: VariantRow[] = combos.map((combo) => {
       const attrs: Record<string, string> = {};
-      optionNames.forEach((n, i) => { attrs[n] = combo[i]; });
+      usedNames.forEach((n, i) => { attrs[n] = combo[i]; });
       const key = combo.join("|");
       const existing = existingByKey.get(key);
       const variant_name = combo.join(" / ");
@@ -149,76 +164,72 @@ export function VariantManager({
 
   return (
     <div className="space-y-4 rounded-md border p-3">
-      <div className="flex items-center justify-between">
-        <Label className="text-sm font-medium">Variants (size, color…)</Label>
+      <div className="flex items-center justify-between gap-2">
+        <div>
+          <Label className="text-sm font-medium">Options</Label>
+          <p className="text-xs text-muted-foreground">Type a value and press Enter (or separate several with commas).</p>
+        </div>
         {hasOptions && (
           <Button type="button" variant="outline" size="sm" onClick={generateRows}>
-            <Sparkles className="h-3.5 w-3.5 mr-1" /> Generate combinations
+            <Sparkles className="h-3.5 w-3.5 mr-1" /> {variants.length > 0 ? "Update variants" : "Create variants"}
           </Button>
         )}
       </div>
 
-      {/* Define option types */}
+      {/* Option groups: Color and Size by default, more can be added */}
       <div className="space-y-2">
         {optionNames.map((name) => (
-          <div key={name} className="rounded-md bg-muted/40 p-2 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide">{name}</span>
+          <div key={name} className="rounded-md border bg-muted/30 p-2.5 space-y-2">
+            <div className="flex items-center gap-2">
+              <Input
+                key={name}
+                defaultValue={name}
+                aria-label="Option name"
+                className="h-7 w-36 text-xs font-semibold"
+                onBlur={(e) => { if (e.target.value.trim() !== name) renameOption(name, e.target.value); }}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); } }}
+              />
+              <span className="text-xs text-muted-foreground flex-1">
+                {options[name].length === 0 ? "Not used" : `${options[name].length} value${options[name].length === 1 ? "" : "s"}`}
+              </span>
               <Button
                 type="button"
                 variant="ghost"
-                size="sm"
-                className="h-7 text-destructive hover:text-destructive hover:bg-destructive/10 gap-1"
+                size="icon"
+                className="h-7 w-7 text-muted-foreground hover:text-destructive"
                 onClick={() => {
-                  if (!confirm(`Remove the "${name}" option and all its variants?`)) return;
                   const affected = variants.filter((v) => v.attributes[name] !== undefined).length;
+                  if (affected > 0 && !confirm(`Remove "${name}" from all ${affected} variants?`)) return;
                   removeOption(name);
-                  toast({
-                    title: `Removed option "${name}"`,
-                    description: affected > 0 ? `Updated ${affected} variant${affected === 1 ? "" : "s"}.` : undefined,
-                  });
                 }}
-                title={`Remove ${name} option`}
+                title={`Remove ${name}`}
               >
-                <Trash2 className="h-3.5 w-3.5" /> Remove {name}
+                <Trash2 className="h-3.5 w-3.5" />
               </Button>
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {options[name].map((v) => (
-                <Badge key={v} variant="secondary" className="gap-1">
+                <Badge key={v} variant="secondary" className="gap-1 font-normal">
                   {v}
-                  <button type="button" onClick={() => removeOptionValue(name, v)}>
+                  <button type="button" onClick={() => removeOptionValue(name, v)} aria-label={`Remove ${v}`}>
                     <X className="h-3 w-3" />
                   </button>
                 </Badge>
               ))}
-              <div className="flex gap-1">
-                <Input
-                  placeholder={`add ${name.toLowerCase()}…`}
-                  className="h-7 w-32 text-xs"
-                  value={newOptValue[name] || ""}
-                  onChange={(e) => setNewOptValue({ ...newOptValue, [name]: e.target.value })}
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addOptionValue(name); } }}
-                />
-                <Button type="button" size="sm" variant="outline" className="h-7" onClick={() => addOptionValue(name)}>
-                  <Plus className="h-3 w-3" />
-                </Button>
-              </div>
+              <Input
+                placeholder={`Add ${name.toLowerCase()}…`}
+                className="h-7 w-40 text-xs"
+                value={newOptValue[name] || ""}
+                onChange={(e) => setNewOptValue({ ...newOptValue, [name]: e.target.value })}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addOptionValue(name); } }}
+                onBlur={() => addOptionValue(name)}
+              />
             </div>
           </div>
         ))}
-        <div className="flex gap-2">
-          <Input
-            placeholder="New option (e.g. Size, Color)…"
-            className="h-8 text-sm"
-            value={newOptName}
-            onChange={(e) => setNewOptName(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addOption(); } }}
-          />
-          <Button type="button" size="sm" variant="outline" onClick={addOption}>
-            <Plus className="h-3.5 w-3.5 mr-1" /> Add option
-          </Button>
-        </div>
+        <Button type="button" variant="ghost" size="sm" className="h-8 text-xs" onClick={addOption}>
+          <Plus className="h-3.5 w-3.5 mr-1" /> Add another option
+        </Button>
         {!hasOptions && (
           <p className="text-xs text-muted-foreground">
             No variants. This product will sell as a single SKU.
@@ -230,7 +241,7 @@ export function VariantManager({
       {variants.length > 0 && (
         <div className="space-y-2">
           <div className="text-xs text-muted-foreground">
-            {variants.length} variant{variants.length === 1 ? "" : "s"} — SKU auto-fills if blank; price/cost use the product's if blank, "Was" is the price before a discount, and stock per location.
+            {variants.length} variant{variants.length === 1 ? "" : "s"} — SKU auto-fills if blank; price, % off and cost use the product's if blank; stock is per location.
           </div>
           <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
             {variants.map((v, idx) => (
@@ -255,48 +266,6 @@ export function VariantManager({
                     }}
                     className="h-7 flex-1 text-xs font-medium"
                   />
-                  <Input
-                    placeholder={baseSku ? buildVariantSku(baseSku, v.variant_name, idx) : "SKU (auto)"}
-                    value={v.sku}
-                    onChange={(e) => updateVariant(idx, { sku: e.target.value })}
-                    className="h-7 w-28 text-xs"
-                    title="Leave blank to auto-generate"
-                  />
-                  <Input
-                    type="number"
-                    placeholder={`Price (${basePrice})`}
-                    value={v.price_override ?? ""}
-                    onChange={(e) =>
-                      updateVariant(idx, { price_override: e.target.value === "" ? null : +e.target.value })
-                    }
-                    className="h-7 w-28 text-xs"
-                    min={0}
-                    title="Selling price"
-                  />
-                  <Input
-                    type="number"
-                    placeholder="Was (optional)"
-                    value={v.compare_at_price ?? ""}
-                    onChange={(e) =>
-                      updateVariant(idx, { compare_at_price: e.target.value === "" ? null : +e.target.value })
-                    }
-                    className="h-7 w-28 text-xs"
-                    min={0}
-                    title="Original price before discount. Leave blank when not on sale."
-                  />
-                  {showCost && (
-                    <Input
-                      type="number"
-                      placeholder={`Cost (${baseCost})`}
-                      value={v.cost_price ?? ""}
-                      onChange={(e) =>
-                        updateVariant(idx, { cost_price: e.target.value === "" ? null : +e.target.value })
-                      }
-                      className="h-7 w-28 text-xs"
-                      min={0}
-                      title="Cost price (blank = product cost)"
-                    />
-                  )}
                   <Button
                     type="button"
                     variant="ghost"
@@ -310,6 +279,67 @@ export function VariantManager({
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] uppercase tracking-wide text-muted-foreground">SKU</span>
+                  <Input
+                    placeholder={baseSku ? buildVariantSku(baseSku, v.variant_name, idx) : "SKU (auto)"}
+                    value={v.sku}
+                    onChange={(e) => updateVariant(idx, { sku: e.target.value })}
+                    className="h-7 w-full text-xs"
+                    title="Leave blank to auto-generate"
+                  />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Price</span>
+                  <Input
+                    type="number"
+                    placeholder={`Price (${basePrice})`}
+                    value={regularPrice(v.price_override, v.compare_at_price) ?? ""}
+                    onChange={(e) => {
+                      if (e.target.value === "") return updateVariant(idx, { price_override: null, compare_at_price: null });
+                      const r = applyPercentOff(+e.target.value, percentOff(v.price_override, v.compare_at_price));
+                      updateVariant(idx, { price_override: r.price, compare_at_price: r.compare_at_price });
+                    }}
+                    className="h-7 w-full text-xs"
+                    min={0}
+                    title="Regular price (blank = product price)"
+                  />
+                  </label>
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] uppercase tracking-wide text-muted-foreground">% off</span>
+                  <Input
+                    type="number"
+                    placeholder="% off"
+                    value={percentOff(v.price_override, v.compare_at_price) || ""}
+                    onChange={(e) => {
+                      const reg = regularPrice(v.price_override, v.compare_at_price) ?? basePrice;
+                      const r = applyPercentOff(reg, e.target.value === "" ? 0 : +e.target.value);
+                      updateVariant(idx, { price_override: r.price, compare_at_price: r.compare_at_price });
+                    }}
+                    className="h-7 w-full text-xs"
+                    min={0}
+                    max={95}
+                    title="Discount for this variant (% off)"
+                  />
+                  </label>
+                  {showCost && (
+                  <label className="space-y-0.5">
+                    <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Cost</span>
+                    <Input
+                      type="number"
+                      placeholder={`Cost (${baseCost})`}
+                      value={v.cost_price ?? ""}
+                      onChange={(e) =>
+                        updateVariant(idx, { cost_price: e.target.value === "" ? null : +e.target.value })
+                      }
+                      className="h-7 w-full text-xs"
+                      min={0}
+                      title="Cost price (blank = product cost)"
+                    />
+                  </label>
+                  )}
                 </div>
                 <Textarea
                   placeholder="Variant description (optional)"

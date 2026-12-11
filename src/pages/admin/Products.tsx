@@ -20,7 +20,8 @@ import { toast } from "@/hooks/use-toast";
 import { ProductImageUpload } from "@/components/admin/ProductImageUpload";
 import { loadExistingSkus, nextSku } from "@/lib/sku";
 import { slugify } from "@/lib/csv";
-import { VariantManager, persistVariants, type OptionsSchema, type VariantRow } from "@/components/admin/VariantManager";
+import { percentOff, regularPrice, applyPercentOff } from "@/lib/discount";
+import { VariantManager, persistVariants, type OptionsSchema, type VariantRow, DEFAULT_OPTIONS } from "@/components/admin/VariantManager";
 import type { Tables, TablesInsert } from "@/integrations/supabase/types";
 import { LanguageSelector } from "@/components/admin/studio/LanguageSelector";
 import {
@@ -72,7 +73,7 @@ export default function Products() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [locationStock, setLocationStock] = useState<Record<string, number>>({});
-  const [optionsSchema, setOptionsSchema] = useState<OptionsSchema>({});
+  const [optionsSchema, setOptionsSchema] = useState<OptionsSchema>({ ...DEFAULT_OPTIONS });
   const [variantRows, setVariantRows] = useState<VariantRow[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiBatchLoading, setAiBatchLoading] = useState(false);
@@ -219,6 +220,25 @@ export default function Products() {
     ai_attributes: {} as Record<string, string>,
   });
 
+  // Admin edits "regular price" + "% off"; stored as price + compare_at_price.
+  const productRegular = regularPrice(form.price, form.compare_at_price) ?? 0;
+  const productPct = percentOff(form.price, form.compare_at_price);
+  const setProductPricing = (regular: number, pct: number) => {
+    const next = applyPercentOff(regular || 0, pct);
+    setForm((f) => ({ ...f, price: next.price, compare_at_price: next.compare_at_price }));
+    // The product discount applies to every variant that has its own price.
+    if (pct !== productPct) {
+      setVariantRows((rows) =>
+        rows.map((r) => {
+          const reg = regularPrice(r.price_override, r.compare_at_price);
+          if (reg == null) return r;
+          const v = applyPercentOff(reg, pct);
+          return { ...r, price_override: v.price, compare_at_price: v.compare_at_price };
+        })
+      );
+    }
+  };
+
   const fetchData = async () => {
     const [prodRes, catRes, locRes] = await Promise.all([
       supabase.from("products").select("*").order("created_at", { ascending: false }),
@@ -236,7 +256,7 @@ export default function Products() {
   const resetForm = () => {
     setForm({ name: "", slug: "", description: "", description_fr: "", description_rw: "", price: 0, compare_at_price: null, cost_price: 0, sku: "", low_stock_threshold: 5, category_id: "", tax_enabled: true, is_active: true, is_online: false, country_of_origin: "", supplier_invoice: "", featured: false, images: [], hidden_images: [], ai_attributes: {} });
     setLocationStock({});
-    setOptionsSchema({});
+    setOptionsSchema({ ...DEFAULT_OPTIONS });
     setVariantRows([]);
     setEditing(null);
   };
@@ -276,7 +296,7 @@ export default function Products() {
 
     // Load variant schema + variants + variant stock
     const schema = ((p as any).variant_attributes ?? {}) as OptionsSchema;
-    setOptionsSchema(schema);
+    setOptionsSchema(Object.keys(schema).length > 0 ? schema : { ...DEFAULT_OPTIONS });
     const { data: vData } = await supabase
       .from("product_variants")
       .select("id, variant_name, attributes, sku, price_override, compare_at_price, cost_price, is_active, image_url, description")
@@ -332,7 +352,8 @@ export default function Products() {
       category_id: form.category_id || null,
       images: images.length > 0 ? images : null,
       hidden_images: cleanedHidden,
-      variant_attributes: optionsSchema as any,
+      // Option groups with no values (e.g. an unused default Size) aren't saved.
+      variant_attributes: Object.fromEntries(Object.entries(optionsSchema).filter(([, vals]) => vals.length > 0)) as any,
       description_fr: form.description_fr || null,
       description_rw: form.description_rw || null,
       ai_attributes: form.ai_attributes as any,
@@ -591,19 +612,28 @@ export default function Products() {
               </div>
 
               <div className="grid grid-cols-2 gap-4">
-                <div><Label>Price (RWF)</Label><Input type="number" value={form.price} onChange={(e) => setForm({ ...form, price: +e.target.value })} /></div>
                 <div>
-                  <Label>Original price before discount</Label>
+                  <Label>Regular price (RWF)</Label>
                   <Input
                     type="number"
                     min={0}
-                    placeholder="Leave blank if not on sale"
-                    value={form.compare_at_price ?? ""}
-                    onChange={(e) => setForm({ ...form, compare_at_price: e.target.value === "" ? null : +e.target.value })}
+                    value={productRegular}
+                    onChange={(e) => setProductPricing(+e.target.value, productPct)}
                   />
-                  {!!form.compare_at_price && form.compare_at_price > form.price && (
+                </div>
+                <div>
+                  <Label>Discount (% off)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={95}
+                    placeholder="0 = no discount"
+                    value={productPct || ""}
+                    onChange={(e) => setProductPricing(productRegular, e.target.value === "" ? 0 : +e.target.value)}
+                  />
+                  {productPct > 0 && (
                     <p className="text-xs text-muted-foreground mt-1">
-                      Shop shows -{Math.round(((form.compare_at_price - form.price) / form.compare_at_price) * 100)}%
+                      Customers pay {formatRWF(form.price)} (was {formatRWF(productRegular)}). Applies to all variants.
                     </p>
                   )}
                 </div>
@@ -654,7 +684,7 @@ export default function Products() {
 
               <VariantManager
                 productId={editing?.id ?? null}
-                basePrice={form.price}
+                basePrice={productRegular}
                 locations={locations.map((l) => ({ id: l.id, name: l.name }))}
                 options={optionsSchema}
                 onOptionsChange={setOptionsSchema}
