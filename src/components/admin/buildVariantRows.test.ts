@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
-import { buildVariantRows, type VariantRow } from "./VariantManager";
+import { buildVariantRows, renameOptionInRows, renameValueInRows, type VariantRow } from "./VariantManager";
 
 const locs = [{ id: "L1" }];
 const row = (attrs: Record<string, string>, extra: Partial<VariantRow> = {}): VariantRow => ({
@@ -50,5 +50,21 @@ describe("buildVariantRows", () => {
     const out = buildVariantRows({ Color: ["Beige"] }, rows, locs, { Color: ["Beige"], Size: ["Queen", "King"] });
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ id: "a", stock: { L1: 7 } });
+  });
+
+  it("renaming an option keeps every variant's data", () => {
+    const rows = [row({ "Option 1": "Queen", "Option 2": "Beige" }, { id: "a", sku: "X-QU-BE", stock: { L1: 4 }, price_override: 20000, image_url: "img.jpg" })];
+    const out = renameOptionInRows(rows, "Option 1", "Size");
+    expect(out[0]).toMatchObject({ id: "a", sku: "X-QU-BE", stock: { L1: 4 }, price_override: 20000, image_url: "img.jpg", attributes: { Size: "Queen", "Option 2": "Beige" } });
+    // and a later options change still finds it
+    const next = buildVariantRows({ Size: ["Queen"], "Option 2": ["Beige", "Grey"] }, out, locs, { Size: ["Queen"], "Option 2": ["Beige"] });
+    expect(next[0]).toMatchObject({ id: "a", stock: { L1: 4 } });
+  });
+
+  it("renaming a value keeps every variant's data", () => {
+    const rows = [row({ Color: "Gray", Size: "King" }, { id: "a", stock: { L1: 9 }, price_override: 15000 }), row({ Color: "Beige", Size: "King" }, { id: "b" })];
+    const out = renameValueInRows(rows, "Color", "Gray", "Grey");
+    expect(out[0]).toMatchObject({ id: "a", variant_name: "Grey / King", attributes: { Color: "Grey", Size: "King" }, stock: { L1: 9 }, price_override: 15000 });
+    expect(out[1]).toBe(rows[1]);
   });
 });
