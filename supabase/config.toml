@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.business-digest]
 verify_jwt = false
+
+[functions.google-drive-callback]
+verify_jwt = false
