@@ -5,6 +5,7 @@ Disallow: /account
 Disallow: /checkout
 Disallow: /cart
 Disallow: /auth/
+Disallow: /c/
 
 Sitemap: https://dreamnestrw.com/sitemap.xml
 Sitemap: https://dreamnestrw.com/sitemap-dynamic.xml

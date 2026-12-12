@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { PublicLayout } from "@/components/layout/PublicLayout";
@@ -9,12 +9,31 @@ import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
-/** Public page to leave the newsletter. Link format: /unsubscribe?email=name@example.com */
+/**
+ * Public page to leave the newsletter and promotion emails.
+ * Link formats: /unsubscribe?email=name@example.com, or /unsubscribe?t=<token>
+ * (personal link in campaign emails: unsubscribes in one click).
+ */
 export default function Unsubscribe() {
   const [params] = useSearchParams();
+  const token = params.get("t");
   const [email, setEmail] = useState(params.get("email") ?? "");
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
+  const tokenHandled = useRef(false);
+
+  useEffect(() => {
+    if (!token || tokenHandled.current) return;
+    tokenHandled.current = true;
+    setSaving(true);
+    supabase.rpc("unsubscribe_campaign_recipient", { p_token: token }).then(({ data, error }) => {
+      setSaving(false);
+      if (!error && data) {
+        setEmail(String(data));
+        setDone(true);
+      }
+    });
+  }, [token]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
