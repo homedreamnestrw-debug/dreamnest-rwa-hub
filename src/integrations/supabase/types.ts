@@ -437,6 +437,7 @@ export type Database = {
         Row: {
           business_contact_id: string | null
           campaign_id: string
+          claimed_at: string | null
           company_name: string | null
           created_at: string
           email: string
@@ -456,6 +457,7 @@ export type Database = {
         Insert: {
           business_contact_id?: string | null
           campaign_id: string
+          claimed_at?: string | null
           company_name?: string | null
           created_at?: string
           email: string
@@ -474,6 +476,7 @@ export type Database = {
         Update: {
           business_contact_id?: string | null
           campaign_id?: string
+          claimed_at?: string | null
           company_name?: string | null
           created_at?: string
           email?: string
@@ -983,6 +986,31 @@ export type Database = {
           recipient_phone?: string | null
           status?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      google_drive_connection: {
+        Row: {
+          account_email: string | null
+          connected_at: string
+          connected_by: string | null
+          id: boolean
+          refresh_token: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_email?: string | null
+          connected_at?: string
+          connected_by?: string | null
+          id?: boolean
+          refresh_token: string
+        }
+        Update: {
+          account_email?: string | null
+          connected_at?: string
+          connected_by?: string | null
+          id?: boolean
+          refresh_token?: string
         }
         Relationships: []
       }
@@ -2424,6 +2452,34 @@ export type Database = {
           p_restore_stock?: boolean
         }
         Returns: Json
+      }
+      claim_campaign_recipients: {
+        Args: { p_campaign_id: string; p_limit: number }
+        Returns: {
+          business_contact_id: string | null
+          campaign_id: string
+          claimed_at: string | null
+          company_name: string | null
+          created_at: string
+          email: string
+          error: string | null
+          first_opened_at: string | null
+          greeting_name: string | null
+          id: string
+          last_opened_at: string | null
+          open_count: number
+          quote_invoice_id: string | null
+          quote_requested_at: string | null
+          sent_at: string | null
+          status: string
+          token: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "campaign_recipients"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       complete_pos_sale: {
         Args: {
