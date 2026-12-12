@@ -153,9 +153,7 @@ export type Database = {
           unsubscribed_at?: string | null
           updated_at?: string
         }
-        Relationships: [
-
-        ]
+        Relationships: []
       }
       business_settings: {
         Row: {
@@ -438,7 +436,6 @@ export type Database = {
       campaign_recipients: {
         Row: {
           business_contact_id: string | null
-          claimed_at: string | null
           campaign_id: string
           company_name: string | null
           created_at: string
@@ -458,7 +455,6 @@ export type Database = {
         ComputedFields: never
         Insert: {
           business_contact_id?: string | null
-          claimed_at?: string | null
           campaign_id: string
           company_name?: string | null
           created_at?: string
@@ -477,7 +473,6 @@ export type Database = {
         }
         Update: {
           business_contact_id?: string | null
-          claimed_at?: string | null
           campaign_id?: string
           company_name?: string | null
           created_at?: string
@@ -496,17 +491,17 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "campaign_recipients_campaign_id_fkey"
-            columns: ["campaign_id"]
-            isOneToOne: false
-            referencedRelation: "campaigns"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "campaign_recipients_business_contact_id_fkey"
             columns: ["business_contact_id"]
             isOneToOne: false
             referencedRelation: "business_contacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_recipients_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
             referencedColumns: ["id"]
           },
           {
@@ -571,9 +566,7 @@ export type Database = {
           subject?: string
           updated_at?: string
         }
-        Relationships: [
-
-        ]
+        Relationships: []
       }
       cart_items: {
         Row: {
@@ -1601,13 +1594,13 @@ export type Database = {
         Row: {
           attributes: Json | null
           barcode: string | null
+          compare_at_price: number | null
           cost_price: number | null
           created_at: string
           description: string | null
           id: string
           image_url: string | null
           is_active: boolean
-          compare_at_price: number | null
           price_override: number | null
           product_id: string
           sku: string | null
@@ -1619,13 +1612,13 @@ export type Database = {
         Insert: {
           attributes?: Json | null
           barcode?: string | null
+          compare_at_price?: number | null
           cost_price?: number | null
           created_at?: string
           description?: string | null
           id?: string
           image_url?: string | null
           is_active?: boolean
-          compare_at_price?: number | null
           price_override?: number | null
           product_id: string
           sku?: string | null
@@ -1636,13 +1629,13 @@ export type Database = {
         Update: {
           attributes?: Json | null
           barcode?: string | null
+          compare_at_price?: number | null
           cost_price?: number | null
           created_at?: string
           description?: string | null
           id?: string
           image_url?: string | null
           is_active?: boolean
-          compare_at_price?: number | null
           price_override?: number | null
           product_id?: string
           sku?: string | null
@@ -1671,9 +1664,9 @@ export type Database = {
         Row: {
           ai_attributes: NonNullable<Json>
           category_id: string | null
+          compare_at_price: number | null
           cost_price: number
           country_of_origin: string | null
-          compare_at_price: number | null
           created_at: string
           description: string | null
           description_fr: string | null
@@ -1699,9 +1692,9 @@ export type Database = {
         Insert: {
           ai_attributes?: NonNullable<Json>
           category_id?: string | null
+          compare_at_price?: number | null
           cost_price?: number
           country_of_origin?: string | null
-          compare_at_price?: number | null
           created_at?: string
           description?: string | null
           description_fr?: string | null
@@ -1726,9 +1719,9 @@ export type Database = {
         Update: {
           ai_attributes?: NonNullable<Json>
           category_id?: string | null
+          compare_at_price?: number | null
           cost_price?: number
           country_of_origin?: string | null
-          compare_at_price?: number | null
           created_at?: string
           description?: string | null
           description_fr?: string | null
@@ -2408,6 +2401,10 @@ export type Database = {
         Returns: undefined
       }
       approve_order_payment: { Args: { order_id: string }; Returns: undefined }
+      campaign_price: {
+        Args: { p_discount: number; p_mode: string; p_price: number }
+        Returns: number
+      }
       can_access_location: { Args: { _loc: string }; Returns: boolean }
       cancel_invoice: {
         Args: {
@@ -2448,6 +2445,10 @@ export type Database = {
         }[]
       }
       default_location_id: { Args: Record<PropertyKey, never>; Returns: string }
+      delete_my_account: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       dispatch_calendar_reminders: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -2466,6 +2467,7 @@ export type Database = {
         Returns: {
           ai_attributes: NonNullable<Json>
           category_id: string | null
+          compare_at_price: number | null
           cost_price: number
           country_of_origin: string | null
           created_at: string
@@ -2496,13 +2498,14 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      get_campaign_catalogue: { Args: { p_token: string }; Returns: Json }
       get_product_variants: {
         Args: { p_product_id: string }
         Returns: {
           attributes: Json
+          compare_at_price: number
           id: string
           image_url: string
-          compare_at_price: number
           is_active: boolean
           price_override: number
           sku: string
@@ -2546,30 +2549,15 @@ export type Database = {
         }[]
       }
       get_user_id_by_email: { Args: { _email: string }; Returns: string }
-      delete_my_account: { Args: Record<PropertyKey, never>; Returns: undefined }
-      my_newsletter_status: { Args: Record<PropertyKey, never>; Returns: boolean }
-      claim_campaign_recipients: {
-        Args: { p_campaign_id: string; p_limit: number }
-        Returns: Database["public"]["Tables"]["campaign_recipients"]["Row"][]
-      }
-      get_campaign_catalogue: { Args: { p_token: string }; Returns: Json }
-      request_campaign_quote: {
-        Args: {
-          p_token: string
-          p_items: Json
-          p_contact_name?: string
-          p_phone?: string
-          p_message?: string
-        }
-        Returns: string
-      }
-      unsubscribe_campaign_recipient: { Args: { p_token: string }; Returns: string }
-      unsubscribe_newsletter: { Args: { p_email: string }; Returns: undefined }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
           _user_id: string
         }
+        Returns: boolean
+      }
+      my_newsletter_status: {
+        Args: Record<PropertyKey, never>
         Returns: boolean
       }
       notify_staff: {
@@ -2602,6 +2590,16 @@ export type Database = {
         Args: { order_id: string; rejection_note?: string }
         Returns: undefined
       }
+      request_campaign_quote: {
+        Args: {
+          p_contact_name?: string
+          p_items: Json
+          p_message?: string
+          p_phone?: string
+          p_token: string
+        }
+        Returns: string
+      }
       restore_order_stock: {
         Args: { p_order_id: string; p_reason: string }
         Returns: number
@@ -2629,6 +2627,11 @@ export type Database = {
         }
         Returns: undefined
       }
+      unsubscribe_campaign_recipient: {
+        Args: { p_token: string }
+        Returns: string
+      }
+      unsubscribe_newsletter: { Args: { p_email: string }; Returns: undefined }
       user_assigned_location: { Args: { _uid: string }; Returns: string }
       validate_voucher: {
         Args: { voucher_code: string }
