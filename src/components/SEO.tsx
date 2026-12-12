@@ -8,11 +8,13 @@ interface SEOProps {
   type?: string;
   jsonLd?: Record<string, any>;
   keywords?: string;
+  /** Keep private pages (e.g. personal catalogue links) out of search engines. */
+  noindex?: boolean;
 }
 
 const SITE_URL = "https://dreamnestrw.com";
 
-export function SEO({ title, description, canonical, image, type = "website", jsonLd, keywords }: SEOProps) {
+export function SEO({ title, description, canonical, image, type = "website", jsonLd, keywords, noindex }: SEOProps) {
   const url = canonical ?? (typeof window !== "undefined" ? window.location.href : SITE_URL);
   const img = image ?? `${SITE_URL}/og-image.jpg`;
   const truncDesc = description.length > 160 ? description.slice(0, 157) + "..." : description;
@@ -22,6 +24,7 @@ export function SEO({ title, description, canonical, image, type = "website", js
     <Helmet>
       <title>{truncTitle}</title>
       <meta name="description" content={truncDesc} />
+      {noindex && <meta name="robots" content="noindex, nofollow" />}
       {keywords && <meta name="keywords" content={keywords} />}
       <link rel="canonical" href={url} />
 

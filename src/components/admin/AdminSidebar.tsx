@@ -17,6 +17,7 @@ import {
   Sparkles,
   CreditCard,
   CalendarDays,
+  Megaphone,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useLocation } from "react-router-dom";
@@ -61,6 +62,7 @@ const catalogItems: NavItem[] = [
 const peopleItems: NavItem[] = [
   { title: "Customers", url: "/admin/customers", icon: Users, visibility: "both" },
   { title: "Messages", url: "/admin/messages", icon: MessageSquare, visibility: "both" },
+  { title: "Campaigns", url: "/admin/campaigns", icon: Megaphone, visibility: "admin" },
   { title: "Staff", url: "/admin/staff", icon: Users, visibility: "admin" },
 ];
 

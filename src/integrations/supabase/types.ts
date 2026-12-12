@@ -106,6 +106,57 @@ export type Database = {
         }
         Relationships: []
       }
+      business_contacts: {
+        Row: {
+          business_type: string
+          collected_on: string | null
+          company_name: string
+          contact_name: string | null
+          created_at: string
+          created_by: string | null
+          email: string
+          id: string
+          notes: string | null
+          phone: string | null
+          source: string | null
+          unsubscribed_at: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          business_type?: string
+          collected_on?: string | null
+          company_name: string
+          contact_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          email: string
+          id?: string
+          notes?: string | null
+          phone?: string | null
+          source?: string | null
+          unsubscribed_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          business_type?: string
+          collected_on?: string | null
+          company_name?: string
+          contact_name?: string | null
+          created_at?: string
+          created_by?: string | null
+          email?: string
+          id?: string
+          notes?: string | null
+          phone?: string | null
+          source?: string | null
+          unsubscribed_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+
+        ]
+      }
       business_settings: {
         Row: {
           address: string | null
@@ -382,6 +433,146 @@ export type Database = {
             referencedRelation: "calendar_events"
             referencedColumns: ["id"]
           },
+        ]
+      }
+      campaign_recipients: {
+        Row: {
+          business_contact_id: string | null
+          claimed_at: string | null
+          campaign_id: string
+          company_name: string | null
+          created_at: string
+          email: string
+          error: string | null
+          first_opened_at: string | null
+          greeting_name: string | null
+          id: string
+          last_opened_at: string | null
+          open_count: number
+          quote_invoice_id: string | null
+          quote_requested_at: string | null
+          sent_at: string | null
+          status: string
+          token: string
+        }
+        ComputedFields: never
+        Insert: {
+          business_contact_id?: string | null
+          claimed_at?: string | null
+          campaign_id: string
+          company_name?: string | null
+          created_at?: string
+          email: string
+          error?: string | null
+          first_opened_at?: string | null
+          greeting_name?: string | null
+          id?: string
+          last_opened_at?: string | null
+          open_count?: number
+          quote_invoice_id?: string | null
+          quote_requested_at?: string | null
+          sent_at?: string | null
+          status?: string
+          token?: string
+        }
+        Update: {
+          business_contact_id?: string | null
+          claimed_at?: string | null
+          campaign_id?: string
+          company_name?: string | null
+          created_at?: string
+          email?: string
+          error?: string | null
+          first_opened_at?: string | null
+          greeting_name?: string | null
+          id?: string
+          last_opened_at?: string | null
+          open_count?: number
+          quote_invoice_id?: string | null
+          quote_requested_at?: string | null
+          sent_at?: string | null
+          status?: string
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "campaign_recipients_campaign_id_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "campaigns"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_recipients_business_contact_id_fkey"
+            columns: ["business_contact_id"]
+            isOneToOne: false
+            referencedRelation: "business_contacts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "campaign_recipients_quote_invoice_id_fkey"
+            columns: ["quote_invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      campaigns: {
+        Row: {
+          audience: string
+          catalogue_title: string | null
+          created_at: string
+          created_by: string | null
+          discount_percent: number
+          id: string
+          include_catalogue: boolean
+          message: string
+          name: string
+          price_mode: string
+          product_ids: string[]
+          sent_at: string | null
+          status: string
+          subject: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          audience?: string
+          catalogue_title?: string | null
+          created_at?: string
+          created_by?: string | null
+          discount_percent?: number
+          id?: string
+          include_catalogue?: boolean
+          message?: string
+          name: string
+          price_mode?: string
+          product_ids?: string[]
+          sent_at?: string | null
+          status?: string
+          subject: string
+          updated_at?: string
+        }
+        Update: {
+          audience?: string
+          catalogue_title?: string | null
+          created_at?: string
+          created_by?: string | null
+          discount_percent?: number
+          id?: string
+          include_catalogue?: boolean
+          message?: string
+          name?: string
+          price_mode?: string
+          product_ids?: string[]
+          sent_at?: string | null
+          status?: string
+          subject?: string
+          updated_at?: string
+        }
+        Relationships: [
+
         ]
       }
       cart_items: {
@@ -2357,6 +2548,22 @@ export type Database = {
       get_user_id_by_email: { Args: { _email: string }; Returns: string }
       delete_my_account: { Args: Record<PropertyKey, never>; Returns: undefined }
       my_newsletter_status: { Args: Record<PropertyKey, never>; Returns: boolean }
+      claim_campaign_recipients: {
+        Args: { p_campaign_id: string; p_limit: number }
+        Returns: Database["public"]["Tables"]["campaign_recipients"]["Row"][]
+      }
+      get_campaign_catalogue: { Args: { p_token: string }; Returns: Json }
+      request_campaign_quote: {
+        Args: {
+          p_token: string
+          p_items: Json
+          p_contact_name?: string
+          p_phone?: string
+          p_message?: string
+        }
+        Returns: string
+      }
+      unsubscribe_campaign_recipient: { Args: { p_token: string }; Returns: string }
       unsubscribe_newsletter: { Args: { p_email: string }; Returns: undefined }
       has_role: {
         Args: {

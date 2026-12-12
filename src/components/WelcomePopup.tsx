@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { X } from "lucide-react";
+import { useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { VisitShopActions, VisitShopBody, useVisitShopInfo } from "@/components/VisitShopContent";
 
@@ -11,6 +12,9 @@ export function WelcomePopup() {
   const [isOpen, setIsOpen] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
   const { address, mapsUrl, instagramUrl } = useVisitShopInfo();
+  const { pathname } = useLocation();
+  // Business clients opening their personal catalogue link (or unsubscribing) shouldn't get the shop popup.
+  const suppressed = pathname.startsWith("/c/") || pathname.startsWith("/unsubscribe");
 
 
   useEffect(() => {
@@ -53,7 +57,7 @@ export function WelcomePopup() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, close]);
 
-  if (!isOpen) return null;
+  if (!isOpen || suppressed) return null;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 safe-x">

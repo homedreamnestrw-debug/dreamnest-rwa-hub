@@ -9,12 +9,34 @@ import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
-/** Public page to leave the newsletter. Link format: /unsubscribe?email=name@example.com */
+/**
+ * Public page to leave the newsletter and promotion emails.
+ * Link formats: /unsubscribe?email=name@example.com, or /unsubscribe?t=<token>
+ * (personal link in campaign emails: one button click, no typing).
+ */
 export default function Unsubscribe() {
   const [params] = useSearchParams();
+  const token = params.get("t");
   const [email, setEmail] = useState(params.get("email") ?? "");
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
+  const [useToken, setUseToken] = useState(Boolean(token));
+
+  // Personal link from a campaign email: ask for one click first, because
+  // mail scanners open links automatically and must not unsubscribe anyone.
+  const confirmToken = async () => {
+    if (!token) return;
+    setSaving(true);
+    const { data, error } = await supabase.rpc("unsubscribe_campaign_recipient", { p_token: token });
+    setSaving(false);
+    if (error || !data) {
+      toast.error("This link is not valid any more. Enter your email instead.");
+      setUseToken(false);
+      return;
+    }
+    setEmail(String(data));
+    setDone(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,6 +68,13 @@ export default function Unsubscribe() {
             </p>
             <Button asChild variant="outline">
               <Link to="/">Back to the shop</Link>
+            </Button>
+          </div>
+        ) : useToken ? (
+          <div className="space-y-4">
+            <p className="text-foreground/80">Click below to stop receiving DreamNest news and offers by email.</p>
+            <Button onClick={confirmToken} disabled={saving}>
+              {saving ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Unsubscribing...</> : "Unsubscribe me"}
             </Button>
           </div>
         ) : (

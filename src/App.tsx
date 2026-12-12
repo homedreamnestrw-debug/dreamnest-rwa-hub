@@ -28,6 +28,7 @@ import Account from "./pages/Account";
 import Terms from "./pages/Terms";
 import Privacy from "./pages/Privacy";
 import Unsubscribe from "./pages/Unsubscribe";
+import Catalogue from "./pages/Catalogue";
 
 // Admin pages
 import Dashboard from "./pages/admin/Dashboard";
@@ -50,6 +51,7 @@ import GiftVoucherConfirmation from "./pages/GiftVoucherConfirmation";
 import AdminGiftVouchers from "./pages/admin/GiftVouchers";
 import CreativeStudio from "./pages/admin/CreativeStudio";
 import AdminCalendar from "./pages/admin/Calendar";
+import Campaigns from "./pages/admin/Campaigns";
 import { Navigate } from "react-router-dom";
 
 const queryClient = new QueryClient();
@@ -77,6 +79,7 @@ const App = () => (
             <Route path="/terms" element={<Terms />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/unsubscribe" element={<Unsubscribe />} />
+            <Route path="/c/:token" element={<Catalogue />} />
 
             {/* Auth */}
             <Route path="/auth/login" element={<Login />} />
@@ -123,6 +126,7 @@ const App = () => (
               <Route path="purchase-orders" element={<ProtectedRoute requiredRole="stock_or_admin"><PurchaseOrders /></ProtectedRoute>} />
 
               <Route path="expenses" element={<ProtectedRoute requiredRole="admin"><Expenses /></ProtectedRoute>} />
+              <Route path="campaigns" element={<ProtectedRoute requiredRole="admin"><Campaigns /></ProtectedRoute>} />
               <Route path="settings" element={<ProtectedRoute requiredRole="admin"><Settings /></ProtectedRoute>} />
               <Route path="staff" element={<ProtectedRoute requiredRole="admin"><Staff /></ProtectedRoute>} />
               <Route path="finance" element={<ProtectedRoute requiredRole="admin"><Finance /></ProtectedRoute>} />
