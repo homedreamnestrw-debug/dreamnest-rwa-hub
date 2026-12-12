@@ -45,7 +45,7 @@ export function Footer() {
             <div className="flex flex-col gap-2 text-sm text-primary-foreground/70">
               <Link to={accountHref} className="hover:text-primary-foreground transition-colors">My Account</Link>
               <Link to={accountHref} className="hover:text-primary-foreground transition-colors">Track Orders</Link>
-              <span>Returns & Exchanges</span>
+              <Link to="/terms#returns" className="hover:text-primary-foreground transition-colors">Returns & Exchanges</Link>
             </div>
           </div>
 
@@ -101,6 +101,8 @@ export function Footer() {
           <span>© {new Date().getFullYear()} DreamNest. All rights reserved.</span>
           <span className="hidden sm:inline">·</span>
           <Link to="/terms" className="hover:text-primary-foreground transition-colors">Terms & Conditions</Link>
+          <span className="hidden sm:inline">·</span>
+          <Link to="/privacy" className="hover:text-primary-foreground transition-colors">Privacy Policy</Link>
         </div>
       </div>
     </footer>
