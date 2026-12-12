@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { Package, User, Heart, LogOut, Trash2, Loader2 } from "lucide-react";
 import { format } from "date-fns";
 import { PushToggle } from "@/components/PushToggle";
+import { NewsletterPreference, DeleteAccountCard } from "@/components/account/AccountPrivacySettings";
 
 
 export default function Account() {
@@ -231,6 +232,8 @@ function ProfileTab({ userId, email, onSignOut }: { userId: string; email: strin
 
       <PushToggle description="Get order updates on this device, even when DreamNest is closed." />
 
+      <NewsletterPreference email={email} />
+
       <Card>
 
         <CardContent className="p-6">
@@ -253,6 +256,8 @@ function ProfileTab({ userId, email, onSignOut }: { userId: string; email: strin
           </CardContent>
         </Card>
       )}
+
+      <DeleteAccountCard />
     </div>
   );
 }

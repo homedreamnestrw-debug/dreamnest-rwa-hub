@@ -2355,6 +2355,9 @@ export type Database = {
         }[]
       }
       get_user_id_by_email: { Args: { _email: string }; Returns: string }
+      delete_my_account: { Args: Record<PropertyKey, never>; Returns: undefined }
+      my_newsletter_status: { Args: Record<PropertyKey, never>; Returns: boolean }
+      unsubscribe_newsletter: { Args: { p_email: string }; Returns: undefined }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

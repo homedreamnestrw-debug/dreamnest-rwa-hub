@@ -216,6 +216,9 @@ export default function Home() {
             />
             <Button type="submit">Subscribe</Button>
           </form>
+          <p className="text-xs text-muted-foreground mt-3">
+            You can <Link to="/unsubscribe" className="underline underline-offset-2">unsubscribe</Link> at any time.
+          </p>
         </div>
       </section>
     </PublicLayout>
