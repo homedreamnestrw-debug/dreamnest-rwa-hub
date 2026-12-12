@@ -5,7 +5,7 @@ import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { DEFAULT_SHOP_ADDRESS, mapsSearchUrl } from "@/lib/storeAddress";
 
 export { DEFAULT_SHOP_ADDRESS };
-export const DEFAULT_INSTAGRAM_URL = "https://www.instagram.com/dreamnestrw";
+export const DEFAULT_INSTAGRAM_URL = "https://www.instagram.com/dreamnest_rw/";
 
 export const mapsUrl = mapsSearchUrl;
 
