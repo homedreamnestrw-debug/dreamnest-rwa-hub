@@ -90,11 +90,12 @@ const sections: LegalSection[] = [
     body: (
       <>
         <p>
-          Please check your order when it arrives. If an item is faulty, damaged or not what you ordered, contact us
-          as soon as possible and we will arrange a replacement, exchange or refund.
+          You can return or exchange items within <strong>3 days</strong> of delivery or pickup. Please check your
+          order when it arrives. If an item is faulty, damaged or not what you ordered, contact us within 3 days and
+          we will arrange a replacement, exchange or refund.
         </p>
         <p>
-          For other returns or exchanges, contact us first so we can confirm what is possible. For hygiene reasons,
+          For other returns or exchanges, contact us within 3 days so we can confirm what is possible. For hygiene reasons,
           items such as pillows and bedding must be unused, unwashed and in their original packaging. Refunds are
           made by Mobile Money or by the method you used to pay.
         </p>
