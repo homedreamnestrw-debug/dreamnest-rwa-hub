@@ -200,6 +200,9 @@ export default function Expenses() {
             expense_date: form.expense_date, category: form.category, amount: form.amount, description: form.description,
           });
           receiptUrl = up.url; receiptFileId = up.file_id;
+          // Keep the uploaded file on the form, so a retry after a failed save reuses it instead of uploading again.
+          setForm((f) => ({ ...f, receipt_url: up.url, receipt_drive_file_id: up.file_id }));
+          setReceiptFile(null);
         } catch (err) {
           if ((err as { code?: string }).code === "not_connected") setDriveConnected(false);
           toast({ title: "Receipt not saved to Google Drive", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
