@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { LegalPage, LegalContactBlock, type LegalSection } from "@/components/legal/LegalPage";
+import { useWebsiteContent } from "@/hooks/useWebsiteContent";
+import { LegalPage, LegalContactBlock, CustomLegalPage, type LegalSection } from "@/components/legal/LegalPage";
 
 const LAST_UPDATED = "12 December 2026";
 
@@ -171,12 +172,24 @@ const sections: LegalSection[] = [
 ];
 
 export default function Privacy() {
+  const { content: c } = useWebsiteContent();
+  const seoTitle = "Privacy Policy | DreamNest";
+  const seoDescription =
+    "How DreamNest Ltd collects, uses and protects your personal information when you shop or sign in at dreamnestrw.com.";
+  const canonical = "https://dreamnestrw.com/privacy";
+  const title = c.privacy_title?.trim() || "Privacy Policy";
+
+  // Text written in Admin > Settings > Website Content replaces the built-in policy.
+  if (c.privacy_content?.trim()) {
+    return <CustomLegalPage title={title} body={c.privacy_content} seoTitle={seoTitle} seoDescription={seoDescription} canonical={canonical} />;
+  }
+
   return (
     <LegalPage
-      title="Privacy Policy"
-      seoTitle="Privacy Policy | DreamNest"
-      seoDescription="How DreamNest Ltd collects, uses and protects your personal information when you shop or sign in at dreamnestrw.com."
-      canonical="https://dreamnestrw.com/privacy"
+      title={title}
+      seoTitle={seoTitle}
+      seoDescription={seoDescription}
+      canonical={canonical}
       lastUpdated={LAST_UPDATED}
       sections={sections}
     />

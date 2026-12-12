@@ -452,7 +452,7 @@ export default function Settings() {
           <Card>
             <CardHeader>
               <CardTitle>Terms & Conditions</CardTitle>
-              <CardDescription>Content shown on the public Terms & Conditions page (linked from the footer).</CardDescription>
+              <CardDescription>Content for the public Terms & Conditions page (/terms, linked from the footer). Leave the content box empty to show the built-in DreamNest terms.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {contentField("terms_title", "Page Title")}
@@ -462,7 +462,27 @@ export default function Settings() {
                   value={websiteContent["terms_content"] || ""}
                   onChange={(e) => wc("terms_content", e.target.value)}
                   className="min-h-[300px] font-mono text-sm"
-                  placeholder="Write your full terms and conditions here. Line breaks are preserved."
+                  placeholder="Empty = the built-in terms are shown. Anything written here replaces them completely. Line breaks are preserved."
+                />
+                <p className="text-xs text-muted-foreground mt-1">Plain text. Line breaks and paragraphs will display as written.</p>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Privacy Policy</CardTitle>
+              <CardDescription>Content for the public Privacy Policy page (/privacy, linked from the footer and the Google sign-in screen). Leave the content box empty to show the built-in DreamNest privacy policy.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {contentField("privacy_title", "Page Title")}
+              <div>
+                <Label>Privacy Policy Content</Label>
+                <Textarea
+                  value={websiteContent["privacy_content"] || ""}
+                  onChange={(e) => wc("privacy_content", e.target.value)}
+                  className="min-h-[300px] font-mono text-sm"
+                  placeholder="Empty = the built-in privacy policy is shown. Anything written here replaces it completely. Line breaks are preserved."
                 />
                 <p className="text-xs text-muted-foreground mt-1">Plain text. Line breaks and paragraphs will display as written.</p>
               </div>

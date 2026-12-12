@@ -1,8 +1,6 @@
 import { Link } from "react-router-dom";
-import { PublicLayout } from "@/components/layout/PublicLayout";
-import { SEO } from "@/components/SEO";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
-import { LegalPage, LegalContactBlock, type LegalSection } from "@/components/legal/LegalPage";
+import { LegalPage, LegalContactBlock, CustomLegalPage, type LegalSection } from "@/components/legal/LegalPage";
 
 const LAST_UPDATED = "12 December 2026";
 
@@ -164,28 +162,23 @@ const sections: LegalSection[] = [
 
 export default function Terms() {
   const { content: c } = useWebsiteContent();
+  const seoTitle = "Terms & Conditions | DreamNest";
+  const seoDescription =
+    "The terms for shopping with DreamNest Ltd in Kigali, Rwanda: orders, payment, delivery, returns and gift vouchers.";
+  const canonical = "https://dreamnestrw.com/terms";
+  const title = c.terms_title?.trim() || "Terms & Conditions";
 
-  // If staff have written custom terms in Admin > Settings > Website Content, show those instead.
+  // Text written in Admin > Settings > Website Content replaces the built-in terms.
   if (c.terms_content?.trim()) {
-    return (
-      <PublicLayout>
-        <SEO title="Terms & Conditions | DreamNest" description="Read DreamNest's terms and conditions." canonical="https://dreamnestrw.com/terms" />
-        <section className="container mx-auto px-4 py-16 max-w-3xl">
-          <h1 className="font-serif text-4xl font-semibold mb-8">{c.terms_title ?? "Terms & Conditions"}</h1>
-          <div className="prose prose-neutral max-w-none whitespace-pre-wrap text-foreground/80 leading-relaxed">
-            {c.terms_content}
-          </div>
-        </section>
-      </PublicLayout>
-    );
+    return <CustomLegalPage title={title} body={c.terms_content} seoTitle={seoTitle} seoDescription={seoDescription} canonical={canonical} />;
   }
 
   return (
     <LegalPage
-      title={c.terms_title ?? "Terms & Conditions"}
-      seoTitle="Terms & Conditions | DreamNest"
-      seoDescription="The terms for shopping with DreamNest Ltd in Kigali, Rwanda: orders, payment, delivery, returns and gift vouchers."
-      canonical="https://dreamnestrw.com/terms"
+      title={title}
+      seoTitle={seoTitle}
+      seoDescription={seoDescription}
+      canonical={canonical}
       lastUpdated={LAST_UPDATED}
       sections={sections}
     />

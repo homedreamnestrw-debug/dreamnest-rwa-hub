@@ -54,6 +54,19 @@ export function LegalPage({ title, seoTitle, seoDescription, canonical, lastUpda
   );
 }
 
+/** Plain-text page used when staff write their own text in Admin > Settings. */
+export function CustomLegalPage({ title, body, seoTitle, seoDescription, canonical }: { title: string; body: string; seoTitle: string; seoDescription: string; canonical: string }) {
+  return (
+    <PublicLayout>
+      <SEO title={seoTitle} description={seoDescription} canonical={canonical} />
+      <section className="container mx-auto px-4 py-16 max-w-3xl">
+        <h1 className="font-serif text-4xl font-semibold mb-8">{title}</h1>
+        <div className="prose prose-neutral max-w-none whitespace-pre-wrap text-foreground/80 leading-relaxed">{body}</div>
+      </section>
+    </PublicLayout>
+  );
+}
+
 export const LEGAL_CONTACT = {
   company: "DreamNest Ltd",
   address: "Kigali City Tower, KN 81 St, Kigali, Rwanda",
