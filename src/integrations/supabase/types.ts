@@ -875,6 +875,7 @@ export type Database = {
           expense_date: string
           id: string
           location_id: string | null
+          receipt_drive_file_id: string | null
           receipt_url: string | null
           updated_at: string
         }
@@ -888,6 +889,7 @@ export type Database = {
           expense_date?: string
           id?: string
           location_id?: string | null
+          receipt_drive_file_id?: string | null
           receipt_url?: string | null
           updated_at?: string
         }
@@ -900,6 +902,7 @@ export type Database = {
           expense_date?: string
           id?: string
           location_id?: string | null
+          receipt_drive_file_id?: string | null
           receipt_url?: string | null
           updated_at?: string
         }

@@ -9,6 +9,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { Save, Building2, CreditCard, Mail, Heart, FileText, Upload, Loader2, Globe, Database, Shield } from "lucide-react";
 import { DataBackup } from "@/components/admin/DataBackup";
+import { GoogleDriveCard } from "@/components/admin/GoogleDriveCard";
+import { useSearchParams } from "react-router-dom";
 import { ActiveSessions } from "@/components/ActiveSessions";
 import { PushToggle } from "@/components/PushToggle";
 
@@ -19,6 +21,20 @@ import type { Tables } from "@/integrations/supabase/types";
 type BusinessSettings = Tables<"business_settings">;
 
 export default function Settings() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState(searchParams.get("tab") || "business");
+
+  // Back from Google after connecting Drive for expense receipts
+  useEffect(() => {
+    const drive = searchParams.get("drive");
+    if (!drive) return;
+    if (drive === "connected") toast({ title: "Google Drive connected", description: "Expense receipts will now be saved to Drive." });
+    else toast({ title: "Google Drive not connected", description: searchParams.get("drive_message") || "Please try again.", variant: "destructive" });
+    const next = new URLSearchParams(searchParams);
+    next.delete("drive"); next.delete("drive_message"); next.delete("tab");
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [settings, setSettings] = useState<BusinessSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -186,7 +202,7 @@ export default function Settings() {
         </Button>
       </div>
 
-      <Tabs defaultValue="business">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="flex-wrap">
           <TabsTrigger value="business"><Building2 className="h-4 w-4 mr-1" /> Business</TabsTrigger>
           <TabsTrigger value="finance"><CreditCard className="h-4 w-4 mr-1" /> Finance</TabsTrigger>
@@ -259,6 +275,7 @@ export default function Settings() {
               </div>
             </CardContent>
           </Card>
+          <GoogleDriveCard />
         </TabsContent>
 
         <TabsContent value="loyalty" className="space-y-4 mt-4">

@@ -10,7 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
-import { Plus, Pencil, Trash2, Search, ArrowUpDown } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, ArrowUpDown, Camera, Paperclip, ExternalLink, X, Loader2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { getDriveStatus, uploadReceipt } from "@/lib/googleDrive";
 import { toast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import {
@@ -53,7 +55,12 @@ export default function Expenses() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<Expense | null>(null);
-  const [form, setForm] = useState({ category: "Supplies", amount: 0, description: "", expense_date: new Date().toISOString().split("T")[0], receipt_url: "", location_id: "" });
+  const [form, setForm] = useState({ category: "Supplies", amount: 0, description: "", expense_date: new Date().toISOString().split("T")[0], receipt_url: "", receipt_drive_file_id: "", location_id: "" });
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [driveConnected, setDriveConnected] = useState<boolean | null>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [branch, setBranch] = useState("all");
   const [revenueOrders, setRevenueOrders] = useState<any[]>([]);
   const { data: locations = [] } = useLocations();
@@ -65,6 +72,12 @@ export default function Expenses() {
   useEffect(() => { try { localStorage.setItem(BUDGET_KEY, JSON.stringify(budgets)); } catch {} }, [budgets]);
 
   const reportRef = useRef<HTMLDivElement>(null);
+
+  // Is Google Drive connected for receipts? Checked when the expense form opens.
+  useEffect(() => {
+    if (!dialogOpen || driveConnected) return;
+    getDriveStatus().then((s) => setDriveConnected(s.connected)).catch(() => setDriveConnected(false));
+  }, [dialogOpen, driveConnected]);
 
   useEffect(() => {
     let active = true;
@@ -169,28 +182,55 @@ export default function Expenses() {
     setAll((data as Expense[]) || []);
   };
 
-  const resetForm = () => { setForm({ category: "Supplies", amount: 0, description: "", expense_date: new Date().toISOString().split("T")[0], receipt_url: "", location_id: "" }); setEditing(null); };
+  const resetForm = () => { setForm({ category: "Supplies", amount: 0, description: "", expense_date: new Date().toISOString().split("T")[0], receipt_url: "", receipt_drive_file_id: "", location_id: "" }); setReceiptFile(null); setEditing(null); };
   const openEdit = (e: Expense) => {
     setEditing(e);
-    setForm({ category: e.category, amount: e.amount, description: e.description || "", expense_date: e.expense_date, receipt_url: e.receipt_url || "", location_id: (e as any).location_id || "" });
+    setForm({ category: e.category, amount: e.amount, description: e.description || "", expense_date: e.expense_date, receipt_url: e.receipt_url || "", receipt_drive_file_id: e.receipt_drive_file_id || "", location_id: (e as any).location_id || "" });
+    setReceiptFile(null);
     setDialogOpen(true);
   };
   const handleSave = async () => {
-    const payload = {
-      category: form.category, amount: form.amount, description: form.description || null,
-      expense_date: form.expense_date, receipt_url: form.receipt_url || null,
-      location_id: form.location_id || null,
-    } as TablesInsert<"expenses">;
-    if (editing) {
-      const { error } = await supabase.from("expenses").update(payload).eq("id", editing.id);
-      if (error) { toast({ title: "Error", description: error.message, variant: "destructive" }); return; }
-      toast({ title: "Expense updated" });
-    } else {
-      const { error } = await supabase.from("expenses").insert(payload);
-      if (error) { toast({ title: "Error", description: error.message, variant: "destructive" }); return; }
-      toast({ title: "Expense recorded" });
+    setSaving(true);
+    try {
+      let receiptUrl = form.receipt_url || null;
+      let receiptFileId = form.receipt_drive_file_id || null;
+      if (receiptFile) {
+        try {
+          const up = await uploadReceipt(receiptFile, {
+            expense_date: form.expense_date, category: form.category, amount: form.amount, description: form.description,
+          });
+          receiptUrl = up.url; receiptFileId = up.file_id;
+        } catch (err) {
+          if ((err as { code?: string }).code === "not_connected") setDriveConnected(false);
+          toast({ title: "Receipt not saved to Google Drive", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
+          return;
+        }
+      }
+      const payload = {
+        category: form.category, amount: form.amount, description: form.description || null,
+        expense_date: form.expense_date, receipt_url: receiptUrl, receipt_drive_file_id: receiptFileId,
+        location_id: form.location_id || null,
+      } as TablesInsert<"expenses">;
+      if (editing) {
+        const { error } = await supabase.from("expenses").update(payload).eq("id", editing.id);
+        if (error) { toast({ title: "Error", description: error.message, variant: "destructive" }); return; }
+        toast({ title: "Expense updated" });
+      } else {
+        const { error } = await supabase.from("expenses").insert(payload);
+        if (error) { toast({ title: "Error", description: error.message, variant: "destructive" }); return; }
+        toast({ title: "Expense recorded", description: receiptFile ? "Receipt saved to Google Drive." : undefined });
+      }
+      setDialogOpen(false); resetForm(); fetchData();
+    } finally {
+      setSaving(false);
     }
-    setDialogOpen(false); resetForm(); fetchData();
+  };
+
+  const pickReceipt = (files: FileList | null) => {
+    const f = files?.[0];
+    if (!f) return;
+    if (f.size > 15 * 1024 * 1024) { toast({ title: "File too large", description: "Receipts can be up to 15 MB.", variant: "destructive" }); return; }
+    setReceiptFile(f);
   };
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this expense?")) return;
@@ -247,8 +287,39 @@ export default function Expenses() {
                 </div>
               </div>
               <div><Label>Description</Label><Textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div>
-              <div><Label>Receipt URL</Label><Input value={form.receipt_url} onChange={(e) => setForm({ ...form, receipt_url: e.target.value })} placeholder="https://..." /></div>
-              <Button onClick={handleSave} className="w-full" disabled={!form.amount}>{editing ? "Update" : "Record"} Expense</Button>
+              <div className="space-y-2">
+                <Label>Receipt</Label>
+                <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { pickReceipt(e.target.files); e.target.value = ""; }} />
+                <input ref={fileInput} type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => { pickReceipt(e.target.files); e.target.value = ""; }} />
+                {receiptFile ? (
+                  <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+                    <span className="flex items-center gap-2 min-w-0"><Paperclip className="h-4 w-4 shrink-0" /><span className="truncate">{receiptFile.name}</span></span>
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => setReceiptFile(null)} aria-label="Remove receipt"><X className="h-4 w-4" /></Button>
+                  </div>
+                ) : form.receipt_url ? (
+                  <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+                    <a href={form.receipt_url} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-primary underline-offset-2 hover:underline"><ExternalLink className="h-4 w-4" /> View receipt</a>
+                    <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => setForm({ ...form, receipt_url: "", receipt_drive_file_id: "" })} aria-label="Remove receipt link"><X className="h-4 w-4" /></Button>
+                  </div>
+                ) : null}
+                {driveConnected === false ? (
+                  <p className="text-xs text-muted-foreground">
+                    To save receipt photos to Google Drive, <Link to="/admin/settings?tab=finance" className="underline">connect Google Drive in Settings</Link>. You can still paste a link below.
+                  </p>
+                ) : (
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" size="sm" className="flex-1" disabled={driveConnected === null} onClick={() => cameraInput.current?.click()}><Camera className="h-4 w-4 mr-1" /> Take photo</Button>
+                    <Button type="button" variant="outline" size="sm" className="flex-1" disabled={driveConnected === null} onClick={() => fileInput.current?.click()}><Paperclip className="h-4 w-4 mr-1" /> Choose file</Button>
+                  </div>
+                )}
+                {!receiptFile && !form.receipt_url && (
+                  <Input value={form.receipt_url} onChange={(e) => setForm({ ...form, receipt_url: e.target.value, receipt_drive_file_id: "" })} placeholder="or paste a link: https://..." className="h-8 text-xs" />
+                )}
+                {receiptFile && <p className="text-xs text-muted-foreground">Saved to Google Drive &gt; DreamNest Receipts &gt; {form.expense_date.slice(0, 7)} when you record the expense.</p>}
+              </div>
+              <Button onClick={handleSave} className="w-full" disabled={!form.amount || saving}>
+                {saving ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> {receiptFile ? "Saving receipt…" : "Saving…"}</> : <>{editing ? "Update" : "Record"} Expense</>}
+              </Button>
             </div>
           </DialogContent>
         </Dialog>
@@ -397,14 +468,15 @@ export default function Expenses() {
                   <TableHead className="cursor-pointer" onClick={() => toggleSort("category")}>Category <ArrowUpDown className="inline h-3 w-3" /></TableHead>
                   <TableHead>Description</TableHead>
                   <TableHead className="cursor-pointer text-right" onClick={() => toggleSort("amount")}>Amount <ArrowUpDown className="inline h-3 w-3" /></TableHead>
+                  <TableHead className="w-16 text-center">Receipt</TableHead>
                   <TableHead className="w-24">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {loading ? (
-                  <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
                 ) : paged.length === 0 ? (
-                  <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No expenses</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No expenses</TableCell></TableRow>
                 ) : paged.map((e) => (
                   <TableRow key={e.id}>
                     <TableCell>
@@ -416,6 +488,11 @@ export default function Expenses() {
                     <TableCell>{e.category}<span className="block text-[10px] text-muted-foreground">{(e as any).location_id ? branchName((e as any).location_id) : "Company-wide"}</span></TableCell>
                     <TableCell className="max-w-xs truncate">{e.description || "—"}</TableCell>
                     <TableCell className="text-right font-medium">{formatRWF(e.amount)}</TableCell>
+                    <TableCell className="text-center">
+                      {e.receipt_url ? (
+                        <a href={e.receipt_url} target="_blank" rel="noreferrer" title="Open receipt" className="inline-flex text-primary hover:opacity-80"><Paperclip className="h-4 w-4" /></a>
+                      ) : <span className="text-muted-foreground">—</span>}
+                    </TableCell>
                     <TableCell>
                       <div className="flex gap-1">
                         <Button variant="ghost" size="icon" onClick={() => openEdit(e)}><Pencil className="h-4 w-4" /></Button>
@@ -429,7 +506,7 @@ export default function Expenses() {
                 <TableRow>
                   <TableCell colSpan={4} className="font-medium">Filtered total ({filtered.length} entries)</TableCell>
                   <TableCell className="text-right font-bold">{formatRWF(total)}</TableCell>
-                  <TableCell />
+                  <TableCell colSpan={2} />
                 </TableRow>
               </TableFooter>
             </Table>
