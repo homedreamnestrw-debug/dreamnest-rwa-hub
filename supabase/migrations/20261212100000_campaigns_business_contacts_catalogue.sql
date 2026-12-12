@@ -65,7 +65,8 @@ CREATE TABLE IF NOT EXISTS public.campaign_recipients (
   greeting_name text,
   company_name text,
   token text NOT NULL UNIQUE DEFAULT replace(gen_random_uuid()::text, '-', ''),
-  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sent', 'failed', 'skipped')),
+  status text NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'sending', 'sent', 'failed', 'skipped')),
+  claimed_at timestamptz,
   error text,
   sent_at timestamptz,
   first_opened_at timestamptz,
@@ -75,6 +76,10 @@ CREATE TABLE IF NOT EXISTS public.campaign_recipients (
   quote_requested_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE public.campaign_recipients ADD COLUMN IF NOT EXISTS claimed_at timestamptz;
+ALTER TABLE public.campaign_recipients DROP CONSTRAINT IF EXISTS campaign_recipients_status_check;
+ALTER TABLE public.campaign_recipients ADD CONSTRAINT campaign_recipients_status_check
+  CHECK (status IN ('queued', 'sending', 'sent', 'failed', 'skipped'));
 CREATE UNIQUE INDEX IF NOT EXISTS campaign_recipients_campaign_email_key
   ON public.campaign_recipients (campaign_id, lower(email));
 CREATE INDEX IF NOT EXISTS campaign_recipients_status_idx ON public.campaign_recipients (campaign_id, status);
@@ -106,6 +111,31 @@ CREATE POLICY "Admins manage campaign recipients" ON public.campaign_recipients
 REVOKE ALL ON public.business_contacts, public.campaigns, public.campaign_recipients FROM anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.business_contacts, public.campaigns, public.campaign_recipients
   TO authenticated, service_role;
+
+-- 4b. The send function claims a batch atomically, so two open admin pages
+--     can never email the same person twice. Rows stuck in 'sending' for
+--     10 minutes (function crashed) are picked up again.
+CREATE OR REPLACE FUNCTION public.claim_campaign_recipients(p_campaign_id uuid, p_limit integer)
+RETURNS SETOF public.campaign_recipients
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  UPDATE public.campaign_recipients cr
+     SET status = 'sending', claimed_at = now()
+   WHERE cr.id IN (
+     SELECT id FROM public.campaign_recipients
+      WHERE campaign_id = p_campaign_id
+        AND (status = 'queued' OR (status = 'sending' AND claimed_at < now() - interval '10 minutes'))
+      ORDER BY created_at
+      LIMIT greatest(p_limit, 0)
+      FOR UPDATE SKIP LOCKED
+   )
+  RETURNING cr.*;
+$$;
+
+REVOKE ALL ON FUNCTION public.claim_campaign_recipients(uuid, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_campaign_recipients(uuid, integer) TO service_role;
 
 -- 5. Price shown to a campaign recipient
 CREATE OR REPLACE FUNCTION public.campaign_price(p_price numeric, p_mode text, p_discount numeric)
@@ -272,7 +302,8 @@ BEGIN
     document_number, document_type, status, subtotal, tax_rate, tax_amount, discount, total,
     client_name, client_email, client_phone, notes
   ) VALUES (
-    'AUTO', 'quote', 'draft', v_subtotal, 0, 0, 0, v_subtotal,
+    -- document_number NULL: the invoices trigger assigns the next quote number
+    NULL, 'quote', 'draft', v_subtotal, 0, 0, 0, v_subtotal,
     v_client, r.email, nullif(left(trim(coalesce(p_phone, '')), 40), ''), v_notes
   )
   RETURNING id, document_number INTO v_invoice_id, v_number;

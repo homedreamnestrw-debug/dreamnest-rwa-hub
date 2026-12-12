@@ -438,6 +438,7 @@ export type Database = {
       campaign_recipients: {
         Row: {
           business_contact_id: string | null
+          claimed_at: string | null
           campaign_id: string
           company_name: string | null
           created_at: string
@@ -457,6 +458,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           business_contact_id?: string | null
+          claimed_at?: string | null
           campaign_id: string
           company_name?: string | null
           created_at?: string
@@ -475,6 +477,7 @@ export type Database = {
         }
         Update: {
           business_contact_id?: string | null
+          claimed_at?: string | null
           campaign_id?: string
           company_name?: string | null
           created_at?: string
@@ -2545,6 +2548,10 @@ export type Database = {
       get_user_id_by_email: { Args: { _email: string }; Returns: string }
       delete_my_account: { Args: Record<PropertyKey, never>; Returns: undefined }
       my_newsletter_status: { Args: Record<PropertyKey, never>; Returns: boolean }
+      claim_campaign_recipients: {
+        Args: { p_campaign_id: string; p_limit: number }
+        Returns: Database["public"]["Tables"]["campaign_recipients"]["Row"][]
+      }
       get_campaign_catalogue: { Args: { p_token: string }; Returns: Json }
       request_campaign_quote: {
         Args: {

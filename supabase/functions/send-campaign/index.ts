@@ -234,7 +234,7 @@ Deno.serve(async (req) => {
         .from('campaign_recipients')
         .select('id', { count: 'exact', head: true })
         .eq('campaign_id', c.id)
-        .eq('status', 'queued')
+        .in('status', ['queued', 'sending'])
       return count ?? 0
     }
 
@@ -244,13 +244,13 @@ Deno.serve(async (req) => {
       return json({ sent: 0, failed: 0, skipped: 0, remaining: await countQueued(), paused: true, resume_at: resumeAt, hourly_limit: hourlyLimit })
     }
 
-    const { data: queue } = await supabase
-      .from('campaign_recipients')
-      .select('id, email, greeting_name, company_name, token, business_contact_id')
-      .eq('campaign_id', c.id)
-      .eq('status', 'queued')
-      .order('created_at', { ascending: true })
-      .limit(Math.min(BATCH_SIZE, allowance))
+    // Claim the batch atomically (status -> 'sending') so a second open admin
+    // page can't pick the same people and email them twice.
+    const { data: queue, error: claimErr } = await supabase.rpc('claim_campaign_recipients', {
+      p_campaign_id: c.id,
+      p_limit: Math.min(BATCH_SIZE, allowance),
+    })
+    if (claimErr) return json({ error: claimErr.message }, 500)
 
     if ((queue ?? []).length > 0 && c.status === 'draft') {
       await supabase.from('campaigns').update({ status: 'sending' }).eq('id', c.id)
@@ -260,8 +260,10 @@ Deno.serve(async (req) => {
 
     let sent = 0, failed = 0, skipped = 0
     let lastError: string | null = null
+    const handled: string[] = []
 
     for (const [i, r] of ((queue ?? []) as Recipient[]).entries()) {
+      handled.push(r.id)
       // Respect unsubscribes made after the campaign was prepared.
       const { data: blocked } = await supabase
         .from('business_contacts')
@@ -301,6 +303,13 @@ Deno.serve(async (req) => {
       }
 
       if (i < (queue ?? []).length - 1) await sleep(PAUSE_BETWEEN_EMAILS_MS)
+    }
+
+    // Anything claimed but not processed (batch stopped early) goes back in the queue.
+    const processed = new Set(handled)
+    const unprocessed = ((queue ?? []) as Recipient[]).filter((r) => !processed.has(r.id)).map((r) => r.id)
+    if (unprocessed.length) {
+      await supabase.from('campaign_recipients').update({ status: 'queued', claimed_at: null }).in('id', unprocessed)
     }
 
     const remaining = await countQueued()

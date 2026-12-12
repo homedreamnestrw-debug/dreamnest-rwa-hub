@@ -93,7 +93,7 @@ export function CampaignDetail({ campaign, onBack, onEdit, onChanged }: Props) {
   const real = recipients.filter((r) => r.error !== "Test email");
   const counts = {
     total: real.length,
-    queued: real.filter((r) => r.status === "queued").length,
+    queued: real.filter((r) => r.status === "queued" || r.status === "sending").length,
     sent: real.filter((r) => r.status === "sent").length,
     failed: real.filter((r) => r.status === "failed").length,
     skipped: real.filter((r) => r.status === "skipped").length,

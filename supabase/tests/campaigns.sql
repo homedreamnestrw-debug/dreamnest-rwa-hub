@@ -111,6 +111,13 @@ BEGIN
       RAISE EXCEPTION 'phone not saved on contact';
     END IF;
 
+    -- A second request (any link) gets its own quote number.
+    SET LOCAL ROLE anon;
+    IF public.request_campaign_quote(v_token, jsonb_build_array(jsonb_build_object('product_id', v_p2, 'quantity', 1))) = v_number THEN
+      RAISE EXCEPTION 'quote numbers must differ';
+    END IF;
+    RESET ROLE;
+
     -- Empty request is refused.
     BEGIN
       PERFORM public.request_campaign_quote(v_token, '[]'::jsonb);
@@ -119,7 +126,24 @@ BEGIN
       IF SQLERRM NOT LIKE 'Please choose%' THEN RAISE; END IF;
     END;
 
-    -- 4. Unsubscribe by token marks the contact and clears the newsletter.
+    -- 4. Claiming a batch: rows move to 'sending' once; a second claim gets nothing.
+    INSERT INTO public.campaign_recipients(campaign_id, email) VALUES (v_campaign, 'second-' || v_sfx || '@example.com');
+    SELECT count(*) INTO v_n FROM public.claim_campaign_recipients(v_campaign, 10);
+    IF v_n <> 2 THEN RAISE EXCEPTION 'expected 2 claimed, got %', v_n; END IF;
+    SELECT count(*) INTO v_n FROM public.claim_campaign_recipients(v_campaign, 10);
+    IF v_n <> 0 THEN RAISE EXCEPTION 'rows claimed twice'; END IF;
+    UPDATE public.campaign_recipients SET claimed_at = now() - interval '11 minutes' WHERE campaign_id = v_campaign;
+    SELECT count(*) INTO v_n FROM public.claim_campaign_recipients(v_campaign, 10);
+    IF v_n <> 2 THEN RAISE EXCEPTION 'stale claims should be picked up again'; END IF;
+    SET LOCAL ROLE authenticated;
+    BEGIN
+      PERFORM public.claim_campaign_recipients(v_campaign, 10);
+      RAISE EXCEPTION 'authenticated must not call claim';
+    EXCEPTION WHEN insufficient_privilege THEN NULL;
+    END;
+    RESET ROLE;
+
+    -- 5. Unsubscribe by token marks the contact and clears the newsletter.
     INSERT INTO public.newsletter_subscribers(email) VALUES ('hotel-' || v_sfx || '@example.com');
     SET LOCAL ROLE anon;
     PERFORM public.unsubscribe_campaign_recipient(v_token);
