@@ -63,8 +63,9 @@ const sections: LegalSection[] = [
           <li>To keep the records we must keep by law, such as invoices and tax records.</li>
         </ul>
         <p>
-          We only send marketing messages if you have agreed to receive them, and you can opt out at any time. We do
-          not sell your personal information.
+          We only send marketing messages if you have agreed to receive them. You can opt out at any time on
+          our <Link to="/unsubscribe">unsubscribe page</Link>, in My Account, or by contacting us. We do not sell your
+          personal information.
         </p>
       </>
     ),
@@ -118,8 +119,10 @@ const sections: LegalSection[] = [
       <>
         <p>
           You can ask us to give you a copy of your personal information, correct it, delete it, or stop using it for
-          a particular purpose, such as marketing. To make a request, contact us using the details below. We may ask
-          you to confirm your identity first. Some records, such as invoices, may need to be kept by law.
+          a particular purpose, such as marketing. You can update your details and delete your account yourself in
+          My Account. For anything else, contact us using the details below. We may ask you to confirm your identity
+          first. Some records, such as orders and invoices, are kept as required by law but are no longer linked to a
+          deleted account.
         </p>
         <p>
           If you are not satisfied with our answer, you can complain to the National Cyber Security Authority (NCSA),

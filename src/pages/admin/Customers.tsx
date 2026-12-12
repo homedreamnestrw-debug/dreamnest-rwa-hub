@@ -4,7 +4,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Search } from "lucide-react";
+import { Search, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Profile = Tables<"profiles">;
@@ -28,6 +30,21 @@ export default function Customers() {
       setLoading(false);
     });
   }, []);
+
+  const removeSubscriber = async (id: string, email: string) => {
+    if (!window.confirm(`Remove ${email} from the newsletter list?`)) return;
+    const { data, error } = await supabase.from("newsletter_subscribers").delete().eq("id", id).select("id");
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    if (!data?.length) {
+      toast.error("Only admins can remove newsletter subscribers.");
+      return;
+    }
+    setSubscribers((prev) => prev.filter((s) => s.id !== id));
+    toast.success(`${email} removed from the newsletter`);
+  };
 
   const filteredCustomers = customers.filter((c) =>
     (c.full_name || "").toLowerCase().includes(search.toLowerCase()) ||
@@ -132,17 +149,29 @@ export default function Customers() {
                 <TableRow>
                   <TableHead>Email</TableHead>
                   <TableHead>Subscribed</TableHead>
+                  <TableHead className="w-12"><span className="sr-only">Remove</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {loading ? (
-                  <TableRow><TableCell colSpan={2} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={3} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
                 ) : filteredSubscribers.length === 0 ? (
-                  <TableRow><TableCell colSpan={2} className="text-center py-8 text-muted-foreground">No subscribers found</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={3} className="text-center py-8 text-muted-foreground">No subscribers found</TableCell></TableRow>
                 ) : filteredSubscribers.map((s) => (
                   <TableRow key={s.id}>
                     <TableCell className="font-medium">{s.email}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{new Date(s.created_at).toLocaleDateString()}</TableCell>
+                    <TableCell>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`Remove ${s.email}`}
+                        className="text-muted-foreground hover:text-destructive"
+                        onClick={() => removeSubscriber(s.id, s.email)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
