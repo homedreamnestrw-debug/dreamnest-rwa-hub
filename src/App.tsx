@@ -26,6 +26,7 @@ import Checkout from "./pages/Checkout";
 import OrderConfirmation from "./pages/OrderConfirmation";
 import Account from "./pages/Account";
 import Terms from "./pages/Terms";
+import Privacy from "./pages/Privacy";
 
 // Admin pages
 import Dashboard from "./pages/admin/Dashboard";
@@ -73,6 +74,7 @@ const App = () => (
             <Route path="/about" element={<About />} />
             <Route path="/contact" element={<Contact />} />
             <Route path="/terms" element={<Terms />} />
+            <Route path="/privacy" element={<Privacy />} />
 
             {/* Auth */}
             <Route path="/auth/login" element={<Login />} />
