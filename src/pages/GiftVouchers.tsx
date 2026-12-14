@@ -17,6 +17,9 @@ const PRESET_AMOUNTS = [100000, 150000, 300000];
 const MIN_AMOUNT = 1000;
 const MESSAGE_MAX = 200;
 
+/** Empty is fine (email is optional); otherwise it must look like an email. */
+const isValidEmail = (v: string) => !v.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+
 const formatPrice = (price: number) =>
   new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
 
@@ -165,7 +168,15 @@ export default function GiftVouchers() {
     if (step >= 1 && amount < MIN_AMOUNT) return `Minimum eGift amount is ${formatPrice(MIN_AMOUNT)}`;
     if (step >= 2 && (!form.buyer_name.trim() || !form.buyer_phone.trim()))
       return "Please add your name and phone number";
+    if (step >= 2 && !isValidEmail(form.buyer_email)) return "Please check your email address";
     if (step >= 3 && !form.recipient_name.trim()) return "Please add the recipient's name";
+    if (step >= 3 && !isValidEmail(form.recipient_email)) return "Please check the recipient's email address";
+    return null;
+  };
+
+  // Opens the first step that has a problem, so the buyer can see what to fix.
+  const firstInvalidStep = (): StepId | null => {
+    for (const n of [1, 2, 3] as StepId[]) if (validate(n)) return n;
     return null;
   };
 
@@ -173,6 +184,8 @@ export default function GiftVouchers() {
     const err = validate(from);
     if (err) {
       toast.error(err);
+      const bad = firstInvalidStep();
+      if (bad) setOpenStep(bad);
       return;
     }
     const next = (from + 1) as StepId;
@@ -185,6 +198,8 @@ export default function GiftVouchers() {
     const err = validate(3);
     if (err) {
       toast.error(err);
+      const bad = firstInvalidStep();
+      if (bad) setOpenStep(bad);
       return;
     }
 
@@ -264,7 +279,7 @@ export default function GiftVouchers() {
             </p>
           </div>
 
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} noValidate>
             <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 lg:grid-cols-[1fr_380px]">
               {/* Preview first on phones */}
               <div className="mx-auto w-full max-w-sm lg:hidden">
