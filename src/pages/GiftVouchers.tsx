@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { PublicLayout } from "@/components/layout/PublicLayout";
@@ -6,27 +6,144 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
-import { toast } from "sonner";
-import { Loader2, Gift, Smartphone } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { toast } from "sonner";
+import { Check, ChevronDown, Clock, Loader2, Mail, ShieldCheck, Smartphone, Sparkles, Store } from "lucide-react";
 import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { ComingSoon } from "@/components/layout/ComingSoon";
+import { cn } from "@/lib/utils";
 
 const PRESET_AMOUNTS = [100000, 150000, 300000];
+const MIN_AMOUNT = 1000;
+const MESSAGE_MAX = 200;
 
 const formatPrice = (price: number) =>
   new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
 
+type StepId = 1 | 2 | 3 | 4;
+
+/** Live preview of the eGift card, updated as the buyer fills the form. */
+function EGiftPreview({ amount, to, from, message }: { amount: number; to: string; from: string; message: string }) {
+  return (
+    <div className="relative aspect-[1.6/1] w-full overflow-hidden rounded-2xl bg-[#173B33] p-5 sm:p-6 text-[#F8F5EF] shadow-[0_24px_50px_-24px_rgba(23,59,51,0.7)]">
+      <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-[#B58A45]/25 blur-2xl" />
+      <div className="pointer-events-none absolute -bottom-20 -left-10 h-48 w-48 rounded-full bg-[#C17A5A]/20 blur-2xl" />
+      <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#B58A45]/30" />
+      <div className="relative flex h-full flex-col justify-between">
+        <div className="flex items-start justify-between">
+          <div>
+            <div className="font-serif text-lg tracking-wide">DreamNest</div>
+            <div className="text-[10px] uppercase tracking-[0.25em] text-[#E3C185]/80">Bedding &amp; Home Décor</div>
+          </div>
+          <span className="rounded-full border border-[#E3C185]/50 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.2em] text-[#E3C185]">
+            eGift
+          </span>
+        </div>
+        <div>
+          <div className="font-serif text-3xl sm:text-4xl font-semibold text-[#E3C185]">
+            {amount >= MIN_AMOUNT ? formatPrice(amount) : "RWF —"}
+          </div>
+          {message ? (
+            <p className="mt-1 line-clamp-2 text-xs italic text-[#F8F5EF]/75">“{message}”</p>
+          ) : null}
+        </div>
+        <div className="flex items-end justify-between gap-3 text-xs">
+          <div className="min-w-0">
+            <div className="text-[10px] uppercase tracking-[0.2em] text-[#F8F5EF]/50">To</div>
+            <div className="truncate font-medium">{to || "Your loved one"}</div>
+          </div>
+          <div className="min-w-0 text-right">
+            <div className="text-[10px] uppercase tracking-[0.2em] text-[#F8F5EF]/50">From</div>
+            <div className="truncate font-medium">{from || "You"}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Step({
+  n,
+  title,
+  summary,
+  open,
+  done,
+  locked,
+  onOpen,
+  children,
+}: {
+  n: StepId;
+  title: string;
+  summary?: ReactNode;
+  open: boolean;
+  done: boolean;
+  locked: boolean;
+  onOpen: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      className={cn(
+        "rounded-2xl border bg-card transition-all duration-300",
+        open ? "border-primary/30 shadow-[0_12px_32px_-20px_rgba(44,44,42,0.35)]" : "border-border",
+        locked && "opacity-60",
+      )}
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        disabled={locked || open}
+        aria-expanded={open}
+        className="flex w-full items-center gap-4 px-5 py-4 text-left sm:px-6 disabled:cursor-default"
+      >
+        <span
+          className={cn(
+            "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-medium transition-colors",
+            done && !open
+              ? "bg-primary text-primary-foreground"
+              : open
+                ? "bg-[#C17A5A] text-white"
+                : "bg-muted text-muted-foreground",
+          )}
+        >
+          {done && !open ? <Check className="h-4 w-4" /> : n}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-serif text-lg leading-tight">{title}</span>
+          {!open && summary ? (
+            <span className="mt-0.5 block truncate text-sm text-muted-foreground">{summary}</span>
+          ) : null}
+        </span>
+        {!open && done ? (
+          <span className="text-sm font-medium text-[#C17A5A]">Edit</span>
+        ) : !open && !locked ? (
+          <ChevronDown className="h-5 w-5 text-muted-foreground" />
+        ) : null}
+      </button>
+      <div
+        className={cn(
+          "grid transition-[grid-template-rows] duration-300 ease-out",
+          open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+        )}
+      >
+        {/* Collapsed steps are hidden from keyboard and screen readers */}
+        <div className="overflow-hidden" {...(!open ? { inert: "" } : {})}>
+          <div className="px-5 pb-6 sm:px-6 sm:pl-[4.5rem]">{children}</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function GiftVouchers() {
   const navigate = useNavigate();
-  const { shopEnabled, vouchersEnabled, isLoading: shopLoading } = useShopEnabled();
+  const { vouchersEnabled, isLoading: shopLoading } = useShopEnabled();
   const [submitting, setSubmitting] = useState(false);
   const [selectedPreset, setSelectedPreset] = useState<number | null>(100000);
   const [customAmount, setCustomAmount] = useState("");
   const [isCustom, setIsCustom] = useState(false);
+  const [openStep, setOpenStep] = useState<StepId>(1);
+  const [reached, setReached] = useState<StepId>(1);
   const [form, setForm] = useState({
     buyer_name: "",
     buyer_email: "",
@@ -42,19 +159,32 @@ export default function GiftVouchers() {
   if (!shopLoading && !vouchersEnabled) return <ComingSoon />;
 
   const amount = isCustom ? parseInt(customAmount) || 0 : (selectedPreset ?? 0);
+  const set = (k: keyof typeof form, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
 
-  const paymentMethods = [
-    { value: "mtn_momo", label: "MTN Mobile Money", icon: <Smartphone className="h-4 w-4" /> },
-  ];
+  const validate = (step: StepId): string | null => {
+    if (step >= 1 && amount < MIN_AMOUNT) return `Minimum eGift amount is ${formatPrice(MIN_AMOUNT)}`;
+    if (step >= 2 && (!form.buyer_name.trim() || !form.buyer_phone.trim()))
+      return "Please add your name and phone number";
+    if (step >= 3 && !form.recipient_name.trim()) return "Please add the recipient's name";
+    return null;
+  };
+
+  const goNext = (from: StepId) => {
+    const err = validate(from);
+    if (err) {
+      toast.error(err);
+      return;
+    }
+    const next = (from + 1) as StepId;
+    setOpenStep(next);
+    if (next > reached) setReached(next);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (amount < 1000) {
-      toast.error("Minimum voucher amount is 1,000 RWF");
-      return;
-    }
-    if (!form.buyer_name || !form.buyer_phone || !form.recipient_name) {
-      toast.error("Please fill in all required fields");
+    const err = validate(3);
+    if (err) {
+      toast.error(err);
       return;
     }
 
@@ -95,233 +225,233 @@ export default function GiftVouchers() {
         await supabase.from("newsletter_subscribers").insert({ email: form.buyer_email }).then(() => {});
       }
 
-      navigate(`/gift-vouchers/confirmation/${data.code}`);
+      navigate(`/egift/confirmation/${data.code}`);
     } catch (err: any) {
-      toast.error(err.message || "Failed to purchase voucher");
+      toast.error(err.message || "Failed to purchase eGift card");
     } finally {
       setSubmitting(false);
     }
   };
 
+  const stepProps = (n: StepId) => ({
+    n,
+    open: openStep === n,
+    done: reached > n,
+    locked: n > reached,
+    onOpen: () => setOpenStep(n),
+  });
+
+  const amountChip = (active: boolean) =>
+    cn(
+      "rounded-xl border-2 px-2 py-4 text-center transition-all sm:px-4",
+      active
+        ? "border-[#C17A5A] bg-[#C17A5A]/5 shadow-sm"
+        : "border-border hover:border-[#C17A5A]/50",
+    );
+
   return (
     <PublicLayout>
-      <div className="container mx-auto px-4 py-10">
-        <div className="text-center mb-10">
-          <Gift className="h-12 w-12 mx-auto mb-4 text-primary" />
-          <h1 className="text-3xl md:text-4xl font-serif mb-3">Gift Vouchers</h1>
-          <p className="text-muted-foreground max-w-lg mx-auto">
-            Give the perfect gift! Purchase a DreamNest shopping voucher for your loved ones. 
-            Valid for 1 year on all our premium bedding & home decor products.
-          </p>
-        </div>
+      <div className="bg-gradient-to-b from-[#F5F0E8] to-background">
+        <div className="container mx-auto px-4 pb-14 pt-10 md:pt-14">
+          <div className="mx-auto mb-10 max-w-xl text-center">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#C17A5A]/10 px-3 py-1 text-xs font-medium uppercase tracking-[0.18em] text-[#C17A5A]">
+              <Sparkles className="h-3.5 w-3.5" /> Digital gift card
+            </span>
+            <h1 className="mt-4 font-serif text-4xl md:text-5xl">DreamNest eGift Card</h1>
+            <p className="mt-3 text-muted-foreground">
+              The gift of a beautiful home. Choose an amount, add a personal note, and we'll send a
+              ready-to-share eGift card they can use on everything we sell, for a whole year.
+            </p>
+          </div>
 
-        <form onSubmit={handleSubmit}>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-            <div className="lg:col-span-2 space-y-8">
-              {/* Amount Selection */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="font-serif text-xl">Choose Amount</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <form onSubmit={handleSubmit}>
+            <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 lg:grid-cols-[1fr_380px]">
+              {/* Preview first on phones */}
+              <div className="mx-auto w-full max-w-sm lg:hidden">
+                <EGiftPreview amount={amount} to={form.recipient_name} from={form.buyer_name} message={form.personal_message} />
+              </div>
+
+              <div className="space-y-4">
+                <Step {...stepProps(1)} title="Choose an amount" summary={amount >= MIN_AMOUNT ? formatPrice(amount) : undefined}>
+                  <div className="grid grid-cols-3 gap-3">
                     {PRESET_AMOUNTS.map((preset) => (
                       <button
                         key={preset}
                         type="button"
-                        onClick={() => { setSelectedPreset(preset); setIsCustom(false); }}
-                        className={`relative p-6 rounded-xl border-2 text-center transition-all hover:shadow-md ${
-                          !isCustom && selectedPreset === preset
-                            ? "border-primary bg-primary/5 shadow-sm"
-                            : "border-border hover:border-primary/50"
-                        }`}
+                        onClick={() => {
+                          setSelectedPreset(preset);
+                          setIsCustom(false);
+                        }}
+                        className={amountChip(!isCustom && selectedPreset === preset)}
                       >
-                        <Gift className="h-6 w-6 mx-auto mb-2 text-primary/70" />
-                        <div className="font-serif text-2xl font-bold">{formatPrice(preset)}</div>
-                        <div className="text-xs text-muted-foreground mt-1">Shopping Voucher</div>
+                        <div className="text-[11px] uppercase tracking-wider text-muted-foreground">RWF</div>
+                        <div className="font-serif text-lg sm:text-2xl font-semibold">
+                          {new Intl.NumberFormat("en-US").format(preset)}
+                        </div>
                       </button>
                     ))}
                   </div>
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => setIsCustom(true)}
-                      className={`w-full p-4 rounded-xl border-2 text-left transition-all ${
-                        isCustom ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <Gift className="h-5 w-5 text-primary/70" />
-                        <span className="font-medium">Custom Amount</span>
-                      </div>
-                    </button>
-                    {isCustom && (
-                      <div className="mt-3">
+                  <div className="mt-3">
+                    {isCustom ? (
+                      <div className="relative">
+                        <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                          RWF
+                        </span>
                         <Input
+                          autoFocus
                           type="number"
-                          placeholder="Enter amount in RWF (min 1,000)"
+                          inputMode="numeric"
+                          placeholder="Your amount (min 1,000)"
                           value={customAmount}
                           onChange={(e) => setCustomAmount(e.target.value)}
-                          min="1000"
-                          className="text-lg"
+                          min={MIN_AMOUNT}
+                          className="h-14 rounded-xl border-2 border-[#C17A5A] pl-14 text-lg"
                         />
                       </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setIsCustom(true)}
+                        className="w-full rounded-xl border-2 border-dashed border-border px-4 py-3.5 text-sm font-medium text-muted-foreground transition-colors hover:border-[#C17A5A]/50 hover:text-foreground"
+                      >
+                        Enter a different amount
+                      </button>
                     )}
                   </div>
-                </CardContent>
-              </Card>
+                  <Button type="button" className="mt-5 w-full sm:w-auto" size="lg" onClick={() => goNext(1)}>
+                    Continue
+                  </Button>
+                </Step>
 
-              {/* Buyer Info */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="font-serif text-xl">Your Information (Buyer)</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Step
+                  {...stepProps(2)}
+                  title="Your details"
+                  summary={form.buyer_name ? `${form.buyer_name} · ${form.buyer_phone}` : undefined}
+                >
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
-                      <Label>Full Name *</Label>
-                      <Input required value={form.buyer_name} onChange={(e) => setForm({ ...form, buyer_name: e.target.value })} />
+                      <Label htmlFor="buyer_name">Full name *</Label>
+                      <Input id="buyer_name" autoComplete="name" value={form.buyer_name} onChange={(e) => set("buyer_name", e.target.value)} />
                     </div>
                     <div className="space-y-2">
-                      <Label>Phone *</Label>
-                      <Input required placeholder="+250 7XX XXX XXX" value={form.buyer_phone} onChange={(e) => setForm({ ...form, buyer_phone: e.target.value })} />
+                      <Label htmlFor="buyer_phone">Phone *</Label>
+                      <Input id="buyer_phone" type="tel" autoComplete="tel" placeholder="+250 7XX XXX XXX" value={form.buyer_phone} onChange={(e) => set("buyer_phone", e.target.value)} />
+                    </div>
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor="buyer_email">Email</Label>
+                      <Input id="buyer_email" type="email" autoComplete="email" placeholder="your@email.com" value={form.buyer_email} onChange={(e) => set("buyer_email", e.target.value)} />
+                      <p className="text-xs text-muted-foreground">We'll email you the eGift card once it's active.</p>
                     </div>
                   </div>
-                  <div className="space-y-2">
-                    <Label>Email</Label>
-                    <Input type="email" placeholder="your@email.com" value={form.buyer_email} onChange={(e) => setForm({ ...form, buyer_email: e.target.value })} />
-                  </div>
-                  <label className="flex items-start gap-2 cursor-pointer">
-                    <Checkbox
-                      checked={form.marketing_opt_in}
-                      onCheckedChange={(c) => setForm({ ...form, marketing_opt_in: c === true })}
-                      className="mt-0.5"
-                    />
+                  <label className="mt-4 flex cursor-pointer items-start gap-2">
+                    <Checkbox checked={form.marketing_opt_in} onCheckedChange={(c) => set("marketing_opt_in", c === true)} className="mt-0.5" />
                     <span className="text-sm">Email me with news and offers</span>
                   </label>
-                </CardContent>
-              </Card>
+                  <Button type="button" className="mt-5 w-full sm:w-auto" size="lg" onClick={() => goNext(2)}>
+                    Continue
+                  </Button>
+                </Step>
 
-              {/* Recipient Info */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="font-serif text-xl">Recipient Information</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Step
+                  {...stepProps(3)}
+                  title="Who is it for?"
+                  summary={form.recipient_name ? `For ${form.recipient_name}${form.personal_message ? " · with a message" : ""}` : undefined}
+                >
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
-                      <Label>Recipient Name *</Label>
-                      <Input required value={form.recipient_name} onChange={(e) => setForm({ ...form, recipient_name: e.target.value })} />
+                      <Label htmlFor="recipient_name">Recipient's name *</Label>
+                      <Input id="recipient_name" value={form.recipient_name} onChange={(e) => set("recipient_name", e.target.value)} />
                     </div>
                     <div className="space-y-2">
-                      <Label>Recipient Phone</Label>
-                      <Input placeholder="+250 7XX XXX XXX" value={form.recipient_phone} onChange={(e) => setForm({ ...form, recipient_phone: e.target.value })} />
+                      <Label htmlFor="recipient_phone">Recipient's phone</Label>
+                      <Input id="recipient_phone" type="tel" placeholder="+250 7XX XXX XXX" value={form.recipient_phone} onChange={(e) => set("recipient_phone", e.target.value)} />
+                    </div>
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor="recipient_email">Recipient's email</Label>
+                      <Input id="recipient_email" type="email" placeholder="recipient@email.com" value={form.recipient_email} onChange={(e) => set("recipient_email", e.target.value)} />
+                      <p className="text-xs text-muted-foreground">Add it and we'll email them the eGift card once it's active.</p>
+                    </div>
+                    <div className="space-y-2 sm:col-span-2">
+                      <div className="flex items-baseline justify-between">
+                        <Label htmlFor="personal_message">Personal message (optional)</Label>
+                        <span className="text-xs text-muted-foreground">
+                          {form.personal_message.length}/{MESSAGE_MAX}
+                        </span>
+                      </div>
+                      <Textarea
+                        id="personal_message"
+                        placeholder="Happy birthday! Treat yourself to something cosy…"
+                        value={form.personal_message}
+                        maxLength={MESSAGE_MAX}
+                        onChange={(e) => set("personal_message", e.target.value)}
+                        rows={3}
+                      />
                     </div>
                   </div>
-                  <div className="space-y-2">
-                    <Label>Recipient Email</Label>
-                    <Input type="email" placeholder="recipient@email.com" value={form.recipient_email} onChange={(e) => setForm({ ...form, recipient_email: e.target.value })} />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Personal Message (optional)</Label>
-                    <Textarea
-                      placeholder="Write a special message for the recipient..."
-                      value={form.personal_message}
-                      onChange={(e) => setForm({ ...form, personal_message: e.target.value })}
-                      rows={3}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
+                  <Button type="button" className="mt-5 w-full sm:w-auto" size="lg" onClick={() => goNext(3)}>
+                    Continue to payment
+                  </Button>
+                </Step>
 
-              {/* Payment */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="font-serif text-xl">Payment Method</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <RadioGroup
-                    value={form.payment_method}
-                    onValueChange={(val) => setForm({ ...form, payment_method: val })}
-                    className="space-y-3"
-                  >
-                    {paymentMethods.map((pm) => (
-                      <label
-                        key={pm.value}
-                        className={`flex items-center gap-3 p-4 rounded-lg border cursor-pointer transition-colors ${
-                          form.payment_method === pm.value ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
-                        }`}
-                      >
-                        <RadioGroupItem value={pm.value} />
-                        {pm.icon}
-                        <span className="font-medium">{pm.label}</span>
-                      </label>
-                    ))}
-                  </RadioGroup>
-                  {form.payment_method === "mtn_momo" && (
-                    <div className="mt-4 p-4 rounded-lg border bg-primary/5 space-y-2 text-sm">
-                      <div className="font-medium">Pay with MTN Mobile Money</div>
-                      <div>Dial <span className="font-mono font-bold">*182*8*1*2067310#</span> on your phone.</div>
-                      <div>Merchant name: <span className="font-semibold">DREAMNEST</span></div>
-                      <div className="text-muted-foreground">After payment, our team will confirm and activate your voucher.</div>
+                <Step {...stepProps(4)} title="Payment" summary="MTN Mobile Money">
+                  <div className="flex items-center gap-3 rounded-xl border-2 border-[#C17A5A] bg-[#C17A5A]/5 p-4">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FFCC00] text-[#173B33]">
+                      <Smartphone className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <div className="font-medium">MTN Mobile Money</div>
+                      <div className="text-xs text-muted-foreground">Pay from your phone in a few seconds</div>
                     </div>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Summary */}
-            <div>
-              <Card className="sticky top-6">
-                <CardHeader>
-                  <CardTitle className="font-serif text-xl">Order Summary</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="text-center p-6 rounded-xl bg-primary/5 border border-primary/20">
-                    <Gift className="h-8 w-8 mx-auto mb-2 text-primary" />
-                    <div className="font-serif text-3xl font-bold">{formatPrice(amount)}</div>
-                    <div className="text-sm text-muted-foreground mt-1">Gift Voucher</div>
+                    <Check className="ml-auto h-5 w-5 text-[#C17A5A]" />
                   </div>
-
-                  {form.recipient_name && (
-                    <div className="text-sm">
-                      <span className="text-muted-foreground">To: </span>
-                      <span className="font-medium">{form.recipient_name}</span>
-                    </div>
-                  )}
-                  {form.buyer_name && (
-                    <div className="text-sm">
-                      <span className="text-muted-foreground">From: </span>
-                      <span className="font-medium">{form.buyer_name}</span>
-                    </div>
-                  )}
-
-                  <Separator />
-                  <div className="flex justify-between font-medium text-lg">
-                    <span>Total</span>
-                    <span className="font-serif">{formatPrice(amount)}</span>
-                  </div>
-
-                  <div className="text-xs text-muted-foreground space-y-1">
-                    <p>✓ Valid for 1 year from purchase</p>
-                    <p>✓ Redeem in-store or online at dreamnestrw.com</p>
-                    <p>✓ Usable on all products</p>
-                    <p>✓ Partial payments supported — balance stays on the voucher</p>
-                  </div>
-
-
-                  <Button type="submit" className="w-full" size="lg" disabled={submitting || amount < 1000}>
+                  <ol className="mt-4 space-y-2 rounded-xl bg-muted/60 p-4 text-sm">
+                    <li>
+                      <span className="font-medium">1.</span> Dial{" "}
+                      <span className="rounded bg-background px-1.5 py-0.5 font-mono font-semibold">*182*8*1*2067310#</span>
+                    </li>
+                    <li>
+                      <span className="font-medium">2.</span> Pay {formatPrice(amount)} to merchant{" "}
+                      <span className="font-semibold">DREAMNEST</span>
+                    </li>
+                    <li>
+                      <span className="font-medium">3.</span> Tap the button below. We'll activate the eGift card as soon as
+                      we see your payment.
+                    </li>
+                  </ol>
+                  <Button type="submit" className="mt-5 w-full" size="lg" disabled={submitting || amount < MIN_AMOUNT}>
                     {submitting ? (
-                      <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Processing...</>
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Processing…
+                      </>
                     ) : (
-                      `Purchase Voucher — ${formatPrice(amount)}`
+                      `Buy eGift card · ${formatPrice(amount)}`
                     )}
                   </Button>
-                </CardContent>
-              </Card>
+                </Step>
+              </div>
+
+              {/* Summary column */}
+              <aside className="hidden lg:block">
+                <div className="sticky top-24 space-y-5">
+                  <EGiftPreview amount={amount} to={form.recipient_name} from={form.buyer_name} message={form.personal_message} />
+                  <div className="rounded-2xl border bg-card p-5">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-sm text-muted-foreground">Total</span>
+                      <span className="font-serif text-2xl">{formatPrice(amount)}</span>
+                    </div>
+                    <ul className="mt-4 space-y-2.5 text-sm text-muted-foreground">
+                      <li className="flex gap-2.5"><Clock className="h-4 w-4 shrink-0 text-[#C17A5A]" /> Valid for 1 year</li>
+                      <li className="flex gap-2.5"><Store className="h-4 w-4 shrink-0 text-[#C17A5A]" /> Use in our shop or online</li>
+                      <li className="flex gap-2.5"><ShieldCheck className="h-4 w-4 shrink-0 text-[#C17A5A]" /> Spend it in parts, the balance stays on the card</li>
+                      <li className="flex gap-2.5"><Mail className="h-4 w-4 shrink-0 text-[#C17A5A]" /> Download as PDF or image to share</li>
+                    </ul>
+                  </div>
+                </div>
+              </aside>
             </div>
-          </div>
-        </form>
+          </form>
+        </div>
       </div>
     </PublicLayout>
   );

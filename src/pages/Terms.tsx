@@ -105,12 +105,12 @@ const sections: LegalSection[] = [
   },
   {
     id: "gift-vouchers",
-    heading: "Gift vouchers",
+    heading: "eGift cards",
     body: (
       <p>
-        Gift vouchers can be used on our website and in our shop, up to their value and before any expiry date shown
-        on the voucher. They cannot be exchanged for cash. Please keep your voucher code safe, as anyone with the code
-        can use it.
+        eGift cards (gift vouchers) can be used on our website and in our shop, up to their value and before any
+        expiry date shown on the card. They cannot be exchanged for cash. Please keep your eGift card code safe, as
+        anyone with the code can use it.
       </p>
     ),
   },
@@ -165,7 +165,7 @@ export default function Terms() {
   const { content: c } = useWebsiteContent();
   const seoTitle = "Terms & Conditions | DreamNest";
   const seoDescription =
-    "The terms for shopping with DreamNest Ltd in Kigali, Rwanda: orders, payment, delivery, returns and gift vouchers.";
+    "The terms for shopping with DreamNest Ltd in Kigali, Rwanda: orders, payment, delivery, returns and eGift cards.";
   const canonical = "https://dreamnestrw.com/terms";
   const title = c.terms_title?.trim() || "Terms & Conditions";
 

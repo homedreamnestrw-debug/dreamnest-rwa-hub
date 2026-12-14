@@ -41,7 +41,7 @@ export function Header() {
             {shopEnabled && <Link to="/shop" className="text-sm font-medium text-foreground/80 hover:text-foreground transition-colors">Shop</Link>}
             <Link to="/about" className="text-sm font-medium text-foreground/80 hover:text-foreground transition-colors">About</Link>
             <Link to="/contact" className="text-sm font-medium text-foreground/80 hover:text-foreground transition-colors">Contact</Link>
-            {vouchersEnabled && <Link to="/gift-vouchers" className="text-sm font-medium text-foreground/80 hover:text-foreground transition-colors">Gift Vouchers</Link>}
+            {vouchersEnabled && <Link to="/egift" className="text-sm font-medium text-foreground/80 hover:text-foreground transition-colors">eGift Cards</Link>}
           </nav>
 
           <div className="flex items-center gap-2">
@@ -109,7 +109,7 @@ export function Header() {
             {shopEnabled && <Link to="/shop" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>Shop</Link>}
             <Link to="/about" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>About</Link>
             <Link to="/contact" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>Contact</Link>
-            {vouchersEnabled && <Link to="/gift-vouchers" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>Gift Vouchers</Link>}
+            {vouchersEnabled && <Link to="/egift" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>eGift Cards</Link>}
             {user ? (
               <>
                 <Link to="/account" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>My Account</Link>

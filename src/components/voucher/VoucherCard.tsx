@@ -142,7 +142,7 @@ export const VoucherArtwork = forwardRef<HTMLDivElement, VoucherCardProps>(
               color: GREEN,
             }}
           >
-            GIFT VOUCHER
+            eGIFT CARD
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "18px 0 14px", width: 430 }}>
@@ -220,7 +220,7 @@ export const VoucherArtwork = forwardRef<HTMLDivElement, VoucherCardProps>(
             Redeem in-store or online at{" "}
             <span style={{ color: "#E3C185", fontWeight: 600 }}>{website}</span>
             <br />
-            This voucher can be used for partial payments.
+            This eGift card can be used for partial payments.
           </div>
         </div>
       </div>
