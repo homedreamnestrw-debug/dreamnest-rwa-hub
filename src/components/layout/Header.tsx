@@ -39,8 +39,6 @@ export function Header() {
           <nav className="hidden md:flex items-center gap-8">
             <Link to="/" className="text-sm font-medium text-foreground/80 hover:text-foreground transition-colors">Home</Link>
             {shopEnabled && <Link to="/shop" className="text-sm font-medium text-foreground/80 hover:text-foreground transition-colors">Shop</Link>}
-            <Link to="/about" className="text-sm font-medium text-foreground/80 hover:text-foreground transition-colors">About</Link>
-            <Link to="/contact" className="text-sm font-medium text-foreground/80 hover:text-foreground transition-colors">Contact</Link>
             {vouchersEnabled && <Link to="/egift" className="text-sm font-medium text-foreground/80 hover:text-foreground transition-colors">eGift Cards</Link>}
           </nav>
 
@@ -107,8 +105,6 @@ export function Header() {
           <div className="md:hidden border-t py-4 space-y-3">
             <Link to="/" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>Home</Link>
             {shopEnabled && <Link to="/shop" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>Shop</Link>}
-            <Link to="/about" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>About</Link>
-            <Link to="/contact" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>Contact</Link>
             {vouchersEnabled && <Link to="/egift" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>eGift Cards</Link>}
             {user ? (
               <>
