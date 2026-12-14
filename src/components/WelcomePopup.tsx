@@ -13,8 +13,13 @@ export function WelcomePopup() {
   const [isVisible, setIsVisible] = useState(false);
   const { address, mapsUrl, instagramUrl } = useVisitShopInfo();
   const { pathname } = useLocation();
-  // Business clients opening their personal catalogue link (or unsubscribing) shouldn't get the shop popup.
-  const suppressed = pathname.startsWith("/c/") || pathname.startsWith("/unsubscribe");
+  // Business clients opening their personal catalogue link (or unsubscribing) shouldn't get the shop popup,
+  // and neither should someone already buying an eGift card (the popup's own call to action).
+  const suppressed =
+    pathname.startsWith("/c/") ||
+    pathname.startsWith("/unsubscribe") ||
+    pathname.startsWith("/egift") ||
+    pathname.startsWith("/gift-vouchers");
 
 
   useEffect(() => {

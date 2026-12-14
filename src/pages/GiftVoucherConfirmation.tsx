@@ -51,12 +51,12 @@ export default function GiftVoucherConfirmation() {
       <PublicLayout>
         <div className="container mx-auto px-4 py-20 text-center">
           <CheckCircle className="h-16 w-16 mx-auto mb-4 text-green-500" />
-          <h1 className="text-3xl font-serif mb-2">Voucher Purchased!</h1>
+          <h1 className="text-3xl font-serif mb-2">Thank you for your order!</h1>
           <p className="text-muted-foreground mb-4">
-            Your gift voucher has been created. It will be activated once your payment is confirmed.
+            Your eGift card has been created. We'll activate it as soon as your MoMo payment is confirmed.
           </p>
           <p className="text-sm text-muted-foreground mb-6">
-            You'll be able to view your voucher details here once payment is approved.
+            Once it's active you can view and download it on this page.
           </p>
           <Link to="/shop">
             <Button variant="outline">Continue Shopping</Button>
@@ -71,8 +71,8 @@ export default function GiftVoucherConfirmation() {
       <div className="container mx-auto px-4 py-10 max-w-4xl">
         <div className="text-center mb-8">
           <CheckCircle className="h-16 w-16 mx-auto mb-4 text-green-500" />
-          <h1 className="text-3xl font-serif mb-2">Voucher Active!</h1>
-          <p className="text-muted-foreground">Your gift voucher is ready to use.</p>
+          <h1 className="text-3xl font-serif mb-2">Your eGift card is ready!</h1>
+          <p className="text-muted-foreground">Download it below and share it with your loved one.</p>
         </div>
 
         <div className="mb-8">

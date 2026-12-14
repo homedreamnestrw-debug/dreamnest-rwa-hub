@@ -92,6 +92,9 @@ const App = () => (
             <Route path="/order-confirmation/:orderNumber" element={<OrderConfirmation />} />
             <Route path="/account" element={<Account />} />
             <Route path="/wishlist" element={<Account />} />
+            <Route path="/egift" element={<GiftVouchers />} />
+            <Route path="/egift/confirmation/:code" element={<GiftVoucherConfirmation />} />
+            {/* Old links (emails, bookmarks) keep working */}
             <Route path="/gift-vouchers" element={<GiftVouchers />} />
             <Route path="/gift-vouchers/confirmation/:code" element={<GiftVoucherConfirmation />} />
             <Route path="/creative-studio" element={<Navigate to="/admin/creative-studio" replace />} />

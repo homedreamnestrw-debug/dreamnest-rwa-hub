@@ -100,13 +100,13 @@ export default function Checkout() {
       const { data, error } = await supabase.rpc("validate_voucher", { voucher_code: voucherCode.trim() });
       if (error) throw error;
       if (!data || data.length === 0) {
-        toast.error("Invalid, expired, or already redeemed voucher code");
+        toast.error("Invalid, expired, or already used eGift card code");
         return;
       }
       setVoucherData(data[0] as any);
-      toast.success(`Voucher applied! Balance: ${formatPrice(data[0].balance)}`);
+      toast.success(`eGift card applied! Balance: ${formatPrice(data[0].balance)}`);
     } catch {
-      toast.error("Could not validate voucher code");
+      toast.error("Could not check eGift card code");
     } finally {
       setVoucherLoading(false);
     }
@@ -221,7 +221,7 @@ export default function Checkout() {
               <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
               <p><strong>Subtotal (VAT incl.):</strong> ${formatPrice(order.subtotal)}</p>
               ${order.delivery_fee > 0 ? `<p><strong>Delivery:</strong> ${formatPrice(order.delivery_fee)}</p>` : ""}
-              ${order.discount_amount > 0 ? `<p><strong>Voucher:</strong> -${formatPrice(order.discount_amount)}</p>` : ""}
+              ${order.discount_amount > 0 ? `<p><strong>eGift card:</strong> -${formatPrice(order.discount_amount)}</p>` : ""}
               <p style="font-size:18px"><strong>Total: ${formatPrice(order.total)}</strong></p>
               <p style="color:#999;font-size:12px;margin-top:24px">This order requires payment approval before processing.</p>
             </div>`,
@@ -397,8 +397,8 @@ export default function Checkout() {
                     <div className="flex items-center gap-3 p-4 rounded-lg border border-primary bg-primary/5">
                       <Gift className="h-5 w-5 text-primary" />
                       <div>
-                        <span className="font-medium">Paid by Gift Voucher</span>
-                        <p className="text-sm text-muted-foreground">Your voucher covers the full order amount</p>
+                        <span className="font-medium">Paid by eGift Card</span>
+                        <p className="text-sm text-muted-foreground">Your eGift card covers the full order amount</p>
                       </div>
                     </div>
                   </CardContent>
@@ -467,7 +467,7 @@ export default function Checkout() {
                   {/* Voucher Code */}
                   <div className="space-y-2">
                     <Label className="text-sm font-medium flex items-center gap-1">
-                      <Gift className="h-3.5 w-3.5" /> Gift Voucher
+                      <Gift className="h-3.5 w-3.5" /> eGift Card
                     </Label>
                     {voucherData ? (
                       <div className="flex items-center justify-between p-2 rounded-md bg-primary/5 border border-primary/20">
@@ -482,7 +482,7 @@ export default function Checkout() {
                     ) : (
                       <div className="flex gap-2">
                         <Input
-                          placeholder="Enter voucher code"
+                          placeholder="Enter eGift card code"
                           value={voucherCode}
                           onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
                           className="font-mono text-sm"

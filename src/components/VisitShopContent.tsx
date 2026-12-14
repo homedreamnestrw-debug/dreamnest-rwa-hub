@@ -23,7 +23,7 @@ export function VisitShopBody({ address }: { address: string }) {
   return (
     <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
       Our full online store is launching soon. In the meantime, you can visit us in person at{" "}
-      <span className="font-medium text-foreground">{address}</span> or buy digital gift vouchers online.
+      <span className="font-medium text-foreground">{address}</span> or buy an eGift card online.
     </p>
   );
 }
@@ -47,9 +47,9 @@ export function VisitShopActions({
       </Button>
 
       <Button asChild variant="outline" className="w-full h-11" onClick={onAction}>
-        <Link to="/gift-vouchers">
+        <Link to="/egift">
           <Gift className="h-4 w-4" />
-          Buy a Gift Voucher
+          Buy an eGift Card
         </Link>
       </Button>
 

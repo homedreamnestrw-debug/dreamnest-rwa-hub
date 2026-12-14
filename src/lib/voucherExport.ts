@@ -8,7 +8,7 @@ async function snapshot(el: HTMLElement) {
 export async function downloadVoucherPng(el: HTMLElement, code: string) {
   const canvas = await snapshot(el);
   const link = document.createElement("a");
-  link.download = `DreamNest-Voucher-${code}.png`;
+  link.download = `DreamNest-eGift-${code}.png`;
   link.href = canvas.toDataURL("image/png");
   link.click();
 }
@@ -19,5 +19,5 @@ export async function downloadVoucherPdf(el: HTMLElement, code: string) {
   // DL / A6 landscape-ish: keep the artwork's 1050x700 ratio at 210x140mm
   const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: [210, 140] });
   pdf.addImage(img, "PNG", 0, 0, 210, 140);
-  pdf.save(`DreamNest-Voucher-${code}.pdf`);
+  pdf.save(`DreamNest-eGift-${code}.pdf`);
 }
