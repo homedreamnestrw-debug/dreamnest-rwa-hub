@@ -1,6 +1,6 @@
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
-const WHATSAPP_NUMBER = "250788742122";
+export const WHATSAPP_NUMBER = "250788742122";
 const WHATSAPP_MESSAGE = "Hello DreamNest! I'd like to know more about your products.";
 
 export function WhatsAppButton() {
