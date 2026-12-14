@@ -12,6 +12,7 @@ import { Check, ChevronDown, Clock, Loader2, Mail, ShieldCheck, Smartphone, Spar
 import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { ComingSoon } from "@/components/layout/ComingSoon";
 import { cn } from "@/lib/utils";
+import bedroom from "@/assets/voucher-bedroom.jpg";
 
 const PRESET_AMOUNTS = [100000, 150000, 300000];
 const MIN_AMOUNT = 1000;
@@ -25,38 +26,57 @@ const formatPrice = (price: number) =>
 
 type StepId = 1 | 2 | 3 | 4;
 
+/** Satin bow drawn in SVG, so it stays sharp at any size. */
+function GiftBow({ className, color = "#D9B26F", shade = "#B58A45" }: { className?: string; color?: string; shade?: string }) {
+  return (
+    <svg viewBox="0 0 120 80" className={className} aria-hidden="true">
+      {/* tails */}
+      <path d="M56 40 L38 78 L46 74 L50 80 L60 44 Z" fill={shade} />
+      <path d="M64 40 L82 78 L74 74 L70 80 L60 44 Z" fill={shade} />
+      {/* loops */}
+      <path d="M60 40 C40 10 6 8 10 30 C13 48 40 48 60 40 Z" fill={color} />
+      <path d="M60 40 C80 10 114 8 110 30 C107 48 80 48 60 40 Z" fill={color} />
+      <path d="M60 40 C44 22 22 20 22 30 C22 38 42 42 60 40 Z" fill={shade} opacity="0.45" />
+      <path d="M60 40 C76 22 98 20 98 30 C98 38 78 42 60 40 Z" fill={shade} opacity="0.45" />
+      {/* knot */}
+      <rect x="52" y="31" width="16" height="18" rx="5" fill={shade} />
+      <rect x="54" y="33" width="12" height="7" rx="3" fill={color} opacity="0.7" />
+    </svg>
+  );
+}
+
 /** Live preview of the eGift card, updated as the buyer fills the form. */
 function EGiftPreview({ amount, to, from, message }: { amount: number; to: string; from: string; message: string }) {
   return (
-    <div className="relative aspect-[1.6/1] w-full overflow-hidden rounded-2xl bg-[#173B33] p-5 sm:p-6 text-[#F8F5EF] shadow-[0_24px_50px_-24px_rgba(23,59,51,0.7)]">
-      <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-[#B58A45]/25 blur-2xl" />
-      <div className="pointer-events-none absolute -bottom-20 -left-10 h-48 w-48 rounded-full bg-[#C17A5A]/20 blur-2xl" />
-      <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#B58A45]/30" />
-      <div className="relative flex h-full flex-col justify-between">
-        <div className="flex items-start justify-between">
-          <div>
-            <div className="font-serif text-lg tracking-wide">DreamNest</div>
-            <div className="text-[10px] uppercase tracking-[0.25em] text-[#E3C185]/80">Bedding &amp; Home Décor</div>
-          </div>
-          <span className="rounded-full border border-[#E3C185]/50 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.2em] text-[#E3C185]">
-            eGift
-          </span>
+    <div className="relative aspect-[1.6/1] w-full overflow-hidden rounded-2xl bg-[#173B33] text-[#F8F5EF] shadow-[0_24px_50px_-24px_rgba(23,59,51,0.7)]">
+      {/* Washed DreamNest bedroom photo */}
+      <img src={bedroom} alt="" className="absolute inset-0 h-full w-full object-cover opacity-40 mix-blend-luminosity" />
+      <div className="absolute inset-0 bg-gradient-to-r from-[#173B33] via-[#173B33]/85 to-[#173B33]/40" />
+      {/* Ribbon wrapped around the card */}
+      <div className="absolute inset-y-0 right-[18%] w-[9%] bg-gradient-to-r from-[#B58A45] via-[#E3C185] to-[#B58A45] shadow-[0_0_12px_rgba(0,0,0,0.35)]" />
+      <GiftBow className="absolute right-[calc(22.5%-3rem)] top-[4%] w-24 drop-shadow-[0_4px_6px_rgba(0,0,0,0.35)]" />
+      <div className="pointer-events-none absolute inset-3 rounded-xl border border-[#E3C185]/30" />
+
+      <div className="relative flex h-full flex-col justify-between p-5 pr-[34%] sm:p-6 sm:pr-[34%]">
+        <div>
+          <div className="font-serif text-lg tracking-wide">DreamNest</div>
+          <div className="text-[10px] uppercase tracking-[0.25em] text-[#E3C185]/90">eGift Card</div>
         </div>
         <div>
-          <div className="font-serif text-3xl sm:text-4xl font-semibold text-[#E3C185]">
+          <div className="whitespace-nowrap font-serif text-3xl font-semibold text-[#E3C185] sm:text-4xl">
             {amount >= MIN_AMOUNT ? formatPrice(amount) : "RWF —"}
           </div>
           {message ? (
-            <p className="mt-1 line-clamp-2 text-xs italic text-[#F8F5EF]/75">“{message}”</p>
+            <p className="mt-1 line-clamp-2 text-xs italic text-[#F8F5EF]/80">“{message}”</p>
           ) : null}
         </div>
-        <div className="flex items-end justify-between gap-3 text-xs">
+        <div className="flex gap-6 text-xs">
           <div className="min-w-0">
-            <div className="text-[10px] uppercase tracking-[0.2em] text-[#F8F5EF]/50">To</div>
+            <div className="text-[10px] uppercase tracking-[0.2em] text-[#F8F5EF]/55">To</div>
             <div className="truncate font-medium">{to || "Your loved one"}</div>
           </div>
-          <div className="min-w-0 text-right">
-            <div className="text-[10px] uppercase tracking-[0.2em] text-[#F8F5EF]/50">From</div>
+          <div className="min-w-0">
+            <div className="text-[10px] uppercase tracking-[0.2em] text-[#F8F5EF]/55">From</div>
             <div className="truncate font-medium">{from || "You"}</div>
           </div>
         </div>
@@ -258,7 +278,7 @@ export default function GiftVouchers() {
 
   const amountChip = (active: boolean) =>
     cn(
-      "rounded-xl border-2 px-2 py-4 text-center transition-all sm:px-4",
+      "relative mt-3 rounded-xl border-2 px-2 pb-4 pt-6 text-center transition-all sm:px-4",
       active
         ? "border-[#C17A5A] bg-[#C17A5A]/5 shadow-sm"
         : "border-border hover:border-[#C17A5A]/50",
@@ -299,10 +319,20 @@ export default function GiftVouchers() {
                         }}
                         className={amountChip(!isCustom && selectedPreset === preset)}
                       >
-                        <div className="text-[11px] uppercase tracking-wider text-muted-foreground">RWF</div>
-                        <div className="font-serif text-lg sm:text-2xl font-semibold">
-                          {new Intl.NumberFormat("en-US").format(preset)}
-                        </div>
+                        {/* Gift box: ribbon bands behind the amount, bow on top */}
+                        <span className="pointer-events-none absolute inset-y-0 left-1/2 w-3 -translate-x-1/2 bg-[#C17A5A]/15" />
+                        <span className="pointer-events-none absolute inset-x-0 top-1/2 h-3 -translate-y-1/2 bg-[#C17A5A]/15" />
+                        <GiftBow
+                          className="pointer-events-none absolute -top-4 left-1/2 w-12 -translate-x-1/2"
+                          color={!isCustom && selectedPreset === preset ? "#D49274" : "#E7C9B8"}
+                          shade={!isCustom && selectedPreset === preset ? "#C17A5A" : "#D4A890"}
+                        />
+                        <span className="relative block px-1 py-1">
+                          <span className="block text-[11px] uppercase tracking-wider text-muted-foreground">RWF</span>
+                          <span className="block font-serif text-lg font-semibold sm:text-2xl">
+                            {new Intl.NumberFormat("en-US").format(preset)}
+                          </span>
+                        </span>
                       </button>
                     ))}
                   </div>
