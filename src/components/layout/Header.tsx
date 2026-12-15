@@ -37,9 +37,9 @@ export function Header() {
           </Link>
 
           <nav className="hidden md:flex items-center gap-8">
-            <Link to="/" className="text-sm font-medium text-foreground/80 hover:text-foreground transition-colors">Home</Link>
-            {shopEnabled && <Link to="/shop" className="text-sm font-medium text-foreground/80 hover:text-foreground transition-colors">Shop</Link>}
-            {vouchersEnabled && <Link to="/egift" className="text-sm font-medium text-foreground/80 hover:text-foreground transition-colors">eGift Cards</Link>}
+            <Link to="/" className="font-brand text-[13px] font-normal uppercase tracking-[0.18em] text-foreground/80 hover:text-foreground transition-colors">Home</Link>
+            {shopEnabled && <Link to="/shop" className="font-brand text-[13px] font-normal uppercase tracking-[0.18em] text-foreground/80 hover:text-foreground transition-colors">Shop</Link>}
+            {vouchersEnabled && <Link to="/egift" className="font-brand text-[13px] font-normal uppercase tracking-[0.18em] text-foreground/80 hover:text-foreground transition-colors">eGift Cards</Link>}
           </nav>
 
           <div className="flex items-center gap-2">
@@ -76,7 +76,7 @@ export function Header() {
               </div>
             ) : (
               <Link to="/auth/login" className="hidden md:block">
-                <Button variant="outline" size="sm">Sign In</Button>
+                <Button variant="outline" size="sm" className="font-brand font-normal uppercase tracking-[0.18em] text-[12px]">Sign In</Button>
               </Link>
             )}
             <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setMobileOpen(!mobileOpen)}>
@@ -103,9 +103,9 @@ export function Header() {
 
         {mobileOpen && (
           <div className="md:hidden border-t py-4 space-y-3">
-            <Link to="/" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>Home</Link>
-            {shopEnabled && <Link to="/shop" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>Shop</Link>}
-            {vouchersEnabled && <Link to="/egift" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>eGift Cards</Link>}
+            <Link to="/" className="block py-2 font-brand text-[13px] uppercase tracking-[0.18em]" onClick={() => setMobileOpen(false)}>Home</Link>
+            {shopEnabled && <Link to="/shop" className="block py-2 font-brand text-[13px] uppercase tracking-[0.18em]" onClick={() => setMobileOpen(false)}>Shop</Link>}
+            {vouchersEnabled && <Link to="/egift" className="block py-2 font-brand text-[13px] uppercase tracking-[0.18em]" onClick={() => setMobileOpen(false)}>eGift Cards</Link>}
             {user ? (
               <>
                 <Link to="/account" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>My Account</Link>
