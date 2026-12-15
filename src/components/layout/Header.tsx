@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
 import { ShoppingCart, Heart, User, Menu, X, Search } from "lucide-react";
-import logo from "@/assets/logo.png";
+import logo from "@/assets/logo-dreamnest.png";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/contexts/AuthContext";
@@ -33,7 +33,7 @@ export function Header() {
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-20 lg:h-24">
           <Link to="/" className="flex items-center">
-            <img src={logo} alt="DreamNest" className="h-20 lg:h-24 w-auto -my-4" />
+            <img src={logo} alt="DreamNest — Beddings, Literie, Home Décor" className="h-9 sm:h-11 lg:h-14 w-auto" />
           </Link>
 
           <nav className="hidden md:flex items-center gap-8">

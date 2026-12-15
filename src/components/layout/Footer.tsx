@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { Instagram, Facebook } from "lucide-react";
-import logo from "@/assets/logo.png";
+import logo from "@/assets/logo-dreamnest-on-dark.png";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { useAuth } from "@/contexts/AuthContext";
 import { DEFAULT_SHOP_ADDRESS } from "@/lib/storeAddress";
@@ -23,7 +23,7 @@ export function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-10">
           {/* Brand */}
           <div className="md:col-span-1 space-y-4">
-            <img src={logo} alt="DreamNest" className="h-14 w-auto brightness-0 invert" />
+            <img src={logo} alt="DreamNest" className="h-12 w-auto max-w-full" />
             <p className="text-primary-foreground/70 text-sm leading-relaxed">
               {c.footer_description ?? "Premium bedding, bedroom sets, pillows, storage boxes and home decor — crafted with care in Kigali, Rwanda."}
             </p>
