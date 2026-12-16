@@ -8,11 +8,32 @@ export const COLORS = {
   forest: "#4A6B52",
   midnight: "#1F2A44",
   teal: "#1F8A93",
+  // Luxury shades (value = the frame's ground colour; see LUXURY_SHADES)
+  espresso: "#3A2216",
+  champagne: "#EFE3CB",
+  ivoryGold: "#F7F1E6",
+  emeraldGold: "#173B2C",
+  noirGold: "#161311",
 } as const;
 
 export type ColorKey = keyof typeof COLORS;
 
-export const COLOR_OPTIONS: { key: ColorKey; label: string }[] = [
+/** Luxury shades recolour the whole frame: ground, text, gold accent and the secondary panel. */
+export interface LuxuryShade { ground: string; ink: string; accent: string; panel: string; dark: boolean }
+export const LUXURY_SHADES: Partial<Record<ColorKey, LuxuryShade>> = {
+  espresso: { ground: "#3A2216", ink: "#F7F1E6", accent: "#C9A061", panel: "#F3E8D6", dark: true },
+  champagne: { ground: "#EFE3CB", ink: "#3A2216", accent: "#B8893F", panel: "#F9F3E8", dark: false },
+  ivoryGold: { ground: "#F7F1E6", ink: "#2B1A10", accent: "#B8893F", panel: "#EBDDC2", dark: false },
+  emeraldGold: { ground: "#173B2C", ink: "#F3E6CC", accent: "#C9A061", panel: "#F3E8D6", dark: true },
+  noirGold: { ground: "#161311", ink: "#F3E6CC", accent: "#C9A061", panel: "#F3E8D6", dark: true },
+};
+
+export const COLOR_OPTIONS: { key: ColorKey; label: string; group?: "luxury" }[] = [
+  { key: "espresso", label: "Espresso & Gold", group: "luxury" },
+  { key: "champagne", label: "Champagne Gold", group: "luxury" },
+  { key: "ivoryGold", label: "Ivory & Gold", group: "luxury" },
+  { key: "emeraldGold", label: "Emerald & Gold", group: "luxury" },
+  { key: "noirGold", label: "Noir & Gold", group: "luxury" },
   { key: "terracotta", label: "Warm Terracotta" },
   { key: "charcoal", label: "Deep Charcoal" },
   { key: "cream", label: "Soft Cream" },
@@ -27,11 +48,15 @@ export const FONTS = {
   display: "Inter",
   script: "Dancing Script",
   editorial: "Playfair Display",
+  maison: "Jost",
+  luxurySerif: "Cormorant Garamond",
 } as const;
 
 export type FontKey = keyof typeof FONTS;
 
-export const FONT_OPTIONS: { key: FontKey; label: string; weight: number }[] = [
+export const FONT_OPTIONS: { key: FontKey; label: string; weight: number; group?: "luxury" }[] = [
+  { key: "maison", label: "DreamNest Logo (Maison caps)", weight: 400, group: "luxury" },
+  { key: "luxurySerif", label: "Luxury Serif (Cormorant)", weight: 600, group: "luxury" },
   { key: "serif", label: "Elegant Serif", weight: 600 },
   { key: "sans", label: "Modern Sans-serif", weight: 500 },
   { key: "display", label: "Bold Display", weight: 900 },

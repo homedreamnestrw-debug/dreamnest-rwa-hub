@@ -14,7 +14,9 @@ import Konva from "konva";
 import {
   COLORS,
   FONTS,
+  FONT_OPTIONS,
   FORMATS,
+  LUXURY_SHADES,
   SOFT_GOLD,
 } from "./templates/brandTokens";
 import {
@@ -174,7 +176,12 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
     const dim = FORMATS[config.format];
     const w = dim.w;
     const h = dim.h;
-    const accent = COLORS[config.color] ?? COLORS.terracotta;
+    // A luxury shade recolours the whole frame; the classic shades only tint accents.
+    const shade = LUXURY_SHADES[config.color];
+    const shadeGround = shade && !["product_focus", "image_only", "editorial_soft"].includes(config.style) ? shade : undefined;
+    const accent = shade?.accent ?? COLORS[config.color] ?? COLORS.terracotta;
+    const fontOption = FONT_OPTIONS.find((f) => f.key === config.font);
+    const isMaison = config.font === "maison";
     const finalPrice = useMemo(() => {
       if (!product) return 0;
       return config.overlays.showSale
@@ -288,15 +295,29 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
     const logoOnTop = config.logoPosition === "top-left" || config.logoPosition === "top-right";
     const headerClear = (stripOn ? stripH : 0) + Math.round(w * 0.04) + emblemH
       + (config.overlays.logoBg !== "none" ? Math.round(w * 0.014) * 2 : 0) + Math.round(unit * 0.03);
+    const nameSize = Math.round(w * (isMaison ? 0.05 : config.font === "luxurySerif" ? 0.07 : 0.062));
+    const taglineSize = Math.round(unit * 0.026);
+    // Inset photos (not touching the frame edges) keep the title and tagline below them, off the photo.
+    const textBelowImage = config.textPosition === "bottom" && config.overlays.showName && Boolean(product);
+    const textReserve = textBelowImage
+      ? Math.round(nameSize * 1.3 + (config.overlays.showWatermarkUrl ? taglineSize * 1.8 : 0) + unit * 0.04) : 0;
     const styleImgRect = useMemo(() => {
       const r = baseImgRect();
-      // Full-bleed and side-panel layouts (y = 0) keep the logo over the photo by design.
-      if (!logoOnTop || !config.overlays.showLogo || r.y === 0 || r.y >= headerClear) return r;
-      const maxBottom = h - footerH - Math.round(unit * 0.03);
-      const nh = Math.min(r.h, maxBottom - headerClear);
-      return { ...r, y: headerClear, h: nh };
+      // Full-bleed and side-panel layouts (x or y = 0) keep the logo and text over the frame by design.
+      if (r.y === 0 || r.x === 0) return r;
+      const top = logoOnTop && config.overlays.showLogo ? Math.max(r.y, headerClear) : r.y;
+      const maxBottom = h - footerH - Math.round(unit * 0.03) - textReserve;
+      const nh = Math.min(r.h, maxBottom - top);
+      // Shrink proportionally and keep the photo centred where it was.
+      const nw = Math.round(r.w * nh / r.h);
+      return { x: Math.round(r.x + (r.w - nw) / 2), y: top, w: nw, h: nh };
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [config.style, w, h, pad, isVerticalLayout, logoOnTop, config.overlays.showLogo, headerClear, footerH, unit]);
+    }, [config.style, w, h, pad, isVerticalLayout, logoOnTop, config.overlays.showLogo, headerClear, footerH, unit, textReserve]);
+    const imageInset = styleImgRect.x > 0 && styleImgRect.y > 0;
+    // Side-panel layouts put the text in the free column beside the photo.
+    const sideText = (config.style === "catalogue" || config.style === "split_dark") && !isVerticalLayout;
+    const textX = sideText ? styleImgRect.w + pad : pad;
+    const textW = w - textX - pad;
     function baseImgRect() {
       const s = config.style;
       const p6 = Math.round(w * 0.06);
@@ -362,15 +383,19 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
       const tp = config.textPosition;
       const ty = tp === "top" ? Math.round(h * 0.12) : tp === "center" ? Math.round(h * 0.42) : Math.round(h * 0.62);
       def.productImage = { x: styleImgRect.x, y: styleImgRect.y };
-      def.productName = { x: pad, y: ty };
+      const nameY = imageInset && textBelowImage
+        ? styleImgRect.y + styleImgRect.h + Math.round(unit * 0.025) : ty;
+      def.productName = { x: textX, y: nameY };
       def.price = { x: pad, y: ty + Math.round(w * 0.1) };
-      def.tagline = { x: pad, y: h - Math.round(w * 0.22) };
+      def.tagline = imageInset && textBelowImage
+        ? { x: textX, y: nameY + Math.round(nameSize * 1.25) }
+        : { x: textX, y: sideText ? nameY + Math.round(nameSize * 2.6) : h - Math.round(w * 0.22) };
       def.address = { x: pad, y: h - Math.round(w * 0.16) };
       def.actionBar = { x: 0, y: h - footerH };
       def.badges = { x: pad, y: ty - Math.round(w * 0.07) };
       return def;
     }, [w, h, pad, lockW, emblemH, logoPadX, logoPadY, stripOn, stripH, footerH, config.logoPosition,
-      config.textPosition, styleImgRect]);
+      config.textPosition, styleImgRect, imageInset, textBelowImage, textX, nameSize, sideText, unit]);
 
 
     const P = (key: string) => positions[key] ?? defaultPositions[key] ?? { x: 0, y: 0 };
@@ -435,7 +460,10 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
       || config.overlays.showActionWeb || (config.overlays.luxuryShowAddress ?? true);
 
     const onDarkStyle = ["bold_banner", "catalogue", "split_dark"].includes(config.style);
-    const textOnBg = onDarkStyle ? COLORS.warmWhite : COLORS.charcoal;
+    // Ribbon text sits on the light panel band, so it takes dark ink under a luxury shade.
+    const textOnBg = shadeGround ? (config.style === "ribbon" ? "#2B1A10" : shadeGround.ink)
+      : onDarkStyle ? COLORS.warmWhite : COLORS.charcoal;
+    const groundIsDark = shadeGround ? shadeGround.dark : onDarkStyle;
 
     if (isLuxuryFrame(config.style)) {
       return <Stage ref={ref} width={w * scale} height={h * scale} scaleX={scale} scaleY={scale}>
@@ -464,8 +492,9 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
             {/* Style-driven background */}
             {(() => {
               const s = config.style;
-              const bgFill =
-                s === "bold_banner" ? COLORS.midnight
+              const panelFill = shadeGround?.panel ?? COLORS.cream;
+              const bgFill = shadeGround ? shadeGround.ground
+                : s === "bold_banner" ? COLORS.midnight
                 : s === "catalogue" || s === "split_dark" ? COLORS.charcoal
                 : s === "ribbon" ? accent
                 : s === "magazine" || s === "minimal_poster" ? COLORS.warmWhite
@@ -477,13 +506,13 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
                   <Rect width={w} height={h} fill={bgFill} />
                   {/* Style-specific accent shapes */}
                   {s === "bold_banner" && (
-                    <Circle x={w * 0.95} y={h * 0.1} radius={w * 0.55} fill={SOFT_GOLD} opacity={0.95} />
+                    <Circle x={w * 0.95} y={h * 0.1} radius={w * 0.55} fill={shadeGround ? shadeGround.accent : SOFT_GOLD} opacity={shadeGround ? 0.9 : 0.95} />
                   )}
                   {s === "ribbon" && (
-                    <Rect x={0} y={h * 0.18} width={w} height={h * 0.64} fill={COLORS.cream} />
+                    <Rect x={0} y={h * 0.18} width={w} height={h * 0.64} fill={panelFill} />
                   )}
                   {s === "split_dark" && (
-                    <Rect x={0} y={0} width={w / 2} height={h} fill={COLORS.cream} />
+                    <Rect x={0} y={0} width={w / 2} height={h} fill={panelFill} />
                   )}
                   {s === "editorial_soft" && (
                     <Rect
@@ -508,7 +537,7 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
                         w * 0.50, h * 0.80,
                         w * 0.09, h * 0.80,
                       ]}
-                      fill={COLORS.teal}
+                      fill={shadeGround ? shadeGround.accent : COLORS.teal}
                     />
                   )}
                   {s === "product_focus" && (
@@ -860,7 +889,7 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
                   inks={inks}
                   x={logoPadX}
                   y={logoPadY}
-                  tone={config.overlays.logoBg === "white" ? "dark" : config.overlays.logoBg === "dark" || onDarkStyle ? "light" : "dark"}
+                  tone={config.overlays.logoBg === "white" ? "dark" : config.overlays.logoBg === "dark" || groundIsDark ? "light" : "dark"}
                   opacity={config.overlays.logoOpacity / 100}
                 />
                 {editMode && (
@@ -889,18 +918,19 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
             {product && config.overlays.showName && (
               <Group x={P("productName").x} y={P("productName").y} {...makeDragHandlers("productName")}>
                 <Text
-                  text={T("productName", product.name)}
-                  width={w - pad * 2}
+                  text={isMaison ? T("productName", product.name).toUpperCase() : T("productName", product.name)}
+                  width={textW}
                   fontFamily={FONTS[config.font]}
-                  fontStyle="700"
-                  fontSize={Math.round(w * 0.062)}
+                  fontStyle={fontOption?.group === "luxury" ? String(fontOption.weight) : "700"}
+                  fontSize={nameSize}
+                  letterSpacing={isMaison ? Math.round(nameSize * 0.16) : 0}
                   fill={textOnBg}
                   lineHeight={1.05}
                   onDblClick={handleDblClick("productName", T("productName", product.name))}
                   onDblTap={handleDblClick("productName", T("productName", product.name))}
                 />
                 {editMode && (
-                  <Rect width={w - pad * 2} height={Math.round(w * 0.08)} {...editStroke} fill="transparent" />
+                  <Rect width={textW} height={Math.round(w * 0.08)} {...editStroke} fill="transparent" />
                 )}
               </Group>
             )}
@@ -952,15 +982,15 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
               <Group x={P("tagline").x} y={P("tagline").y} {...makeDragHandlers("tagline")}>
                 <Text
                   text={T("tagline", TAG)}
-                  width={w - pad * 2}
-                  fontFamily={FONTS.serif}
-                  fontSize={Math.round(unit * 0.026)}
+                  width={textW}
+                  fontFamily={fontOption?.group === "luxury" ? FONTS.luxurySerif : FONTS.serif}
+                  fontSize={taglineSize}
                   fontStyle="500"
                   fill={textOnBg}
                   onDblClick={handleDblClick("tagline", T("tagline", TAG))}
                   onDblTap={handleDblClick("tagline", T("tagline", TAG))}
                 />
-                {editMode && <Rect width={w - pad * 2} height={Math.round(w * 0.03)} {...editStroke} fill="transparent" />}
+                {editMode && <Rect width={textW} height={Math.round(w * 0.03)} {...editStroke} fill="transparent" />}
               </Group>
             )}
 
@@ -1085,7 +1115,7 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
               const labelSize = Math.round(w * 0.022 * scale);
               const glyphs = ["♛", "❀", "✦", "✿", "★"];
               const onDarkBg = ["bold_banner", "catalogue", "split_dark"].includes(config.style);
-              const autoLabel = onDarkBg ? COLORS.warmWhite : COLORS.charcoal;
+              const autoLabel = shadeGround ? shadeGround.ink : onDarkBg ? COLORS.warmWhite : COLORS.charcoal;
               const labelFill = config.overlays.featurePillTextColor || autoLabel;
               const letterGap = 2;
               const availW = circle * 2;
