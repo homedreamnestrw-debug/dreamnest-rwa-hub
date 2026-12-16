@@ -1,5 +1,8 @@
 import type { StyleVariant } from "./brandTokens";
 
+/** Default footer price size (1080-base px); the user can change it per poster. */
+export const DEFAULT_PRICE_SIZE = 22;
+
 export function isLuxuryFrame(style: StyleVariant) {
   return style === "emerald_silk" || style === "espresso_frame";
 }

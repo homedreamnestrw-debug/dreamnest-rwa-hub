@@ -28,7 +28,7 @@ export interface OverlayToggles {
   showDescription: boolean;
   luxuryTitleSize?: number; // px relative to the shorter canvas dimension (1080-base)
   luxuryDescriptionSize?: number;
-  luxuryPriceSize?: number;
+  luxuryPriceSize?: number; // footer price size on every frame (1080-base)
   showWatermarkUrl: boolean;
   showLogo: boolean;
   // New
@@ -112,7 +112,7 @@ export const DEFAULT_OVERLAYS: OverlayToggles = {
   salePct: 10,
   showSku: false,
   showDescription: false,
-  showWatermarkUrl: true,
+  showWatermarkUrl: false,
   showLogo: true,
   showCategoryStrip: true,
   categoryStripText:

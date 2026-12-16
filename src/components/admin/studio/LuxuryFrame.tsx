@@ -1,7 +1,7 @@
 import { Group, Rect, Text, Line, Shape } from "react-konva";
 import Konva from "konva";
 import { FONTS, WHATSAPP_NUMBER, SITE_URL } from "./templates/brandTokens";
-import { luxuryInks, luxuryPriceText, luxuryFrameLayout } from "./templates/luxuryFrameLayout";
+import { DEFAULT_PRICE_SIZE, luxuryInks, luxuryPriceText, luxuryFrameLayout } from "./templates/luxuryFrameLayout";
 import { PillarIcon } from "./FrameIcons";
 import { BrandLockup, DETAIL_FONT, GoldWave, PosterFooter, WORDMARK_FONT, fitText as fitTextAt,
   usePosterAssets } from "./PosterParts";
@@ -179,7 +179,7 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
     <Group {...position("actionBar", bar.x, bar.y)} {...drag("actionBar")}>
       <PosterFooter bar={bar} unit={unit} inks={inks} ground={ground} price={price} address={address} phone={phone}
         web={web} showPrice={o.showPrice} showAddress={showAddress} showPhone={o.showActionPhone}
-        showWeb={o.showActionWeb} priceSize={textSize((o.luxuryPriceSize ?? 30) * 1.45)} textHandlers={textHandlers} />
+        showWeb={o.showActionWeb} priceSize={textSize((o.luxuryPriceSize ?? DEFAULT_PRICE_SIZE) * 1.45)} textHandlers={textHandlers} />
     </Group>
 
     {(o.customTexts ?? []).map((ct, index) => {

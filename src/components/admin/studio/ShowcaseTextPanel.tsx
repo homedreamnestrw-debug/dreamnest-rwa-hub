@@ -4,7 +4,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ElementTexts } from "./BrandedEditor";
-import { luxuryPriceText } from "./templates/luxuryFrameLayout";
+import { DEFAULT_PRICE_SIZE, luxuryPriceText } from "./templates/luxuryFrameLayout";
 import type { OverlayToggles, ProductData } from "./templates/productCardRenderers";
 
 interface Props {
@@ -60,17 +60,19 @@ export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChan
           }} />
         <p className="text-xs text-muted-foreground">Address and phone start from Admin → Settings → Website Content → Contact.</p>
       </div>
-      {luxury && <div className="grid grid-cols-3 gap-2">
+      <div className={`grid gap-2 ${luxury ? "grid-cols-3" : "grid-cols-1"}`}>
         {([
-          ["luxuryTitleSize", "Title size", 34],
-          ["luxuryDescriptionSize", "Description size", 20],
-          ["luxuryPriceSize", "Price size", 30],
+          ...(luxury ? [
+            ["luxuryTitleSize", "Title size", 34],
+            ["luxuryDescriptionSize", "Description size", 20],
+          ] as const : []),
+          ["luxuryPriceSize", "Price size", DEFAULT_PRICE_SIZE],
         ] as const).map(([key, label, fallback]) => <div key={key} className="space-y-1">
           <Label htmlFor={`showcase-${key}`} className="text-xs">{label}</Label>
           <Input id={`showcase-${key}`} type="number" min={12} max={64} value={value[key] ?? fallback}
             onChange={(e) => onChange({ ...value, [key]: Math.max(12, Math.min(64, Number(e.target.value) || fallback)) })} />
         </div>)}
-      </div>}
+      </div>
     </div>
     <Label>Below the photo</Label>
     <Tabs value={mode} onValueChange={(next) => onChange({ ...value,
