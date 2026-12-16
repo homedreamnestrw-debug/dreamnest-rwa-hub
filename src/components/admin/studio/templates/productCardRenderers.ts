@@ -1,4 +1,5 @@
 import { DEFAULT_SHOP_ADDRESS } from "@/lib/storeAddress";
+import { posterAddress } from "./luxuryFrameLayout";
 import {
   COLORS,
   ColorKey,
@@ -119,7 +120,7 @@ export const DEFAULT_OVERLAYS: OverlayToggles = {
   categoryStripStyle: "terracotta",
   categoryStripFontSize: "sm",
   showAddress: false,
-  addressText: DEFAULT_SHOP_ADDRESS,
+  addressText: posterAddress(DEFAULT_SHOP_ADDRESS),
   phoneText: WHATSAPP_NUMBER,
   luxuryShowAddress: true,
   showActionPhone: true,

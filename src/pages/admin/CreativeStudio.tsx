@@ -51,7 +51,7 @@ import { useUndoRedo } from "@/hooks/useUndoRedo";
 import { LanguageSelector } from "@/components/admin/studio/LanguageSelector";
 import { useStudioLanguage } from "@/lib/studioLanguage";
 import { ShowcaseTextPanel } from "@/components/admin/studio/ShowcaseTextPanel";
-import { isLuxuryFrame, restoreTemplatePositions } from "@/components/admin/studio/templates/luxuryFrameLayout";
+import { isLuxuryFrame, posterAddress, restoreTemplatePositions } from "@/components/admin/studio/templates/luxuryFrameLayout";
 
 export default function CreativeStudio() {
   const { logo } = useBrandAssets();
@@ -76,7 +76,7 @@ export default function CreativeStudio() {
   useEffect(() => {
     if (!shopAddress) return;
     setOverlays((prev) =>
-      prev.addressText === DEFAULT_OVERLAYS.addressText ? { ...prev, addressText: shopAddress } : prev,
+      prev.addressText === DEFAULT_OVERLAYS.addressText ? { ...prev, addressText: posterAddress(shopAddress) } : prev,
     );
   }, [shopAddress]);
   const shopPhone = siteContent.contact_phone;

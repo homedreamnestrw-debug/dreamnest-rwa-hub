@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { luxuryFrameLayout, luxuryPriceText, restoreTemplatePositions } from "./luxuryFrameLayout";
+import { luxuryFrameLayout, luxuryPriceText, posterAddress, restoreTemplatePositions } from "./luxuryFrameLayout";
 
 describe("switching Creative Studio templates", () => {
   it("keeps edited product details when switching to a new template", () => {
@@ -45,4 +45,14 @@ describe("poster photo layout", () => {
         expect(layout.bar.y + layout.bar.h).toBeLessThanOrEqual(h);
       }
     });
+});
+
+describe("poster address", () => {
+  it("drops the city and country so posters show the street address", () => {
+    expect(posterAddress("Kigali City Tower, KN 81 St, Kigali, Rwanda")).toBe("Kigali City Tower, KN 81 St");
+    expect(posterAddress("Kigali City Tower, KN 81 St, Kigali")).toBe("Kigali City Tower, KN 81 St");
+  });
+  it("keeps an address that is already short", () => {
+    expect(posterAddress("Kigali City Tower, KN 81 St")).toBe("Kigali City Tower, KN 81 St");
+  });
 });
