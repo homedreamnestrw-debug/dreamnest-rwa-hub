@@ -62,7 +62,7 @@ export default function CreativeStudio() {
   const [style, setStyle] = useState<StyleVariant>("emerald_silk");
   const [format, setFormat] = useState<PlatformFormat>("ig_post");
   const [styleValue, setStyleValue] = useState<StyleControlsValue>({
-    font: "serif",
+    font: "maison",
     color: "terracotta",
     overlayOpacity: 30,
     logoPosition: "top-left",
