@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { luxuryFrameLayout, luxuryPriceText, posterAddress, restoreTemplatePositions } from "./luxuryFrameLayout";
+import { luxuryFrameLayout, luxuryPriceText, parseCategoryStrip, posterAddress, restoreTemplatePositions } from "./luxuryFrameLayout";
 
 describe("switching Creative Studio templates", () => {
   it("keeps edited product details when switching to a new template", () => {
@@ -54,5 +54,15 @@ describe("poster address", () => {
   });
   it("keeps an address that is already short", () => {
     expect(posterAddress("Kigali City Tower, KN 81 St")).toBe("Kigali City Tower, KN 81 St");
+  });
+});
+
+describe("category strip", () => {
+  it("reads the label before the colon and the items between bars", () => {
+    expect(parseCategoryStrip("More Available: Duvet | Bedsheet |  Towels ")).toEqual({
+      label: "More Available", items: ["Duvet", "Bedsheet", "Towels"] });
+  });
+  it("adds the More Available label to an older list without one", () => {
+    expect(parseCategoryStrip("Duvet | Bedsheet")).toEqual({ label: "More Available", items: ["Duvet", "Bedsheet"] });
   });
 });

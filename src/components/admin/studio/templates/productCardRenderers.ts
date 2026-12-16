@@ -116,7 +116,7 @@ export const DEFAULT_OVERLAYS: OverlayToggles = {
   showLogo: true,
   showCategoryStrip: true,
   categoryStripText:
-    "Duvet | Bedsheet | Bedcovers | Storage Box | Blankets | Mattress Topper | Bathrobes | Towels",
+    "More Available: Duvet | Bedsheet | Bedcovers | Storage Box | Blankets | Mattress Topper | Bathrobes | Towels",
   categoryStripStyle: "terracotta",
   categoryStripFontSize: "sm",
   showAddress: false,

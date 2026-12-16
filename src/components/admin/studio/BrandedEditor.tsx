@@ -27,7 +27,8 @@ import {
 } from "./templates/productCardRenderers";
 import { CANVAS_STRINGS, StudioLanguage } from "@/lib/studioLanguage";
 import { LuxuryFrame } from "./LuxuryFrame";
-import { isLuxuryFrame } from "./templates/luxuryFrameLayout";
+import { isLuxuryFrame, luxuryInks, luxuryPriceText } from "./templates/luxuryFrameLayout";
+import { BrandLockup, CategoryStrip, GoldWave, PosterFooter, lockupWidth, usePosterAssets } from "./PosterParts";
 
 export interface ElementPositions {
   [key: string]: { x: number; y: number };
@@ -182,6 +183,8 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
     }, [product, config.overlays.showSale, config.overlays.salePct]);
 
     const [mainImg] = useImage(mainImageUrl ?? "", "anonymous");
+    // Nest emblem + poster fonts shared with the luxury frames (logo lockup, strip, footer).
+    const { emblem, fontsVersion } = usePosterAssets();
     const [sat0] = useImage(satelliteUrls[0] ?? "", "anonymous");
     const [sat1] = useImage(satelliteUrls[1] ?? "", "anonymous");
     const [sat2] = useImage(satelliteUrls[2] ?? "", "anonymous");
@@ -267,10 +270,34 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
     // Defaults — positions are stored as absolute pixel coords on the unscaled canvas
     const pad = Math.round(w * 0.05);
     const logoPx = Math.round(logoSizePx(config.overlays.logoSize, w) * ((config.overlays.logoScale ?? 100) / 100));
+    // The logo is the nest + DREAMNEST lockup from the luxury frames; logo size sets its height.
+    const unit = Math.min(w, h);
+    const emblemH = Math.round(logoPx * 0.36);
+    const lockW = Math.round(lockupWidth(emblemH));
+    const logoPadX = config.overlays.logoBg !== "none" ? Math.round(w * 0.025) : 0;
+    const logoPadY = config.overlays.logoBg !== "none" ? Math.round(w * 0.014) : 0;
+    // Category strip always sits across the very top of the frame.
+    const stripOn = config.overlays.showCategoryStrip;
+    const stripH = Math.round(unit * (config.overlays.categoryStripFontSize === "md" ? 0.06 : 0.052));
+    // Luxury footer band: price | address | phone and website.
+    const footerH = Math.round(unit * 0.12);
 
     // Per-style image rect to mirror the thumbnail layouts in CardPreview.tsx
     const isVerticalLayout = h > w;
+    // Inset photos start below the strip + top logo so the lockup never sits on the photo.
+    const logoOnTop = config.logoPosition === "top-left" || config.logoPosition === "top-right";
+    const headerClear = (stripOn ? stripH : 0) + Math.round(w * 0.04) + emblemH
+      + (config.overlays.logoBg !== "none" ? Math.round(w * 0.014) * 2 : 0) + Math.round(unit * 0.03);
     const styleImgRect = useMemo(() => {
+      const r = baseImgRect();
+      // Full-bleed and side-panel layouts (y = 0) keep the logo over the photo by design.
+      if (!logoOnTop || !config.overlays.showLogo || r.y === 0 || r.y >= headerClear) return r;
+      const maxBottom = h - footerH - Math.round(unit * 0.03);
+      const nh = Math.min(r.h, maxBottom - headerClear);
+      return { ...r, y: headerClear, h: nh };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [config.style, w, h, pad, isVerticalLayout, logoOnTop, config.overlays.showLogo, headerClear, footerH, unit]);
+    function baseImgRect() {
       const s = config.style;
       const p6 = Math.round(w * 0.06);
       const p5 = Math.round(w * 0.05);
@@ -311,25 +338,26 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
         default:
           return { x: pad, y: Math.round(h * 0.18), w: w - pad * 2, h: isVerticalLayout ? Math.round(h * 0.42) : Math.round(h * 0.5) };
       }
-    }, [config.style, w, h, pad, isVerticalLayout]);
+    }
 
     const defaultPositions = useMemo<ElementPositions>(() => {
       const def: ElementPositions = {};
       // Logo position from style controls
       const lp = config.logoPosition;
       const m = Math.round(w * 0.04);
-      const logoBgW = logoPx + (config.overlays.logoBg !== "none" ? Math.round(w * 0.04) : 0);
-      const logoBgH = logoPx + (config.overlays.logoBg !== "none" ? Math.round(w * 0.02) : 0);
-      let lx = m, ly = m;
+      const logoBgW = lockW + logoPadX * 2;
+      const logoBgH = emblemH + logoPadY * 2;
+      const top = m + (stripOn ? stripH : 0);
+      const bottom = h - logoBgH - m - footerH;
+      let lx = m, ly = top;
       switch (lp) {
-        case "top-left": lx = m; ly = m; break;
-        case "top-right": lx = w - logoBgW - m; ly = m; break;
-        case "bottom-left": lx = m; ly = h - logoBgH - m - Math.round(w * 0.16); break;
-        case "bottom-right": lx = w - logoBgW - m; ly = h - logoBgH - m - Math.round(w * 0.16); break;
+        case "top-left": lx = m; ly = top; break;
+        case "top-right": lx = w - logoBgW - m; ly = top; break;
+        case "bottom-left": lx = m; ly = bottom; break;
+        case "bottom-right": lx = w - logoBgW - m; ly = bottom; break;
         case "center": lx = (w - logoBgW) / 2; ly = (h - logoBgH) / 2; break;
       }
       def.logo = { x: lx, y: ly };
-      def.categoryStrip = { x: 0, y: ly + logoBgH + Math.round(w * 0.015) };
       // Main content area
       const tp = config.textPosition;
       const ty = tp === "top" ? Math.round(h * 0.12) : tp === "center" ? Math.round(h * 0.42) : Math.round(h * 0.62);
@@ -338,10 +366,11 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
       def.price = { x: pad, y: ty + Math.round(w * 0.1) };
       def.tagline = { x: pad, y: h - Math.round(w * 0.22) };
       def.address = { x: pad, y: h - Math.round(w * 0.16) };
-      def.actionBar = { x: 0, y: h - Math.round(w * 0.09) };
+      def.actionBar = { x: 0, y: h - footerH };
       def.badges = { x: pad, y: ty - Math.round(w * 0.07) };
       return def;
-    }, [w, h, pad, logoPx, config.logoPosition, config.textPosition, config.overlays.logoBg, styleImgRect]);
+    }, [w, h, pad, lockW, emblemH, logoPadX, logoPadY, stripOn, stripH, footerH, config.logoPosition,
+      config.textPosition, styleImgRect]);
 
 
     const P = (key: string) => positions[key] ?? defaultPositions[key] ?? { x: 0, y: 0 };
@@ -394,22 +423,16 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
     const tileBelowH = belowTileBase.h * gallerySatSize;
 
 
-    // Action bar background
-    const actionBarFill =
-      config.overlays.actionBarBg === "terracotta"
-        ? COLORS.terracotta
-        : config.overlays.actionBarBg === "transparent"
-        ? "rgba(0,0,0,0)"
-        : COLORS.charcoal;
-    const actionBarOpacity = config.overlays.actionBarBg === "transparent" ? 0 : 0.75;
-
-    const actionBarH = Math.round(w * 0.075);
-    const actionFontSize = Math.round(w * 0.024);
-
-    const showActionBar =
-      config.overlays.showActionPhone ||
-      config.overlays.showActionWeb ||
-      (config.overlays.showActionAddress && config.overlays.showAddress);
+    const inks = luxuryInks();
+    const footerBarW = w * 0.88;
+    const footerBar = { x: w * 0.06, h: footerH * 0.72, priceW: footerBarW * 0.25, addressW: footerBarW * 0.4,
+      contactW: footerBarW * 0.35 };
+    // Same editable poster price as the luxury frames: no "RWF", sale applied, typed text wins.
+    const footerPrice = product
+      ? luxuryPriceText(product.price, config.overlays.showSale, config.overlays.salePct, texts.price)
+      : texts.price ?? "";
+    const showFooter = (Boolean(product) && config.overlays.showPrice) || config.overlays.showActionPhone
+      || config.overlays.showActionWeb || (config.overlays.luxuryShowAddress ?? true);
 
     const onDarkStyle = ["bold_banner", "catalogue", "split_dark"].includes(config.style);
     const textOnBg = onDarkStyle ? COLORS.warmWhite : COLORS.charcoal;
@@ -819,85 +842,46 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
             </Group>
             )}
 
-            {/* Logo + bg pill */}
+            {/* Logo: nest + DREAMNEST lockup, on an optional pill */}
             {config.overlays.showLogo && (
-              <Group x={P("logo").x} y={P("logo").y} {...makeDragHandlers("logo")}>
+              <Group key={`logo-${fontsVersion}`} x={P("logo").x} y={P("logo").y} {...makeDragHandlers("logo")}>
                 {config.overlays.logoBg !== "none" && (
                   <Rect
-                    width={logoPx + Math.round(w * 0.04)}
-                    height={logoPx + Math.round(w * 0.02)}
+                    width={lockW + logoPadX * 2}
+                    height={emblemH + logoPadY * 2}
                     fill={config.overlays.logoBg === "white" ? "#FFFFFF" : COLORS.charcoal}
-                    cornerRadius={(logoPx + Math.round(w * 0.02)) / 2}
+                    cornerRadius={(emblemH + logoPadY * 2) / 2}
                     opacity={0.85}
                   />
                 )}
-                {logo ? (
-                  <KImage
-                    image={logo}
-                    x={config.overlays.logoBg !== "none" ? Math.round(w * 0.02) : 0}
-                    y={config.overlays.logoBg !== "none" ? Math.round(w * 0.01) : 0}
-                    width={logoPx}
-                    height={logoPx}
-                    opacity={config.overlays.logoOpacity / 100}
-                  />
-                ) : (
-                  <Text
-                    text="DreamNest"
-                    fontFamily={FONTS.serif}
-                    fontStyle="700"
-                    fontSize={Math.round(logoPx * 0.55)}
-                    fill={COLORS.terracotta}
-                    opacity={config.overlays.logoOpacity / 100}
-                    x={config.overlays.logoBg !== "none" ? Math.round(w * 0.02) : 0}
-                    y={config.overlays.logoBg !== "none" ? Math.round(w * 0.01) : 0}
-                  />
-                )}
+                <BrandLockup
+                  emblem={emblem}
+                  emblemH={emblemH}
+                  inks={inks}
+                  x={logoPadX}
+                  y={logoPadY}
+                  tone={config.overlays.logoBg === "white" ? "dark" : config.overlays.logoBg === "dark" || onDarkStyle ? "light" : "dark"}
+                  opacity={config.overlays.logoOpacity / 100}
+                />
                 {editMode && (
-                  <Rect
-                    width={logoPx + (config.overlays.logoBg !== "none" ? Math.round(w * 0.04) : 0)}
-                    height={logoPx + (config.overlays.logoBg !== "none" ? Math.round(w * 0.02) : 0)}
-                    {...editStroke}
-                    fill="transparent"
-                  />
+                  <Rect width={lockW + logoPadX * 2} height={emblemH + logoPadY * 2} {...editStroke} fill="transparent" />
                 )}
               </Group>
             )}
 
-            {/* Category strip */}
-            {config.overlays.showCategoryStrip && (
-              <Group x={P("categoryStrip").x} y={P("categoryStrip").y} {...makeDragHandlers("categoryStrip")}>
-                {config.overlays.categoryStripStyle === "terracotta" && (
-                  <Rect width={w} height={Math.round(w * 0.045)} fill={COLORS.terracotta} opacity={0.5} />
-                )}
-                {config.overlays.categoryStripStyle === "dark" && (
-                  <Rect width={w} height={Math.round(w * 0.045)} fill={COLORS.charcoal} opacity={0.5} />
-                )}
-                <Text
+            {/* Category strip: "More Available: Duvet | Bedsheet | …", always across the top */}
+            {stripOn && (
+              <Group key={`strip-${fontsVersion}`}>
+                <CategoryStrip
                   text={T("categoryStrip", config.overlays.categoryStripText)}
-                  width={w}
-                  height={Math.round(w * 0.045)}
-                  align="center"
-                  verticalAlign="middle"
-                  fontFamily={FONTS.sans}
-                  fontStyle="500"
-                  fontSize={
-                    config.overlays.categoryStripFontSize === "md"
-                      ? Math.round(w * 0.022)
-                      : Math.round(w * 0.018)
-                  }
-                  fill={
-                    config.overlays.categoryStripStyle === "plain"
-                      ? COLORS.charcoal
-                      : COLORS.warmWhite
-                  }
-                  letterSpacing={1}
-                  textDecoration={config.overlays.categoryStripStyle === "underline" ? "underline" : ""}
+                  w={w}
+                  height={stripH}
+                  unit={unit}
+                  inks={inks}
+                  baseSize={Math.round(unit * (config.overlays.categoryStripFontSize === "md" ? 0.024 : 0.02))}
                   onDblClick={handleDblClick("categoryStrip", T("categoryStrip", config.overlays.categoryStripText))}
-                  onDblTap={handleDblClick("categoryStrip", T("categoryStrip", config.overlays.categoryStripText))}
                 />
-                {editMode && (
-                  <Rect width={w} height={Math.round(w * 0.045)} {...editStroke} fill="transparent" />
-                )}
+                {editMode && <Rect width={w} height={stripH} {...editStroke} fill="transparent" />}
               </Group>
             )}
 
@@ -917,24 +901,6 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
                 />
                 {editMode && (
                   <Rect width={w - pad * 2} height={Math.round(w * 0.08)} {...editStroke} fill="transparent" />
-                )}
-              </Group>
-            )}
-
-            {/* Price */}
-            {product && config.overlays.showPrice && (
-              <Group x={P("price").x} y={P("price").y} {...makeDragHandlers("price")}>
-                <Text
-                  text={T("price", fmtRWF(finalPrice))}
-                  fontFamily={FONTS.sans}
-                  fontStyle="900"
-                  fontSize={Math.round(w * 0.05)}
-                  fill={accent}
-                  onDblClick={handleDblClick("price", T("price", fmtRWF(finalPrice)))}
-                  onDblTap={handleDblClick("price", T("price", fmtRWF(finalPrice)))}
-                />
-                {editMode && (
-                  <Rect width={Math.round(w * 0.4)} height={Math.round(w * 0.06)} {...editStroke} fill="transparent" />
                 )}
               </Group>
             )}
@@ -998,59 +964,32 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
               </Group>
             )}
 
-            {/* Address watermark */}
-            {config.overlays.showAddress && (
-              <Group x={P("address").x} y={P("address").y} {...makeDragHandlers("address")}>
-                <Text
-                  text={T("address", config.overlays.addressText)}
-                  width={w - pad * 2}
-                  fontFamily={FONTS.sans}
-                  fontSize={Math.round(w * 0.02)}
-                  fill={textOnBg}
-                  opacity={0.6}
-                  onDblClick={handleDblClick("address", T("address", config.overlays.addressText))}
-                  onDblTap={handleDblClick("address", T("address", config.overlays.addressText))}
-                />
-                {editMode && <Rect width={w - pad * 2} height={Math.round(w * 0.03)} {...editStroke} fill="transparent" />}
-              </Group>
-            )}
-
-            {/* Action bar */}
-            {showActionBar && (
-              <Group x={P("actionBar").x} y={P("actionBar").y} {...makeDragHandlers("actionBar")}>
-                {config.overlays.actionBarBg !== "transparent" && (
-                  <Rect width={w} height={actionBarH} fill={actionBarFill} opacity={actionBarOpacity} />
-                )}
-                {/* Top border accent */}
-                <Rect width={w} height={Math.round(w * 0.003)} fill={COLORS.terracotta} />
-                {(() => {
-                  const items: { icon: string; text: string; key: string }[] = [];
-                  if (config.overlays.showActionPhone)
-                    items.push({ icon: "🛒", text: `${PHONE} — ${L.orderHere}`, key: "actionPhone" });
-                  if (config.overlays.showActionWeb)
-                    items.push({ icon: "🌐", text: `${SITE} — ${L.shopOnline}`, key: "actionWeb" });
-                  if (config.overlays.showActionAddress && config.overlays.showAddress)
-                    items.push({ icon: "📍", text: T("address", config.overlays.addressText), key: "actionAddress" });
-                  const colW = w / items.length;
-                  return items.map((it, i) => (
-                    <Group key={it.key} x={i * colW} y={0}>
-                      <Text
-                        text={`${it.icon}  ${T(it.key, it.text)}`}
-                        width={colW}
-                        height={actionBarH}
-                        align="center"
-                        verticalAlign="middle"
-                        fontFamily={FONTS.sans}
-                        fontStyle="700"
-                        fontSize={actionFontSize}
-                        fill={COLORS.warmWhite}
-                        onDblClick={handleDblClick(it.key, T(it.key, it.text))}
-                        onDblTap={handleDblClick(it.key, T(it.key, it.text))}
-                      />
-                    </Group>
-                  ));
-                })()}
-                {editMode && <Rect width={w} height={actionBarH} {...editStroke} fill="transparent" />}
+            {/* Luxury footer: gold wave over a chocolate band with price | address | contact */}
+            {showFooter && (
+              <Group key={`footer-${fontsVersion}`} x={P("actionBar").x} y={P("actionBar").y} {...makeDragHandlers("actionBar")}>
+                <Rect y={unit * 0.004} width={w} height={footerH} fillLinearGradientStartPoint={{ x: 0, y: 0 }}
+                  fillLinearGradientEndPoint={{ x: 0, y: footerH }}
+                  fillLinearGradientColorStops={[0, inks.chocolate, 1, inks.chocolateDeep]} />
+                <GoldWave w={w} h={unit} y={0} inks={inks} />
+                <Group x={footerBar.x} y={footerH * 0.2}>
+                  <PosterFooter
+                    bar={footerBar}
+                    unit={unit}
+                    inks={inks}
+                    ground={inks.chocolate}
+                    price={footerPrice}
+                    address={T("address", config.overlays.addressText)}
+                    phone={T("actionPhone", config.overlays.phoneText ?? PHONE)}
+                    web={T("actionWeb", SITE)}
+                    showPrice={Boolean(product) && config.overlays.showPrice}
+                    showAddress={config.overlays.luxuryShowAddress ?? true}
+                    showPhone={config.overlays.showActionPhone}
+                    showWeb={config.overlays.showActionWeb}
+                    priceSize={Math.round(unit * 0.045)}
+                    textHandlers={(key, value) => ({ onDblClick: handleDblClick(key, value), onDblTap: handleDblClick(key, value) })}
+                  />
+                </Group>
+                {editMode && <Rect width={w} height={footerH} {...editStroke} fill="transparent" />}
               </Group>
             )}
 

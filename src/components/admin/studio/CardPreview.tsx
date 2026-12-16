@@ -11,7 +11,8 @@ import {
 } from "react-konva";
 import useImage from "use-image";
 import { LuxuryFrame } from "./LuxuryFrame";
-import { isLuxuryFrame } from "./templates/luxuryFrameLayout";
+import { isLuxuryFrame, luxuryInks } from "./templates/luxuryFrameLayout";
+import { BrandLockup, type Inks, usePosterAssets } from "./PosterParts";
 import Konva from "konva";
 import {
   COLORS,
@@ -48,6 +49,13 @@ interface LayoutCtx {
   badges: { label: string; color: string }[];
   finalPrice: number;
   isOnSale: boolean;
+  emblem: HTMLImageElement | null;
+  inks: Inks;
+}
+
+// Cream lockup text on the dark layouts, chocolate on the light ones.
+function lockupTone(style: RenderConfig["style"]): "light" | "dark" {
+  return ["bold_banner", "catalogue", "split_dark"].includes(style) ? "light" : "dark";
 }
 
 // ---------- helpers ----------
@@ -249,14 +257,8 @@ function LayoutEditorial(ctx: LayoutCtx) {
     <>
       <Rect width={w} height={h} fill={COLORS.cream} />
       {/* Top brand row */}
-      {logo && config.overlays.showLogo ? (
-        <KImage
-          image={logo}
-          x={pad}
-          y={pad}
-          width={Math.round(w * 0.09)}
-          height={Math.round(w * 0.09)}
-        />
+      {config.overlays.showLogo ? (
+        <BrandLockup emblem={ctx.emblem} emblemH={(Math.round(w * 0.09)) * 0.45} inks={ctx.inks} x={pad} y={pad} tone={lockupTone(config.style)} />
       ) : (
         <BrandWordmark x={pad} y={pad + 4} size={Math.round(w * 0.035)} color={COLORS.charcoal} />
       )}
@@ -357,8 +359,8 @@ function LayoutEditorialSoft(ctx: LayoutCtx) {
         fillLinearGradientColorStops={[0, "rgba(0,0,0,0)", 1, "rgba(0,0,0,0.78)"]}
       />
       {/* Top brand */}
-      {logo && config.overlays.showLogo && (
-        <KImage image={logo} x={pad} y={pad} width={Math.round(w * 0.1)} height={Math.round(w * 0.1)} />
+      {config.overlays.showLogo && (
+        <BrandLockup emblem={ctx.emblem} emblemH={(Math.round(w * 0.1)) * 0.45} inks={ctx.inks} x={pad} y={pad} tone={lockupTone(config.style)} />
       )}
       {badges.length > 0 && (
         <BadgeRow badges={badges.slice(0, 2)} x={w - pad - Math.round(w * 0.55)} y={pad + Math.round(w * 0.025)} w={w} />
@@ -433,8 +435,8 @@ function LayoutMagazine(ctx: LayoutCtx) {
         letterSpacing={4}
       />
       {/* Logo top-right */}
-      {logo && config.overlays.showLogo && (
-        <KImage image={logo} x={pad} y={pad} width={Math.round(w * 0.08)} height={Math.round(w * 0.08)} />
+      {config.overlays.showLogo && (
+        <BrandLockup emblem={ctx.emblem} emblemH={(Math.round(w * 0.08)) * 0.45} inks={ctx.inks} x={pad} y={pad} tone={lockupTone(config.style)} />
       )}
       {/* Big serif headline */}
       {product && config.overlays.showName && (
@@ -504,8 +506,8 @@ function LayoutBoldBanner(ctx: LayoutCtx) {
         cornerRadius={Math.round(w * 0.02)}
       />
       {/* Logo + brand */}
-      {logo && config.overlays.showLogo ? (
-        <KImage image={logo} x={pad} y={pad} width={Math.round(w * 0.09)} height={Math.round(w * 0.09)} />
+      {config.overlays.showLogo ? (
+        <BrandLockup emblem={ctx.emblem} emblemH={(Math.round(w * 0.09)) * 0.45} inks={ctx.inks} x={pad} y={pad} tone={lockupTone(config.style)} />
       ) : (
         <BrandWordmark x={pad} y={pad + 6} size={Math.round(w * 0.04)} color={COLORS.warmWhite} />
       )}
@@ -620,8 +622,8 @@ function LayoutCatalogue(ctx: LayoutCtx) {
       {/* Accent block */}
       <Rect x={w - sidePanelW} y={0} width={Math.round(w * 0.012)} height={h} fill={accent} />
       {/* Logo */}
-      {logo && config.overlays.showLogo && (
-        <KImage image={logo} x={w - sidePanelW + pad} y={pad} width={Math.round(w * 0.08)} height={Math.round(w * 0.08)} />
+      {config.overlays.showLogo && (
+        <BrandLockup emblem={ctx.emblem} emblemH={(Math.round(w * 0.08)) * 0.45} inks={ctx.inks} x={w - sidePanelW + pad} y={pad} tone={lockupTone(config.style)} />
       )}
       {/* Brand wordmark on image */}
       <Text
@@ -738,8 +740,8 @@ function LayoutRibbon(ctx: LayoutCtx) {
       />
       <ImageInPanel img={productImg} x={cardX} y={cardY} w={cardSize} h={cardSize} cornerRadius={Math.round(w * 0.02)} />
       {/* Top: brand */}
-      {logo && config.overlays.showLogo ? (
-        <KImage image={logo} x={pad} y={pad} width={Math.round(w * 0.08)} height={Math.round(w * 0.08)} />
+      {config.overlays.showLogo ? (
+        <BrandLockup emblem={ctx.emblem} emblemH={(Math.round(w * 0.08)) * 0.45} inks={ctx.inks} x={pad} y={pad} tone={lockupTone(config.style)} />
       ) : (
         <BrandWordmark x={pad} y={pad + 4} size={Math.round(w * 0.035)} color={COLORS.charcoal} />
       )}
@@ -850,14 +852,8 @@ function LayoutMinimalPoster(ctx: LayoutCtx) {
         />
       )}
       {/* Bottom brand */}
-      {logo && config.overlays.showLogo ? (
-        <KImage
-          image={logo}
-          x={(w - Math.round(w * 0.08)) / 2}
-          y={h - Math.round(w * 0.14)}
-          width={Math.round(w * 0.08)}
-          height={Math.round(w * 0.08)}
-        />
+      {config.overlays.showLogo ? (
+        <BrandLockup emblem={ctx.emblem} emblemH={(Math.round(w * 0.08)) * 0.45} inks={ctx.inks} x={(w - Math.round(w * 0.08)) / 2} y={h - Math.round(w * 0.14)} tone={lockupTone(config.style)} />
       ) : (
         <BrandWordmark x={0} y={h - Math.round(w * 0.07)} size={Math.round(w * 0.03)} color={COLORS.charcoal} />
       )}
@@ -903,8 +899,8 @@ function LayoutMirrorReflection(ctx: LayoutCtx) {
       />
       {/* Centered crisp card */}
       <ImageInPanel img={productImg} x={cx} y={cy} w={cw} h={ch} cornerRadius={Math.round(w * 0.02)} />
-      {logo && config.overlays.showLogo && (
-        <KImage image={logo} x={pad} y={pad} width={Math.round(w * 0.09)} height={Math.round(w * 0.09)} />
+      {config.overlays.showLogo && (
+        <BrandLockup emblem={ctx.emblem} emblemH={(Math.round(w * 0.09)) * 0.45} inks={ctx.inks} x={pad} y={pad} tone={lockupTone(config.style)} />
       )}
       {badges.length > 0 && (
         <BadgeRow badges={badges.slice(0, 2)} x={pad} y={cy - Math.round(w * 0.085)} w={w} />
@@ -954,8 +950,8 @@ function LayoutSplitDark(ctx: LayoutCtx) {
         <ImageInPanel img={productImg} x={0} y={0} w={w} h={imgH} />
         {/* Accent line separator */}
         <Rect x={0} y={imgH} width={w} height={Math.round(h * 0.008)} fill={accent} />
-        {logo && config.overlays.showLogo && (
-          <KImage image={logo} x={pad} y={pad} width={Math.round(w * 0.09)} height={Math.round(w * 0.09)} />
+        {config.overlays.showLogo && (
+          <BrandLockup emblem={ctx.emblem} emblemH={(Math.round(w * 0.09)) * 0.45} inks={ctx.inks} x={pad} y={pad} tone={lockupTone(config.style)} />
         )}
         {badges.length > 0 && (
           <BadgeRow badges={badges.slice(0, 2)} x={pad} y={imgH - Math.round(w * 0.085)} w={w} />
@@ -1007,8 +1003,8 @@ function LayoutSplitDark(ctx: LayoutCtx) {
       <Rect width={w} height={h} fill={COLORS.charcoal} />
       <ImageInPanel img={productImg} x={0} y={0} w={imgW} h={h} />
       <Rect x={imgW} y={0} width={Math.round(w * 0.008)} height={h} fill={accent} />
-      {logo && config.overlays.showLogo && (
-        <KImage image={logo} x={imgW + pad} y={pad} width={Math.round(w * 0.06)} height={Math.round(w * 0.06)} />
+      {config.overlays.showLogo && (
+        <BrandLockup emblem={ctx.emblem} emblemH={(Math.round(w * 0.06)) * 0.45} inks={ctx.inks} x={imgW + pad} y={pad} tone={lockupTone(config.style)} />
       )}
       {product && config.overlays.showName && (
         <Text
@@ -1053,6 +1049,7 @@ export const CardPreview = forwardRef<Konva.Stage, CardPreviewProps>(
   ({ config, product, logo, scale = 0.5 }, ref) => {
     const dim = FORMATS[config.format];
     const [productImg] = useImage(product?.imageUrl ?? "", "anonymous");
+    const { emblem, fontsVersion } = usePosterAssets();
     const { w, h } = dim;
 
     const accent = COLORS[config.color] ?? COLORS.terracotta;
@@ -1095,6 +1092,8 @@ export const CardPreview = forwardRef<Konva.Stage, CardPreviewProps>(
       badges,
       finalPrice,
       isOnSale: config.overlays.showSale,
+      emblem,
+      inks: luxuryInks(),
     };
 
     return (
@@ -1105,7 +1104,7 @@ export const CardPreview = forwardRef<Konva.Stage, CardPreviewProps>(
         scaleX={scale}
         scaleY={scale}
       >
-        <Layer>
+        <Layer key={`fonts-${fontsVersion}`}>
           {isLuxuryFrame(config.style) && <LuxuryFrame config={config} product={product} logo={logo}
             image={productImg} w={w} h={h} />}
           {config.style === "editorial" && LayoutEditorial(ctx)}
