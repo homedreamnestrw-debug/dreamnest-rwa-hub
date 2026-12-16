@@ -22,14 +22,19 @@ function dataURLtoBlob(dataUrl: string): Blob {
   return new Blob([bytes], { type: mime });
 }
 
+// Export at twice the post size (e.g. 2160×2160 for an Instagram post). Instagram and
+// WhatsApp shrink uploads themselves; starting from a larger, crisper image keeps text
+// edges and photo detail sharp after their compression instead of looking washed out.
+const EXPORT_SCALE = 2;
+
 export function ExportBar({ stageRef, filenameBase, caption, onLogged }: Props) {
   const downloadAt = (mime: "image/png" | "image/jpeg") => {
     const stage = stageRef.current;
     if (!stage) return;
-    const ratio = 1 / (stage.scaleX() || 1);
+    const ratio = EXPORT_SCALE / (stage.scaleX() || 1);
     const dataUrl = stage.toDataURL({
       mimeType: mime,
-      quality: mime === "image/jpeg" ? 0.92 : 1,
+      quality: mime === "image/jpeg" ? 0.95 : 1,
       pixelRatio: ratio,
     });
     const blob = dataURLtoBlob(dataUrl);
@@ -42,7 +47,7 @@ export function ExportBar({ stageRef, filenameBase, caption, onLogged }: Props) 
     const stage = stageRef.current;
     if (!stage) return;
     try {
-      const ratio = 1 / (stage.scaleX() || 1);
+      const ratio = EXPORT_SCALE / (stage.scaleX() || 1);
       const dataUrl = stage.toDataURL({ mimeType: "image/png", pixelRatio: ratio });
       const blob = dataURLtoBlob(dataUrl);
       const ClipboardItemCtor = (window as any).ClipboardItem;
