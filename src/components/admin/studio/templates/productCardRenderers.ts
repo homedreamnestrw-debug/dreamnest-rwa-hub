@@ -37,6 +37,7 @@ export interface OverlayToggles {
   categoryStripFontSize: "sm" | "md";
   showAddress: boolean;
   addressText: string;
+  phoneText: string; // shop phone shown on posters; follows Settings → Contact phone
   showActionPhone: boolean;
   showActionWeb: boolean;
   showActionAddress: boolean;
@@ -118,6 +119,7 @@ export const DEFAULT_OVERLAYS: OverlayToggles = {
   categoryStripFontSize: "sm",
   showAddress: false,
   addressText: DEFAULT_SHOP_ADDRESS,
+  phoneText: WHATSAPP_NUMBER,
   showActionPhone: true,
   showActionWeb: true,
   showActionAddress: false,
@@ -204,11 +206,11 @@ export interface LayoutMeta {
 export const LAYOUT_META: Record<StyleVariant, LayoutMeta> = {
   emerald_silk: {
     bg: "cream",
-    description: "Centered title · emerald and gold frame · flowing footer",
+    description: "Deep emerald and gold · nest logo header · price, address and contact bar",
   },
   espresso_frame: {
     bg: "charcoal",
-    description: "Espresso and gold showcase · optional description and pillars",
+    description: "Chocolate and gold · nest logo header · price, address and contact bar",
   },
   editorial: {
     bg: "cream",

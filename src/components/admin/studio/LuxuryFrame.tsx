@@ -1,11 +1,14 @@
+import { useEffect, useState } from "react";
 import { Group, Rect, Text, Image as KImage, Line, Shape } from "react-konva";
 import Konva from "konva";
+import emblemUrl from "@/assets/studio-nest-emblem.svg";
 import { FONTS, BRAND_NAME, WHATSAPP_NUMBER, SITE_URL } from "./templates/brandTokens";
-import { type ProductData, type RenderConfig } from "./templates/productCardRenderers";
-import { luxuryFrameLayout, luxuryInks, luxuryPriceText } from "./templates/luxuryFrameLayout";
+import { luxuryInks, luxuryPriceText, luxuryFrameLayout } from "./templates/luxuryFrameLayout";
+import { GlobeIcon, PhoneIcon, PillarIcon, PinIcon } from "./FrameIcons";
+import type { ProductData, RenderConfig } from "./templates/productCardRenderers";
 import type { ElementPositions, ElementTexts } from "./BrandedEditor";
 
-interface Props {
+export interface LuxuryFrameProps {
   config: RenderConfig;
   product: ProductData | null;
   logo: HTMLImageElement | null;
@@ -22,49 +25,61 @@ interface Props {
   onSwapImage?: (index: number) => void;
 }
 
-function PillarIcon({ index, size, color }: { index: number; size: number; color: string }) {
-  const stroke = { stroke: color, strokeWidth: 1.7, lineCap: "round" as const, lineJoin: "round" as const };
-  return <Group scaleX={size / 32} scaleY={size / 32}>
-    {index % 3 === 0 ? <>
-      <Rect x={3} y={15} width={26} height={10} cornerRadius={2} {...stroke} />
-      <Rect x={5} y={8} width={22} height={7} cornerRadius={2} {...stroke} />
-      <Line points={[3, 29, 3, 25, 29, 25, 29, 29]} {...stroke} />
-      <Line points={[16, 9, 16, 15]} {...stroke} />
-    </> : index % 3 === 1 ? <>
-      <Shape sceneFunc={(ctx, shape) => {
-        ctx.beginPath(); ctx.moveTo(5, 27); ctx.bezierCurveTo(5, 10, 17, 3, 28, 3);
-        ctx.bezierCurveTo(28, 18, 17, 28, 5, 27); ctx.closePath(); ctx.fillStrokeShape(shape);
-      }} {...stroke} />
-      <Line points={[3, 30, 23, 9]} {...stroke} />
-    </> : <>
-      <Line points={[16, 2, 28, 7, 27, 18, 23, 25, 16, 30, 9, 25, 5, 18, 4, 7]} closed {...stroke} />
-      <Line points={[10, 15, 14, 19, 22, 11]} {...stroke} />
-    </>}
-  </Group>;
+const WORDMARK_FONT = "Cormorant Garamond";
+const DETAIL_FONT = "Montserrat";
+const TAGLINE = "Beddings  •  Literie  •  Home Décor";
+
+// Load the nest emblem and the poster fonts. Konva only re-measures text when its
+// props change, so every time a web font finishes loading we bump `fontsVersion`
+// and remount the poster with the real typefaces (preview and downloaded image).
+function usePosterAssets() {
+  const [emblem, setEmblem] = useState<HTMLImageElement | null>(null);
+  const [fontsVersion, setFontsVersion] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => { if (!cancelled) setEmblem(img); };
+    img.src = emblemUrl;
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    if (!fonts) return () => { cancelled = true; };
+    const bump = () => { if (!cancelled) setFontsVersion((v) => v + 1); };
+    fonts.addEventListener("loadingdone", bump);
+    Promise.all([
+      fonts.load(`600 40px "${WORDMARK_FONT}"`),
+      fonts.load(`400 20px "${DETAIL_FONT}"`),
+      fonts.load(`500 20px "${DETAIL_FONT}"`),
+      fonts.load(`700 40px "${FONTS.serif}"`),
+    ]).catch(() => undefined).finally(bump);
+    return () => { cancelled = true; fonts.removeEventListener("loadingdone", bump); };
+  }, []);
+  return { emblem, fontsVersion };
 }
 
-function ContainedPhoto({ image, w, h, zoom, offsetX, offsetY }: {
+function CoverPhoto({ image, w, h, zoom, offsetX, offsetY }: {
   image?: HTMLImageElement; w: number; h: number; zoom: number; offsetX: number; offsetY: number;
 }) {
   if (!image) return null;
-  const fit = Math.min(w / image.width, h / image.height) * zoom;
+  const fit = Math.max(w / image.width, h / image.height) * zoom;
   const iw = image.width * fit;
   const ih = image.height * fit;
   return <KImage image={image} x={(w - iw) / 2 + w * offsetX / 100}
     y={(h - ih) / 2 + h * offsetY / 100} width={iw} height={ih} />;
 }
 
-export function LuxuryFrame({ config, product, logo, image, satellites = [], w, h,
+// Emerald Silk (green) and Espresso Gold (chocolate) share this poster layout;
+// only the background inks differ.
+export function LuxuryFrame({ config, product, image, satellites = [], w, h,
   texts = {}, positions = {}, editMode = false, locked = true,
-  onPositionsChange, onEdit, onSwapImage }: Props) {
+  onPositionsChange, onEdit, onSwapImage }: LuxuryFrameProps) {
+  const { emblem, fontsVersion } = usePosterAssets();
   const inks = luxuryInks();
-  const dark = config.style === "espresso_frame";
-  const bg = dark ? inks.espresso : inks.paper;
-  const body = dark ? inks.paper : inks.emerald;
-  const wave = dark ? inks.espressoWave : inks.emerald;
+  const emerald = config.style === "emerald_silk";
+  const ground = emerald ? inks.emeraldWave : inks.chocolate;
+  const groundDeep = emerald ? inks.emeraldDeep : inks.chocolateDeep;
   const o = config.overlays;
-  const layout = luxuryFrameLayout(w, h, o.showDescription, o.showFeatureBar);
-  const { unit, pad, frame, footerY } = layout;
+  const L = luxuryFrameLayout(w, h, o.showDescription, o.showFeatureBar);
+  const { unit, frame, bar } = L;
+  const goldStops = [0, inks.goldLight, 0.45, inks.goldMid, 1, inks.goldDeep];
   const t = (key: string, fallback: string) => texts[key] ?? fallback;
   const drag = (key: string) => ({
     draggable: !locked && Boolean(onPositionsChange),
@@ -75,130 +90,211 @@ export function LuxuryFrame({ config, product, logo, image, satellites = [], w, 
   const position = (key: string, x: number, y: number) => positions[key] ?? { x, y };
   const edit = (key: string, value: string) => (event: Konva.KonvaEventObject<MouseEvent>) => {
     if (!editMode || !onEdit) return;
-    const node = event.target;
-    const stage = node.getStage();
+    const stage = event.target.getStage();
     if (!stage) return;
-    const rect = node.getClientRect();
+    const rect = event.target.getClientRect();
     const origin = stage.container().getBoundingClientRect();
     onEdit(key, value, { x: origin.left + rect.x, y: origin.top + rect.y,
       w: Math.max(rect.width, 120), h: Math.max(rect.height, 24) });
   };
-  const textHandlers = (key: string, value: string) => ({
-    onDblClick: edit(key, value), onDblTap: edit(key, value),
-  });
-  const fitText = (value: string, width: number, height: number, size: number, font = FONTS[config.font]) => {
-    const text = new Konva.Text({ text: value, width, fontSize: size, fontFamily: font, lineHeight: 1.15, wrap: "word" });
-    while (text.height() > height && text.fontSize() > unit * 0.012) text.fontSize(text.fontSize() - 1);
-    const result = text.fontSize();
-    text.destroy();
+  const textHandlers = (key: string, value: string) => ({ onDblClick: edit(key, value), onDblTap: edit(key, value) });
+  const fitText = (value: string, width: number, height: number, size: number, font: string, style = "normal") => {
+    const probe = new Konva.Text({ text: value, width, fontSize: size, fontFamily: font, fontStyle: style,
+      lineHeight: 1.2, wrap: "word" });
+    while (probe.height() > height && probe.fontSize() > unit * 0.012) probe.fontSize(probe.fontSize() - 1);
+    const result = probe.fontSize();
+    probe.destroy();
     return result;
   };
-  const title = t("productName", product?.name ?? "");
-  const description = t("description", product?.description ?? "");
-  const gallery = o.galleryView ? satellites.slice(0, o.gallerySatCount) : [];
-  const inset = unit * 0.02;
-  const galleryH = gallery.length ? frame.h * 0.2 : 0;
-  const innerW = frame.w - inset * 2;
-  const photoSide = Math.min(innerW, frame.h - inset * 2 - galleryH);
-  const price = product ? luxuryPriceText(product.price, o.showSale, o.salePct, texts.price) : t("price", "");
-  const iconW = unit * 0.067;
-  const iconH = iconW * 1.06;
-  const brandW = unit * 0.25;
-  const lockupW = iconW + unit * 0.012 + brandW;
-  const lockupX = (w - lockupW) / 2;
+  // Single-line text: shrink until it fits the width as well as the height.
+  const fitLine = (value: string, width: number, height: number, size: number, font: string, style = "normal", spacing = 0) => {
+    const probe = new Konva.Text({ text: value, fontSize: Math.min(size, height), fontFamily: font, fontStyle: style,
+      letterSpacing: spacing, wrap: "none" });
+    while (probe.width() > width && probe.fontSize() > unit * 0.012) probe.fontSize(probe.fontSize() - 1);
+    const result = probe.fontSize();
+    probe.destroy();
+    return result;
+  };
   const textSize = (size: number) => size * unit / 1080;
 
-  return <>
-    <Rect width={w} height={h} fill={bg} />
-    {/* Compact centered signature: icon and wordmark share the same row. */}
-    {o.showLogo && <Group {...position("logo", 0, h * 0.017)} {...drag("logo")} opacity={o.logoOpacity / 100}>
-      <Line points={[pad, iconH / 2, lockupX - unit * 0.025, iconH / 2]} stroke={inks.gold} strokeWidth={unit * 0.0015} />
-      <Line points={[lockupX + lockupW + unit * 0.025, iconH / 2, w - pad, iconH / 2]} stroke={inks.gold} strokeWidth={unit * 0.0015} />
-      {logo ? <KImage image={logo} x={lockupX} y={0} width={iconW} height={iconH}
-        crop={{ x: logo.width * 0.365, y: logo.height * 0.215, width: logo.width * 0.25, height: logo.height * 0.265 }} /> : null}
-      <Text text={BRAND_NAME} x={lockupX + iconW + unit * 0.012} y={iconH * 0.15} width={brandW}
-        height={iconH * 0.7} verticalAlign="middle" fontFamily={FONTS.serif} fontSize={unit * 0.034} fill={body} />
-      <Text text="Bedding & Litterie" x={lockupX} y={iconH + unit * 0.007} width={lockupW}
-        align="center" fontFamily={FONTS.sans} fontSize={unit * 0.012} fill={body} />
+  const title = t("productName", product?.name ?? "");
+  const description = t("description", product?.description ?? "");
+  const price = product ? luxuryPriceText(product.price, o.showSale, o.salePct, texts.price) : t("price", "");
+  const address = t("address", o.addressText);
+  const phone = t("actionPhone", o.phoneText ?? WHATSAPP_NUMBER);
+  const web = t("actionWeb", SITE_URL);
+  const showAddress = o.showAddress || o.showActionAddress;
+  const gallery = o.galleryView ? satellites.slice(0, o.gallerySatCount) : [];
+  const radius = unit * 0.045;
+  const inset = unit * 0.012;
+  const galleryH = gallery.length ? frame.h * 0.2 : 0;
+  const photo = { x: inset, y: inset, w: frame.w - inset * 2, h: frame.h - inset * 2 - galleryH };
+
+  const nameSize = unit * 0.056;
+  const tagSize = unit * 0.0155;
+  const ruleY = L.emblemH * 0.42;
+  const nameW = (() => {
+    const probe = new Konva.Text({ text: BRAND_NAME, fontSize: nameSize, fontFamily: WORDMARK_FONT, fontStyle: "600" });
+    const width = probe.width();
+    probe.destroy();
+    return width;
+  })();
+
+  const icon = unit * 0.03;
+  const detail = unit * 0.021;
+  const columns = [bar.priceW, bar.addressW, bar.contactW];
+  const colX = (index: number) => columns.slice(0, index).reduce((sum, value) => sum + value, 0);
+
+  // Remount once the fonts arrive: Konva only measures and draws text when its props change.
+  return <Group key={`fonts-${fontsVersion}`}>
+    <Rect width={w} height={h} fillRadialGradientStartPoint={{ x: w / 2, y: h * 0.42 }}
+      fillRadialGradientEndPoint={{ x: w / 2, y: h * 0.42 }} fillRadialGradientStartRadius={0}
+      fillRadialGradientEndRadius={Math.max(w, h) * 0.75}
+      fillRadialGradientColorStops={[0, ground, 1, groundDeep]} />
+
+    {/* Brand header: nest emblem | gold divider | DreamNest + tagline, then a gold rule to the edge. */}
+    {o.showLogo && <Group {...position("logo", 0, L.headerY)} {...drag("logo")} opacity={o.logoOpacity / 100}>
+      {emblem && <KImage image={emblem} x={L.emblemX} y={0} width={L.emblemW} height={L.emblemH} />}
+      <Rect x={L.dividerX} y={L.emblemH * 0.04} width={Math.max(1, unit * 0.0016)} height={L.emblemH * 0.92}
+        fillLinearGradientStartPoint={{ x: 0, y: 0 }} fillLinearGradientEndPoint={{ x: 0, y: L.emblemH }}
+        fillLinearGradientColorStops={goldStops} />
+      <Text text={BRAND_NAME} x={L.brandX} y={L.emblemH * 0.02} fontFamily={WORDMARK_FONT} fontStyle="600"
+        fontSize={nameSize} fill={inks.cream} />
+      <Text text={TAGLINE} x={L.brandX + unit * 0.003} y={L.emblemH * 0.02 + nameSize * 1.02}
+        fontFamily={DETAIL_FONT} fontSize={tagSize} letterSpacing={tagSize * 0.14} fill={inks.creamMuted} />
+      <Rect x={L.brandX + nameW + unit * 0.035} y={ruleY} height={Math.max(1, unit * 0.0016)}
+        width={Math.max(0, w - L.emblemX - (L.brandX + nameW + unit * 0.035))}
+        fillLinearGradientStartPoint={{ x: 0, y: 0 }} fillLinearGradientEndPoint={{ x: w * 0.6, y: 0 }}
+        fillLinearGradientColorStops={[0, inks.goldMid, 0.7, inks.goldLight, 1, "rgba(243,223,174,0)"]} />
     </Group>}
-    {o.showName && <Group {...position("productName", pad, layout.titleY)} {...drag("productName")}>
-      <Text text={title} width={w - pad * 2} height={layout.titleH} align="center" verticalAlign="middle"
-        fontFamily={FONTS[config.font]} fontStyle="bold" fill={body}
-        fontSize={fitText(title, w - pad * 2, layout.titleH, textSize(o.luxuryTitleSize ?? 34))} {...textHandlers("productName", title)} />
+
+    {o.showName && <Group {...position("productName", L.titleX, L.titleY)} {...drag("productName")}>
+      <Text text={title} width={w - L.titleX - L.pad} height={L.titleH} verticalAlign="middle" wrap="none"
+        ellipsis fontFamily={WORDMARK_FONT} fontStyle="600" fill={inks.cream}
+        shadowColor="black" shadowOpacity={0.35} shadowBlur={unit * 0.006} shadowOffsetY={unit * 0.002}
+        fontSize={fitText(title, w - L.titleX - L.pad, L.titleH, textSize((o.luxuryTitleSize ?? 34) * 1.25), WORDMARK_FONT, "600")}
+        {...textHandlers("productName", title)} />
     </Group>}
+
+    {/* Rounded photo frame: thick gold outer ring, fine cream inner line. */}
     <Group {...position("productImage", frame.x, frame.y)} {...drag("productImage")}>
-      <Rect width={frame.w} height={frame.h} fill={inks.paper} cornerRadius={unit * 0.042}
-        stroke={dark ? inks.gold : inks.emerald} strokeWidth={unit * 0.004} />
-      <Rect x={unit * 0.007} y={unit * 0.007} width={frame.w - unit * 0.014} height={frame.h - unit * 0.014}
-        cornerRadius={unit * 0.034} stroke={inks.gold} strokeWidth={unit * 0.0012} />
-      <Group x={inset + (innerW - photoSide) / 2} y={inset} clipFunc={(ctx) => {
-        ctx.beginPath(); ctx.roundRect(0, 0, photoSide, photoSide, unit * 0.024); ctx.closePath();
+      <Rect width={frame.w} height={frame.h} cornerRadius={radius} fill={groundDeep}
+        shadowColor="black" shadowOpacity={0.45} shadowBlur={unit * 0.03} shadowOffsetY={unit * 0.008} />
+      <Group x={photo.x} y={photo.y} clipFunc={(ctx) => {
+        ctx.beginPath(); ctx.roundRect(0, 0, photo.w, photo.h, radius - inset); ctx.closePath();
       }}>
-        <ContainedPhoto image={image} w={photoSide} h={photoSide} zoom={o.mainImageZoom}
+        <Rect width={photo.w} height={photo.h} fill={inks.paper} />
+        <CoverPhoto image={image} w={photo.w} h={photo.h} zoom={o.mainImageZoom}
           offsetX={o.mainImageOffsetX} offsetY={o.mainImageOffsetY} />
       </Group>
-      {gallery.map((img, index) => <Group key={index} x={inset + index * innerW / gallery.length}
-        y={frame.h - galleryH - inset} onClick={() => onSwapImage?.(index)} onTap={() => onSwapImage?.(index)}>
-        <ContainedPhoto image={img} w={innerW / gallery.length} h={galleryH} zoom={1} offsetX={0} offsetY={0} />
-      </Group>)}
+      {gallery.map((img, index) => {
+        const cellW = photo.w / gallery.length;
+        return <Group key={index} x={photo.x + index * cellW} y={photo.y + photo.h + inset * 0.5}
+          clipFunc={(ctx) => { ctx.rect(inset * 0.25, 0, cellW - inset * 0.5, galleryH - inset); }}
+          onClick={() => onSwapImage?.(index)} onTap={() => onSwapImage?.(index)}>
+          <CoverPhoto image={img} w={cellW} h={galleryH - inset} zoom={1} offsetX={0} offsetY={0} />
+        </Group>;
+      })}
+      <Rect width={frame.w} height={frame.h} cornerRadius={radius} strokeWidth={unit * 0.0075}
+        strokeLinearGradientStartPoint={{ x: 0, y: 0 }} strokeLinearGradientEndPoint={{ x: frame.w, y: frame.h }}
+        strokeLinearGradientColorStops={goldStops} />
+      <Rect x={inset * 0.55} y={inset * 0.55} width={frame.w - inset * 1.1} height={frame.h - inset * 1.1}
+        cornerRadius={radius - inset * 0.55} stroke={inks.cream} strokeWidth={unit * 0.0022} opacity={0.9} />
     </Group>
-    {o.showDescription && <Group {...position("description", pad, layout.descriptionY)} {...drag("description")}>
-      <Text text={description} width={w - pad * 2} height={layout.descriptionH * 0.9} align="center"
-        verticalAlign="middle" fontFamily={FONTS[config.font]} lineHeight={1.15} fill={body}
-        fontSize={fitText(description, w - pad * 2, layout.descriptionH * 0.9, textSize(o.luxuryDescriptionSize ?? 20))}
+
+    {o.showSale && <Group x={frame.x + unit * 0.035} y={frame.y + unit * 0.035}>
+      <Rect width={unit * 0.15} height={unit * 0.048} cornerRadius={unit * 0.024}
+        fillLinearGradientStartPoint={{ x: 0, y: 0 }} fillLinearGradientEndPoint={{ x: unit * 0.15, y: unit * 0.048 }}
+        fillLinearGradientColorStops={goldStops} />
+      <Text text={`${o.salePct}% OFF`} width={unit * 0.15} height={unit * 0.048} align="center" verticalAlign="middle"
+        fontSize={unit * 0.022} fontFamily={DETAIL_FONT} fontStyle="500" fill={groundDeep} />
+    </Group>}
+
+    {o.showDescription && <Group {...position("description", L.pad, L.descriptionY)} {...drag("description")}>
+      <Text text={description} width={w - L.pad * 2} height={L.descriptionH} align="center" verticalAlign="middle"
+        fontFamily={WORDMARK_FONT} fontStyle="italic" lineHeight={1.2} fill={inks.cream}
+        fontSize={fitText(description, w - L.pad * 2, L.descriptionH, textSize(o.luxuryDescriptionSize ?? 22), WORDMARK_FONT)}
         {...textHandlers("description", description)} />
     </Group>}
-    {o.showFeatureBar && <Group {...position("featureBar", pad, layout.featureY)} {...drag("featureBar")}>
+
+    {o.showFeatureBar && <Group {...position("featureBar", L.pad, L.featureY)} {...drag("featureBar")}>
       {o.featureBarItems.map((label, index) => {
-        const col = (w - pad * 2) / Math.max(1, o.featureBarItems.length);
+        const col = (w - L.pad * 2) / Math.max(1, o.featureBarItems.length);
         const key = `featureBar_${index}`;
         const value = t(key, label);
-        const iconSize = Math.min(unit * 0.04, col * 0.18);
+        const iconSize = Math.min(unit * 0.036, col * 0.18);
+        const textH = L.featureH - iconSize - h * 0.01;
         return <Group key={key} x={index * col}>
-          <Group x={(col - iconSize) / 2}><PillarIcon index={index} size={iconSize} color={inks.gold} /></Group>
-          <Text text={value} y={iconSize + h * 0.008} width={col * 0.92} x={col * 0.04}
-            height={layout.featureH - iconSize - h * 0.012} align="center" fontFamily={FONTS.sans} fill={body}
-            fontSize={fitText(value, col * 0.92, layout.featureH - iconSize - h * 0.012, unit * 0.02, FONTS.sans)}
-            {...textHandlers(key, value)} />
-          {index > 0 && <Line points={[0, 0, 0, layout.featureH * 0.78]} stroke={inks.gold} strokeWidth={1} />}
+          <Group x={(col - iconSize) / 2}><PillarIcon index={index} size={iconSize} color={inks.goldMid} /></Group>
+          <Text text={value} y={iconSize + h * 0.006} x={col * 0.04} width={col * 0.92} height={textH}
+            align="center" fontFamily={DETAIL_FONT} letterSpacing={unit * 0.0015} fill={inks.cream}
+            fontSize={fitText(value, col * 0.92, textH, unit * 0.017, DETAIL_FONT)} {...textHandlers(key, value)} />
+          {index > 0 && <Line points={[0, 0, 0, L.featureH * 0.75]} stroke={inks.goldDeep} strokeWidth={1} />}
         </Group>;
       })}
     </Group>}
-    <Shape fill={wave} stroke={inks.gold} strokeWidth={unit * 0.009} sceneFunc={(ctx, shape) => {
-      ctx.beginPath(); ctx.moveTo(-10, footerY - h * 0.018);
-      ctx.bezierCurveTo(w * 0.35, footerY + h * 0.08, w * 0.68, footerY - h * 0.07, w + 10, footerY + h * 0.012);
+
+    {/* Gold wave: a ribbon that is thick on the left and tapers off to the right. */}
+    <Shape fill={groundDeep} opacity={0.6} sceneFunc={(ctx, shape) => {
+      ctx.beginPath(); ctx.moveTo(-10, L.waveY + h * 0.02);
+      ctx.bezierCurveTo(w * 0.25, L.waveY - h * 0.005, w * 0.55, L.waveY + h * 0.042, w + 10, L.waveY + h * 0.004);
       ctx.lineTo(w + 10, h + 10); ctx.lineTo(-10, h + 10); ctx.closePath(); ctx.fillStrokeShape(shape);
     }} />
-    <Group {...position("actionBar", pad, h * 0.91)} {...drag("actionBar")}>
-      {o.showPrice && <Text text={price} width={w * 0.38} height={h * 0.062}
-        verticalAlign="middle" fontFamily={FONTS.serif} fontStyle="bold" fill={inks.paper}
-        fontSize={fitText(price, w * 0.38, h * 0.062, textSize(o.luxuryPriceSize ?? 30))} {...textHandlers("price", price)} />}
-      <Group x={w * 0.4}>
-        {o.showActionPhone && <Text text={t("actionPhone", WHATSAPP_NUMBER)} width={w * 0.44} align="right"
-          fontFamily={FONTS.sans} fontSize={unit * 0.02} fill={inks.paper} {...textHandlers("actionPhone", t("actionPhone", WHATSAPP_NUMBER))} />}
-        {o.showActionWeb && <Text text={t("actionWeb", SITE_URL)} y={h * 0.027} width={w * 0.44} align="right"
-          fontFamily={FONTS.sans} fontSize={unit * 0.018} fill={inks.paper} {...textHandlers("actionWeb", t("actionWeb", SITE_URL))} />}
+    <Shape fillLinearGradientStartPoint={{ x: 0, y: 0 }} fillLinearGradientEndPoint={{ x: w, y: 0 }}
+      fillLinearGradientColorStops={[0, inks.goldDeep, 0.25, inks.goldMid, 0.55, inks.goldLight, 1, inks.goldMid]}
+      sceneFunc={(ctx, shape) => {
+        ctx.beginPath(); ctx.moveTo(-10, L.waveY - h * 0.004);
+        ctx.bezierCurveTo(w * 0.25, L.waveY - h * 0.03, w * 0.55, L.waveY + h * 0.034, w + 10, L.waveY);
+        ctx.lineTo(w + 10, L.waveY + h * 0.004);
+        ctx.bezierCurveTo(w * 0.55, L.waveY + h * 0.042, w * 0.25, L.waveY - h * 0.005, -10, L.waveY + h * 0.02);
+        ctx.closePath(); ctx.fillStrokeShape(shape);
+      }} />
+    <Shape stroke={inks.goldDeep} strokeWidth={Math.max(1, unit * 0.0015)} opacity={0.8} sceneFunc={(ctx, shape) => {
+      ctx.beginPath(); ctx.moveTo(-10, L.waveY + h * 0.032);
+      ctx.bezierCurveTo(w * 0.3, L.waveY + h * 0.012, w * 0.6, L.waveY + h * 0.052, w + 10, L.waveY + h * 0.016);
+      ctx.strokeShape(shape);
+    }} />
 
+    {/* Bottom bar: price | address | phone and website. */}
+    <Group {...position("actionBar", bar.x, bar.y)} {...drag("actionBar")}>
+      {o.showPrice && <Text text={price} width={bar.priceW - unit * 0.02} height={bar.h} verticalAlign="middle"
+        wrap="none" fontFamily={FONTS.serif} fontStyle="700" fill={inks.cream}
+        fontSize={fitLine(price, bar.priceW - unit * 0.03, bar.h * 0.7, textSize((o.luxuryPriceSize ?? 30) * 1.45), FONTS.serif, "700")}
+        {...textHandlers("price", price)} />}
+      {[1, 2].map((index) => <Rect key={index} x={colX(index)} y={bar.h * 0.15} width={Math.max(1, unit * 0.0016)}
+        height={bar.h * 0.7} fill={inks.goldDeep} />)}
+      {showAddress && <Group x={colX(1) + unit * 0.04} y={0}>
+        <Group y={(bar.h - icon) / 2}><PinIcon size={icon} color={inks.goldMid} hole={groundDeep} /></Group>
+        <Text text={address} x={icon + unit * 0.014} width={bar.addressW - icon - unit * 0.1} height={bar.h}
+          verticalAlign="middle" fontFamily={DETAIL_FONT} lineHeight={1.25} fill={inks.cream}
+          fontSize={fitText(address, bar.addressW - icon - unit * 0.1, bar.h * 0.9, detail, DETAIL_FONT)}
+          {...textHandlers("address", address)} />
+      </Group>}
+      <Group x={colX(2) + unit * 0.045} y={0}>
+        {o.showActionPhone && <Group y={o.showActionWeb ? bar.h * 0.08 : (bar.h - icon) / 2}>
+          <PhoneIcon size={icon * 0.9} color={inks.goldMid} />
+          <Text text={phone} x={icon + unit * 0.014} width={bar.contactW - icon - unit * 0.06} height={icon * 0.9}
+            verticalAlign="middle" wrap="none" fontFamily={DETAIL_FONT} letterSpacing={unit * 0.0008} fill={inks.cream}
+            fontSize={fitLine(phone, bar.contactW - icon - unit * 0.07, icon * 0.9, detail, DETAIL_FONT, "normal", unit * 0.0008)}
+            {...textHandlers("actionPhone", phone)} />
+        </Group>}
+        {o.showActionWeb && <Group y={o.showActionPhone ? bar.h * 0.08 + icon * 1.35 : (bar.h - icon) / 2}>
+          <GlobeIcon size={icon * 0.9} color={inks.goldMid} />
+          <Text text={web} x={icon + unit * 0.014} width={bar.contactW - icon - unit * 0.06} height={icon * 0.9}
+            verticalAlign="middle" wrap="none" fontFamily={DETAIL_FONT} letterSpacing={unit * 0.0008} fill={inks.cream}
+            fontSize={fitLine(web, bar.contactW - icon - unit * 0.07, icon * 0.9, detail, DETAIL_FONT, "normal", unit * 0.0008)}
+            {...textHandlers("actionWeb", web)} />
+        </Group>}
       </Group>
     </Group>
-    {o.showAddress && <Group {...position("address", pad, h * 0.972)} {...drag("address")}>
-      <Text text={t("address", o.addressText)} width={w - pad * 2} height={h * 0.023}
-        align="center" verticalAlign="middle" fontFamily={FONTS.sans} fill={inks.paper}
-        fontSize={fitText(t("address", o.addressText), w - pad * 2, h * 0.023, unit * 0.014, FONTS.sans)}
-        {...textHandlers("address", t("address", o.addressText))} />
-    </Group>}
-    {o.showSale && <Group x={frame.x + inset} y={frame.y + inset}>
-      <Rect width={unit * 0.15} height={unit * 0.045} fill={inks.emerald} cornerRadius={unit * 0.006} />
-      <Text text={`${o.salePct}% OFF`} width={unit * 0.15} height={unit * 0.045} align="center" verticalAlign="middle"
-        fontSize={unit * 0.021} fontFamily={FONTS.sans} fill={inks.paper} />
-    </Group>}
+
     {(o.customTexts ?? []).map((ct, index) => {
       const key = `customText_${ct.id}`;
       const value = t(key, ct.text);
       const bw = w * ct.boxWidth / 100;
       const bh = h * ct.boxHeight / 100;
       const p = ct.bgPadding * w / 1080;
-      return <Group key={key} {...position(key, pad, h * 0.3 + index * unit * 0.05)} {...drag(key)}>
+      return <Group key={key} {...position(key, L.pad, h * 0.3 + index * unit * 0.05)} {...drag(key)}>
         {ct.bgColor && <Rect width={bw} height={bh} fill={ct.bgColor} opacity={ct.bgOpacity / 100} />}
         <Text text={value} x={p} y={p} width={Math.max(10, bw - p * 2)} height={Math.max(10, bh - p * 2)}
           fontFamily={FONTS[ct.fontFamily]} fontSize={ct.fontSize * w / 1080} fill={ct.color} align={ct.align}
@@ -207,5 +303,5 @@ export function LuxuryFrame({ config, product, logo, image, satellites = [], w, 
           {...textHandlers(key, value)} />
       </Group>;
     })}
-  </>;
+  </Group>;
 }

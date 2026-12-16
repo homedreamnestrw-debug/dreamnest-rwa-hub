@@ -68,7 +68,8 @@ export default function CreativeStudio() {
     logoPosition: "top-left",
     textPosition: "bottom",
   });
-  const [overlays, setOverlays] = useState({ ...DEFAULT_OVERLAYS });
+  // The luxury frames carry the shop address in their bottom bar.
+  const [overlays, setOverlays] = useState({ ...DEFAULT_OVERLAYS, showAddress: true, showActionAddress: true });
   // Keep the poster address in step with the shop address set in admin Settings,
   // unless the user has already typed a custom one in the studio.
   const { content: siteContent } = useWebsiteContent();
@@ -79,6 +80,13 @@ export default function CreativeStudio() {
       prev.addressText === DEFAULT_OVERLAYS.addressText ? { ...prev, addressText: shopAddress } : prev,
     );
   }, [shopAddress]);
+  const shopPhone = siteContent.contact_phone;
+  useEffect(() => {
+    if (!shopPhone) return;
+    setOverlays((prev) =>
+      prev.phoneText === DEFAULT_OVERLAYS.phoneText ? { ...prev, phoneText: shopPhone } : prev,
+    );
+  }, [shopPhone]);
   const [caption, setCaption] = useState("");
   const canvasHistory = useUndoRedo<{ positions: ElementPositions; texts: ElementTexts }>(
     { positions: {}, texts: {} },

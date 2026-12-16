@@ -33,14 +33,16 @@ describe("luxury poster price", () => {
   });
 });
 
-describe("square photo layout", () => {
+describe("poster photo layout", () => {
   it.each([[1080, 1080], [1080, 1920], [800, 800], [1200, 630]])(
-    "keeps the box square and within the poster at %sx%s", (w, h) => {
+    "keeps the photo frame centred, above the gold wave and clear of the header at %sx%s", (w, h) => {
       for (const description of [true, false]) for (const features of [true, false]) {
         const layout = luxuryFrameLayout(w, h, description, features);
-        expect(layout.frame.w).toBe(layout.frame.h);
         expect(layout.frame.x * 2 + layout.frame.w).toBeCloseTo(w);
-        expect(layout.frame.y + layout.frame.h).toBeLessThan(layout.footerY);
+        expect(layout.frame.y).toBeGreaterThan(layout.titleY + layout.titleH - 0.001);
+        expect(layout.frame.h).toBeGreaterThan(h * 0.3);
+        expect(layout.featureY + layout.featureH).toBeLessThan(layout.waveY);
+        expect(layout.bar.y + layout.bar.h).toBeLessThanOrEqual(h);
       }
     });
 });

@@ -51,6 +51,15 @@ export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChan
             onChange({ ...value, addressText: e.target.value });
           }} />
       </div>
+      <div className="space-y-1">
+        <Label htmlFor="showcase-phone">Shop phone</Label>
+        <Input id="showcase-phone" value={texts.actionPhone ?? value.phoneText}
+          onChange={(e) => {
+            onTextsChange({ ...texts, actionPhone: e.target.value });
+            onChange({ ...value, phoneText: e.target.value });
+          }} />
+        <p className="text-xs text-muted-foreground">Address and phone start from Admin → Settings → Website Content → Contact.</p>
+      </div>
       <div className="grid grid-cols-3 gap-2">
         {([
           ["luxuryTitleSize", "Title size", 34],

@@ -4,25 +4,35 @@ export function isLuxuryFrame(style: StyleVariant) {
   return style === "emerald_silk" || style === "espresso_frame";
 }
 
+// Emerald Silk and Espresso Gold share one poster layout: left-aligned brand header, wide rounded photo frame,
+// gold wave and a price | address | contact bar along the bottom.
 export function luxuryFrameLayout(w: number, h: number, description: boolean, features: boolean) {
   const unit = Math.min(w, h);
-  const pad = w * 0.055;
-  const headerH = h * 0.095;
-  const titleY = headerH;
-  const titleH = h * 0.065;
-  const frameY = titleY + titleH + h * 0.015;
-  const footerY = h * 0.87;
-  const featureH = features ? h * 0.095 : 0;
-  const descriptionH = description ? h * 0.09 : 0;
-  const frameBottom = footerY - featureH - descriptionH - h * 0.025;
-  const side = Math.min(w - pad * 2, frameBottom - frameY);
+  const pad = w * 0.09;
+  const headerY = h * 0.03;
+  const emblemH = unit * 0.078;
+  const emblemW = emblemH * 140 / 110;
+  const emblemX = w * 0.045;
+  const dividerX = emblemX + emblemW + unit * 0.02;
+  const brandX = dividerX + unit * 0.022;
+  const titleY = headerY + emblemH + h * 0.01;
+  const titleH = h * 0.058;
+  const frameY = titleY + titleH + h * 0.01;
+  const waveY = h * 0.872;
+  const featureH = features ? h * 0.085 : 0;
+  const descriptionH = description ? h * 0.06 : 0;
+  const frameBottom = waveY - h * 0.028 - featureH - descriptionH;
+  const barY = h * 0.905;
+  const barH = h * 0.08;
+  const barW = w - pad * 2;
   return {
-    unit, pad, headerH, titleY, titleH, footerY,
-    frame: { x: (w - side) / 2, y: frameY, w: side, h: side },
-    descriptionY: frameY + side + h * 0.012,
-    descriptionH,
-    featureY: footerY - featureH - h * 0.005,
-    featureH,
+    unit, pad, headerY, emblemX, emblemW, emblemH, dividerX, brandX,
+    titleX: pad + unit * 0.06, titleY, titleH, waveY,
+    frame: { x: pad, y: frameY, w: w - pad * 2, h: frameBottom - frameY },
+    descriptionY: frameBottom + h * 0.004, descriptionH,
+    featureY: frameBottom + descriptionH + h * 0.006, featureH,
+    bar: { x: pad * 0.75, y: barY, h: barH, w: w - pad * 1.5,
+      priceW: barW * 0.25, addressW: barW * 0.4, contactW: barW * 0.35 },
   };
 }
 
@@ -46,5 +56,7 @@ export function luxuryInks() {
     paper: ink("paper"), emerald: ink("emerald"), emeraldWave: ink("emerald-wave"),
     espresso: ink("espresso"), espressoWave: ink("espresso-wave"), gold: ink("gold"),
     text: ink("ink"), transparent: css.getPropertyValue("--studio-transparent").trim(),
+    chocolate: ink("chocolate"), chocolateDeep: ink("chocolate-deep"), cream: ink("cream"),
+    emeraldDeep: ink("emerald-deep"), creamMuted: ink("cream-muted"), goldLight: ink("gold-light"), goldMid: ink("gold-mid"), goldDeep: ink("gold-deep"),
   };
 }
