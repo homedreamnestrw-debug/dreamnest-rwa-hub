@@ -27,7 +27,32 @@ export interface LuxuryFrameProps {
 
 const WORDMARK_FONT = "Cormorant Garamond";
 const DETAIL_FONT = "Montserrat";
-const TAGLINE = "Beddings  •  Literie  •  Home Décor";
+const LOGO_FONT = "Jost";
+const TAGLINE = "BEDDINGS · LITERIE · HOME DÉCOR";
+
+// Same wordmark as the website header logo: Jost Light capitals, wide tracking,
+// with the D and N about 22% taller than the other letters.
+function measureWordmark(size: number) {
+  const ctx = document.createElement("canvas").getContext("2d");
+  const track = size * 0.42;
+  let x = 0;
+  const glyphs = BRAND_NAME.toUpperCase().split("").map((ch, index) => {
+    const fontSize = index === 0 || index === 5 ? size * 1.22 : size;
+    const font = `300 ${fontSize}px "${LOGO_FONT}"`;
+    if (ctx) ctx.font = font;
+    const glyph = { ch, x, font };
+    x += (ctx ? ctx.measureText(ch).width : fontSize * 0.62) + track;
+    return glyph;
+  });
+  return { glyphs, width: x - track, tall: size * 1.22 };
+}
+
+function measureLine(text: string, font: string) {
+  const ctx = document.createElement("canvas").getContext("2d");
+  if (!ctx) return text.length * 10;
+  ctx.font = font;
+  return ctx.measureText(text).width;
+}
 
 // Load the nest emblem and the poster fonts. Konva only re-measures text when its
 // props change, so every time a web font finishes loading we bump `fontsVersion`
@@ -46,6 +71,8 @@ function usePosterAssets() {
     fonts.addEventListener("loadingdone", bump);
     Promise.all([
       fonts.load(`600 40px "${WORDMARK_FONT}"`),
+      fonts.load(`300 40px "${LOGO_FONT}"`),
+      fonts.load(`400 20px "${LOGO_FONT}"`),
       fonts.load(`400 20px "${DETAIL_FONT}"`),
       fonts.load(`500 20px "${DETAIL_FONT}"`),
       fonts.load(`700 40px "${FONTS.serif}"`),
@@ -130,15 +157,16 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
   const galleryH = gallery.length ? frame.h * 0.2 : 0;
   const photo = { x: inset, y: inset, w: frame.w - inset * 2, h: frame.h - inset * 2 - galleryH };
 
-  const nameSize = unit * 0.056;
-  const tagSize = unit * 0.0155;
-  const ruleY = L.emblemH * 0.42;
-  const nameW = (() => {
-    const probe = new Konva.Text({ text: BRAND_NAME, fontSize: nameSize, fontFamily: WORDMARK_FONT, fontStyle: "600" });
-    const width = probe.width();
-    probe.destroy();
-    return width;
-  })();
+  const wordmark = measureWordmark(unit * 0.04);
+  const baseline = L.emblemH * 0.5;
+  const tagSize = unit * 0.0135;
+  const tagFont = `400 ${tagSize}px "${LOGO_FONT}"`;
+  // Spread the tagline so it lines up under the full width of the wordmark.
+  const tagSpacing = Math.max(tagSize * 0.18,
+    (wordmark.width - measureLine(TAGLINE, tagFont)) / Math.max(1, TAGLINE.length - 1));
+  const tagW = measureLine(TAGLINE, tagFont) + tagSpacing * (TAGLINE.length - 1);
+  const ruleX = L.brandX + Math.max(wordmark.width, tagW) + unit * 0.035;
+  const ruleY = baseline - wordmark.tall * 0.36;
 
   const icon = unit * 0.03;
   const detail = unit * 0.021;
@@ -158,12 +186,23 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
       <Rect x={L.dividerX} y={L.emblemH * 0.04} width={Math.max(1, unit * 0.0016)} height={L.emblemH * 0.92}
         fillLinearGradientStartPoint={{ x: 0, y: 0 }} fillLinearGradientEndPoint={{ x: 0, y: L.emblemH }}
         fillLinearGradientColorStops={goldStops} />
-      <Text text={BRAND_NAME} x={L.brandX} y={L.emblemH * 0.02} fontFamily={WORDMARK_FONT} fontStyle="600"
-        fontSize={nameSize} fill={inks.cream} />
-      <Text text={TAGLINE} x={L.brandX + unit * 0.003} y={L.emblemH * 0.02 + nameSize * 1.02}
-        fontFamily={DETAIL_FONT} fontSize={tagSize} letterSpacing={tagSize * 0.14} fill={inks.creamMuted} />
-      <Rect x={L.brandX + nameW + unit * 0.035} y={ruleY} height={Math.max(1, unit * 0.0016)}
-        width={Math.max(0, w - L.emblemX - (L.brandX + nameW + unit * 0.035))}
+      <Shape x={L.brandX} y={0} width={wordmark.width} height={baseline}
+        sceneFunc={(ctx) => {
+          ctx.setAttr("textBaseline", "alphabetic");
+          ctx.setAttr("fillStyle", inks.cream);
+          for (const glyph of wordmark.glyphs) {
+            ctx.setAttr("font", glyph.font);
+            ctx.fillText(glyph.ch, glyph.x, baseline);
+          }
+        }}
+        hitFunc={(ctx, shape) => {
+          ctx.beginPath(); ctx.rect(0, baseline - wordmark.tall, wordmark.width, wordmark.tall); ctx.closePath();
+          ctx.fillStrokeShape(shape);
+        }} />
+      <Text text={TAGLINE} x={L.brandX} y={baseline + L.emblemH * 0.16} fontFamily={LOGO_FONT}
+        fontSize={tagSize} letterSpacing={tagSpacing} fill={inks.creamMuted} />
+      <Rect x={ruleX} y={ruleY} height={Math.max(1, unit * 0.0016)}
+        width={Math.max(0, w - L.emblemX - ruleX)}
         fillLinearGradientStartPoint={{ x: 0, y: 0 }} fillLinearGradientEndPoint={{ x: w * 0.6, y: 0 }}
         fillLinearGradientColorStops={[0, inks.goldMid, 0.7, inks.goldLight, 1, "rgba(243,223,174,0)"]} />
     </Group>}
