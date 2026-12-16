@@ -29,8 +29,8 @@ function newItem(): CustomTextItem {
   return {
     id: crypto.randomUUID(),
     text: "Your custom text",
-    fontFamily: "serif",
-    fontSize: 42,
+    fontFamily: "maison",
+    fontSize: 29,
     color: "#1F1A14",
     bold: false,
     italic: false,
