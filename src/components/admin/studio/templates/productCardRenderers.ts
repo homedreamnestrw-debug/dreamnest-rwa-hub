@@ -38,6 +38,7 @@ export interface OverlayToggles {
   showAddress: boolean;
   addressText: string;
   phoneText: string; // shop phone shown on posters; follows Settings → Contact phone
+  luxuryShowAddress?: boolean; // address column in the luxury frames' bottom bar (other templates use showAddress)
   showActionPhone: boolean;
   showActionWeb: boolean;
   showActionAddress: boolean;
@@ -120,6 +121,7 @@ export const DEFAULT_OVERLAYS: OverlayToggles = {
   showAddress: false,
   addressText: DEFAULT_SHOP_ADDRESS,
   phoneText: WHATSAPP_NUMBER,
+  luxuryShowAddress: true,
   showActionPhone: true,
   showActionWeb: true,
   showActionAddress: false,

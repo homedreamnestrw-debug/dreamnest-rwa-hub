@@ -41,7 +41,7 @@ export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChan
       </div>
       <div className="flex items-center justify-between gap-2">
         <Label htmlFor="showcase-address-visible">Show shop address</Label>
-        <Switch id="showcase-address-visible" checked={value.showAddress} onCheckedChange={(showAddress) => onChange({ ...value, showAddress, showActionAddress: showAddress })} />
+        <Switch id="showcase-address-visible" checked={value.luxuryShowAddress ?? true} onCheckedChange={(luxuryShowAddress) => onChange({ ...value, luxuryShowAddress })} />
       </div>
       <div className="space-y-1">
         <Label htmlFor="showcase-address">Shop address</Label>

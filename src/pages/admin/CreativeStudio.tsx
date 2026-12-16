@@ -68,8 +68,7 @@ export default function CreativeStudio() {
     logoPosition: "top-left",
     textPosition: "bottom",
   });
-  // The luxury frames carry the shop address in their bottom bar.
-  const [overlays, setOverlays] = useState({ ...DEFAULT_OVERLAYS, showAddress: true, showActionAddress: true });
+  const [overlays, setOverlays] = useState({ ...DEFAULT_OVERLAYS });
   // Keep the poster address in step with the shop address set in admin Settings,
   // unless the user has already typed a custom one in the studio.
   const { content: siteContent } = useWebsiteContent();
