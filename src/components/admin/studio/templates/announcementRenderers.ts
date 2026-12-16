@@ -1,3 +1,5 @@
+import { DEFAULT_SHOP_ADDRESS } from "@/lib/storeAddress";
+
 export type AnnouncementCategory = "business" | "seasonal" | "engagement";
 
 export interface AnnouncementField {
@@ -35,7 +37,7 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     badge: "OPEN",
     fields: [
       { key: "hours", label: "Opening hours", type: "text", placeholder: "Mon–Sat · 9 AM – 7 PM" },
-      { key: "address", label: "Address", type: "text", placeholder: "KG 123 Street, Kigali" },
+      { key: "address", label: "Address", type: "text", placeholder: DEFAULT_SHOP_ADDRESS },
       { key: "phone", label: "Phone", type: "text", placeholder: "0788 742 122" },
     ],
     buildSubline: (v) =>
