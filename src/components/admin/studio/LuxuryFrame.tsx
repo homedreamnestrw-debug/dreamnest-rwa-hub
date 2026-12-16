@@ -30,7 +30,7 @@ const DETAIL_FONT = "Montserrat";
 const LOGO_FONT = "Jost";
 const TAGLINE = "BEDDINGS · LITERIE · HOME DÉCOR";
 
-// Same wordmark as the website header logo: Jost Light capitals, wide tracking,
+// Same wordmark as the website header logo: Jost capitals, wide tracking,
 // with the D and N about 22% taller than the other letters.
 function measureWordmark(size: number) {
   const ctx = document.createElement("canvas").getContext("2d");
@@ -38,7 +38,8 @@ function measureWordmark(size: number) {
   let x = 0;
   const glyphs = BRAND_NAME.toUpperCase().split("").map((ch, index) => {
     const fontSize = index === 0 || index === 5 ? size * 1.22 : size;
-    const font = `300 ${fontSize}px "${LOGO_FONT}"`;
+    // Regular weight (the site uses Light): thin strokes go soft once posters are shared.
+    const font = `400 ${fontSize}px "${LOGO_FONT}"`;
     if (ctx) ctx.font = font;
     const glyph = { ch, x, font };
     x += (ctx ? ctx.measureText(ch).width : fontSize * 0.62) + track;
@@ -68,16 +69,26 @@ function usePosterAssets() {
     const fonts = typeof document !== "undefined" ? document.fonts : undefined;
     if (!fonts) return () => { cancelled = true; };
     const bump = () => { if (!cancelled) setFontsVersion((v) => v + 1); };
-    fonts.addEventListener("loadingdone", bump);
-    Promise.all([
+    // Canvas text never asks the browser for a font, so request each one. If the
+    // stylesheet that declares them is still loading, ask again once the page has loaded.
+    const request = () => Promise.all([
       fonts.load(`600 40px "${WORDMARK_FONT}"`),
-      fonts.load(`300 40px "${LOGO_FONT}"`),
-      fonts.load(`400 20px "${LOGO_FONT}"`),
+      fonts.load(`400 40px "${LOGO_FONT}"`),
+      fonts.load(`500 20px "${LOGO_FONT}"`),
       fonts.load(`400 20px "${DETAIL_FONT}"`),
       fonts.load(`500 20px "${DETAIL_FONT}"`),
       fonts.load(`700 40px "${FONTS.serif}"`),
     ]).catch(() => undefined).finally(bump);
-    return () => { cancelled = true; fonts.removeEventListener("loadingdone", bump); };
+    fonts.addEventListener("loadingdone", bump);
+    request();
+    const onPageLoad = () => { request(); };
+    if (document.readyState === "complete") fonts.ready.then(onPageLoad);
+    else window.addEventListener("load", onPageLoad, { once: true });
+    return () => {
+      cancelled = true;
+      fonts.removeEventListener("loadingdone", bump);
+      window.removeEventListener("load", onPageLoad);
+    };
   }, []);
   return { emblem, fontsVersion };
 }
@@ -148,6 +159,8 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
   const description = t("description", product?.description ?? "");
   const price = product ? luxuryPriceText(product.price, o.showSale, o.salePct, texts.price) : t("price", "");
   const address = t("address", o.addressText);
+  // Break after the building name ("Kigali City Tower,\nKN 81 St") unless the text already has line breaks.
+  const addressLines = address.includes("\n") ? address : address.replace(", ", ",\n");
   const phone = t("actionPhone", o.phoneText ?? WHATSAPP_NUMBER);
   const web = t("actionWeb", SITE_URL);
   const showAddress = o.luxuryShowAddress ?? true;
@@ -157,10 +170,10 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
   const galleryH = gallery.length ? frame.h * 0.2 : 0;
   const photo = { x: inset, y: inset, w: frame.w - inset * 2, h: frame.h - inset * 2 - galleryH };
 
-  const wordmark = measureWordmark(unit * 0.04);
-  const baseline = L.emblemH * 0.5;
-  const tagSize = unit * 0.0135;
-  const tagFont = `400 ${tagSize}px "${LOGO_FONT}"`;
+  const wordmark = measureWordmark(unit * 0.05);
+  const baseline = L.emblemH * 0.52;
+  const tagSize = unit * 0.0165;
+  const tagFont = `500 ${tagSize}px "${LOGO_FONT}"`;
   // Spread the tagline so it lines up under the full width of the wordmark.
   const tagSpacing = Math.max(tagSize * 0.18,
     (wordmark.width - measureLine(TAGLINE, tagFont)) / Math.max(1, TAGLINE.length - 1));
@@ -199,7 +212,7 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
           ctx.beginPath(); ctx.rect(0, baseline - wordmark.tall, wordmark.width, wordmark.tall); ctx.closePath();
           ctx.fillStrokeShape(shape);
         }} />
-      <Text text={TAGLINE} x={L.brandX} y={baseline + L.emblemH * 0.16} fontFamily={LOGO_FONT}
+      <Text text={TAGLINE} x={L.brandX} y={baseline + L.emblemH * 0.13} fontFamily={LOGO_FONT} fontStyle="500"
         fontSize={tagSize} letterSpacing={tagSpacing} fill={inks.creamMuted} />
       <Rect x={ruleX} y={ruleY} height={Math.max(1, unit * 0.0016)}
         width={Math.max(0, w - L.emblemX - ruleX)}
@@ -304,9 +317,9 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
         height={bar.h * 0.7} fill={inks.goldDeep} />)}
       {showAddress && <Group x={colX(1) + unit * 0.04} y={0}>
         <Group y={(bar.h - icon) / 2}><PinIcon size={icon} color={inks.goldMid} hole={groundDeep} /></Group>
-        <Text text={address} x={icon + unit * 0.014} width={bar.addressW - icon - unit * 0.1} height={bar.h}
+        <Text text={addressLines} x={icon + unit * 0.014} width={bar.addressW - icon - unit * 0.1} height={bar.h}
           verticalAlign="middle" fontFamily={DETAIL_FONT} lineHeight={1.25} fill={inks.cream}
-          fontSize={fitText(address, bar.addressW - icon - unit * 0.1, bar.h * 0.9, detail, DETAIL_FONT)}
+          fontSize={fitText(addressLines, bar.addressW - icon - unit * 0.1, bar.h * 0.9, detail, DETAIL_FONT)}
           {...textHandlers("address", address)} />
       </Group>}
       <Group x={colX(2) + unit * 0.045} y={0}>

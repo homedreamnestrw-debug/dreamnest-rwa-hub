@@ -1,7 +1,7 @@
 <svg width="480" height="354" viewBox="0 -8 160 118" xmlns="http://www.w3.org/2000/svg">
 <defs>
  <linearGradient id="g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#B0814A"/><stop offset=".3" stop-color="#E4C083"/><stop offset=".55" stop-color="#F3DFAE"/><stop offset="1" stop-color="#A47A3F"/></linearGradient>
- <radialGradient id="in" cx=".5" cy=".6" r=".6"><stop offset="0" stop-color="#2E1B0F"/><stop offset="1" stop-color="#5E3D20"/></radialGradient>
+ <radialGradient id="in" cx=".5" cy=".6" r=".6"><stop offset="0" stop-color="#4A2E18"/><stop offset="1" stop-color="#7A5230"/></radialGradient>
  <linearGradient id="p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FDF9F0"/><stop offset=".7" stop-color="#F2E6CF"/><stop offset="1" stop-color="#D8C29C"/></linearGradient>
  <clipPath id="body"><path d="M8 50 C8 92 44 107 80 107 C116 107 152 92 152 50 C152 68 118 79 80 79 C42 79 8 68 8 50Z"/></clipPath>
  <clipPath id="rimback"><rect x="0" y="0" width="160" height="52"/></clipPath>
@@ -18,7 +18,7 @@
 </g>
 <!-- plump pillow sitting down inside the nest, tilted -->
 <g transform="rotate(-8 80 50) translate(80 60) scale(1.22) translate(-80 -60)">
- <path d="M40 18 Q80 33 122 16 Q110 48 123 82 Q80 69 38 84 Q52 50 40 18Z" fill="url(#p)" stroke="#C9A36A" stroke-width="1.2" stroke-linejoin="round"/>
+ <path d="M40 18 Q80 33 122 16 Q110 48 123 82 Q80 69 38 84 Q52 50 40 18Z" fill="url(#p)" stroke="#B8894C" stroke-width="1.6" stroke-linejoin="round"/>
  <path d="M50 28 Q80 38 112 26" fill="none" stroke="#DCC499" stroke-width=".9" opacity=".7"/>
  <path d="M50 74 Q80 64 112 72" fill="none" stroke="#CDB184" stroke-width=".9" opacity=".6"/>
  <path d="M44 22 Q53 30 54 40 M118 20 Q108 30 108 40" fill="none" stroke="#E2CDA6" stroke-width=".8" opacity=".7"/>
