@@ -27,7 +27,7 @@ import {
 } from "./templates/productCardRenderers";
 import { CANVAS_STRINGS, StudioLanguage } from "@/lib/studioLanguage";
 import { LuxuryFrame } from "./LuxuryFrame";
-import { isLuxuryFrame, luxuryInks, luxuryPriceText } from "./templates/luxuryFrameLayout";
+import { DEFAULT_PRICE_SIZE, isLuxuryFrame, luxuryInks, luxuryPriceText } from "./templates/luxuryFrameLayout";
 import { BrandLockup, CategoryStrip, GoldWave, PosterFooter, lockupWidth, usePosterAssets } from "./PosterParts";
 
 export interface ElementPositions {
@@ -954,9 +954,9 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
                   text={T("tagline", TAG)}
                   width={w - pad * 2}
                   fontFamily={FONTS.serif}
-                  fontSize={Math.round(w * 0.022)}
+                  fontSize={Math.round(unit * 0.026)}
+                  fontStyle="500"
                   fill={textOnBg}
-                  opacity={0.75}
                   onDblClick={handleDblClick("tagline", T("tagline", TAG))}
                   onDblTap={handleDblClick("tagline", T("tagline", TAG))}
                 />
@@ -985,7 +985,7 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
                     showAddress={config.overlays.luxuryShowAddress ?? true}
                     showPhone={config.overlays.showActionPhone}
                     showWeb={config.overlays.showActionWeb}
-                    priceSize={Math.round(unit * 0.045)}
+                    priceSize={Math.round((config.overlays.luxuryPriceSize ?? DEFAULT_PRICE_SIZE) * 1.45 * unit / 1080)}
                     textHandlers={(key, value) => ({ onDblClick: handleDblClick(key, value), onDblTap: handleDblClick(key, value) })}
                   />
                 </Group>
