@@ -3,14 +3,18 @@ import { Slider } from "@/components/ui/slider";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import {
+  COLORS,
   COLOR_OPTIONS,
   ColorKey,
+  LUXURY_SHADES,
   FONT_OPTIONS,
   FontKey,
   LogoPosition,
@@ -43,10 +47,17 @@ export function StyleControls({ value, onChange }: Props) {
         <Select value={value.font} onValueChange={(v) => set("font", v as FontKey)}>
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>
-            {FONT_OPTIONS.map((f) => (
-              <SelectItem key={f.key} value={f.key}>
-                {f.label}
-              </SelectItem>
+            {(["luxury", undefined] as const).map((group) => (
+              <SelectGroup key={group ?? "classic"}>
+                <SelectLabel className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                  {group ? "Luxury" : "Classic"}
+                </SelectLabel>
+                {FONT_OPTIONS.filter((f) => f.group === group).map((f) => (
+                  <SelectItem key={f.key} value={f.key}>
+                    {f.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
             ))}
           </SelectContent>
         </Select>
@@ -60,10 +71,26 @@ export function StyleControls({ value, onChange }: Props) {
         >
           <SelectTrigger><SelectValue /></SelectTrigger>
           <SelectContent>
-            {COLOR_OPTIONS.map((c) => (
-              <SelectItem key={c.key} value={c.key}>
-                {c.label}
-              </SelectItem>
+            {(["luxury", undefined] as const).map((group) => (
+              <SelectGroup key={group ?? "classic"}>
+                <SelectLabel className="text-[10px] uppercase tracking-widest text-muted-foreground">
+                  {group ? "Luxury" : "Classic"}
+                </SelectLabel>
+                {COLOR_OPTIONS.filter((c) => c.group === group).map((c) => {
+                  const shade = LUXURY_SHADES[c.key];
+                  return (
+                    <SelectItem key={c.key} value={c.key}>
+                      <span className="flex items-center gap-2">
+                        <span className="h-3 w-3 rounded-full border border-black/10"
+                          style={{ background: shade
+                            ? `linear-gradient(135deg, ${shade.ground} 55%, ${shade.accent} 55%)`
+                            : COLORS[c.key] }} />
+                        {c.label}
+                      </span>
+                    </SelectItem>
+                  );
+                })}
+              </SelectGroup>
             ))}
           </SelectContent>
         </Select>
