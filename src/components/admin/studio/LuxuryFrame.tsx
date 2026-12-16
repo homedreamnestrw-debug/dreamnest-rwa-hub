@@ -179,9 +179,9 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
   const galleryH = gallery.length ? frame.h * 0.2 : 0;
   const photo = { x: inset, y: inset, w: frame.w - inset * 2, h: frame.h - inset * 2 - galleryH };
 
-  const wordmark = measureWordmark(unit * 0.036);
+  const wordmark = measureWordmark(unit * 0.031);
   const baseline = L.emblemH * 0.5;
-  const tagSize = unit * 0.0122;
+  const tagSize = unit * 0.0106;
   const tagFont = `500 ${tagSize}px "${LOGO_FONT}"`;
   // Spread the tagline so it lines up under the full width of the wordmark.
   const tagSpacing = Math.max(tagSize * 0.18,
@@ -295,26 +295,20 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
       })}
     </Group>}
 
-    {/* Gold wave: a ribbon that is thick on the left and tapers off to the right. */}
-    <Shape fill={groundDeep} opacity={0.6} sceneFunc={(ctx, shape) => {
-      ctx.beginPath(); ctx.moveTo(-10, L.waveY + h * 0.02);
-      ctx.bezierCurveTo(w * 0.25, L.waveY - h * 0.005, w * 0.55, L.waveY + h * 0.042, w + 10, L.waveY + h * 0.004);
-      ctx.lineTo(w + 10, h + 10); ctx.lineTo(-10, h + 10); ctx.closePath(); ctx.fillStrokeShape(shape);
-    }} />
+    {/* Gold wave, as on the original DreamNest poster: a ribbon that is thick at the left
+        edge, sweeps down into a fine line across the middle and swells again at the right. */}
     <Shape fillLinearGradientStartPoint={{ x: 0, y: 0 }} fillLinearGradientEndPoint={{ x: w, y: 0 }}
-      fillLinearGradientColorStops={[0, inks.goldDeep, 0.25, inks.goldMid, 0.55, inks.goldLight, 1, inks.goldMid]}
+      fillLinearGradientColorStops={[0, inks.goldMid, 0.3, inks.goldLight, 0.6, inks.goldMid, 1, inks.goldLight]}
       sceneFunc={(ctx, shape) => {
-        ctx.beginPath(); ctx.moveTo(-10, L.waveY - h * 0.004);
-        ctx.bezierCurveTo(w * 0.25, L.waveY - h * 0.03, w * 0.55, L.waveY + h * 0.034, w + 10, L.waveY);
-        ctx.lineTo(w + 10, L.waveY + h * 0.004);
-        ctx.bezierCurveTo(w * 0.55, L.waveY + h * 0.042, w * 0.25, L.waveY - h * 0.005, -10, L.waveY + h * 0.02);
+        const y = (f: number) => L.waveY + h * f;
+        ctx.beginPath(); ctx.moveTo(-10, y(-0.013));
+        ctx.bezierCurveTo(w * 0.14, y(-0.02), w * 0.3, y(0.008), w * 0.5, y(0.018));
+        ctx.bezierCurveTo(w * 0.7, y(0.026), w * 0.86, y(-0.002), w + 10, y(-0.008));
+        ctx.lineTo(w + 10, y(0.02));
+        ctx.bezierCurveTo(w * 0.86, y(0.024), w * 0.7, y(0.028), w * 0.5, y(0.0215));
+        ctx.bezierCurveTo(w * 0.3, y(0.015), w * 0.14, y(0.002), -10, y(0.01));
         ctx.closePath(); ctx.fillStrokeShape(shape);
       }} />
-    <Shape stroke={inks.goldDeep} strokeWidth={Math.max(1, unit * 0.0015)} opacity={0.8} sceneFunc={(ctx, shape) => {
-      ctx.beginPath(); ctx.moveTo(-10, L.waveY + h * 0.032);
-      ctx.bezierCurveTo(w * 0.3, L.waveY + h * 0.012, w * 0.6, L.waveY + h * 0.052, w + 10, L.waveY + h * 0.016);
-      ctx.strokeShape(shape);
-    }} />
 
     {/* Bottom bar: price | address | phone and website. */}
     <Group {...position("actionBar", bar.x, bar.y)} {...drag("actionBar")}>
@@ -325,7 +319,7 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
       {[1, 2].map((index) => <Rect key={index} x={colX(index)} y={bar.h * 0.15} width={Math.max(1, unit * 0.0016)}
         height={bar.h * 0.7} fill={inks.goldDeep} />)}
       {showAddress && <Group x={colX(1) + unit * 0.04} y={0}>
-        <Group y={(bar.h - icon) / 2}><PinIcon size={icon} color={inks.goldMid} hole={groundDeep} /></Group>
+        <Group y={(bar.h - icon) / 2}><PinIcon size={icon} color={inks.cream} hole={ground} /></Group>
         <Text text={addressLines} x={icon + unit * 0.014} width={bar.addressW - icon - unit * 0.1} height={bar.h}
           verticalAlign="middle" fontFamily={DETAIL_FONT} lineHeight={1.25} fill={inks.cream}
           fontSize={fitText(addressLines, bar.addressW - icon - unit * 0.1, bar.h * 0.9, detail, DETAIL_FONT)}
@@ -333,14 +327,14 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
       </Group>}
       <Group x={colX(2) + unit * 0.045} y={0}>
         {o.showActionPhone && <Group y={o.showActionWeb ? bar.h * 0.08 : (bar.h - icon) / 2}>
-          <PhoneIcon size={icon * 0.9} color={inks.goldMid} />
+          <PhoneIcon size={icon * 0.9} color={inks.cream} />
           <Text text={phone} x={icon + unit * 0.014} width={bar.contactW - icon - unit * 0.06} height={icon * 0.9}
             verticalAlign="middle" wrap="none" fontFamily={DETAIL_FONT} letterSpacing={unit * 0.0008} fill={inks.cream}
             fontSize={fitLine(phone, bar.contactW - icon - unit * 0.07, icon * 0.9, detail, DETAIL_FONT, "normal", unit * 0.0008)}
             {...textHandlers("actionPhone", phone)} />
         </Group>}
         {o.showActionWeb && <Group y={o.showActionPhone ? bar.h * 0.08 + icon * 1.35 : (bar.h - icon) / 2}>
-          <GlobeIcon size={icon * 0.9} color={inks.goldMid} />
+          <GlobeIcon size={icon * 0.9} color={inks.cream} />
           <Text text={web} x={icon + unit * 0.014} width={bar.contactW - icon - unit * 0.06} height={icon * 0.9}
             verticalAlign="middle" wrap="none" fontFamily={DETAIL_FONT} letterSpacing={unit * 0.0008} fill={inks.cream}
             fontSize={fitLine(web, bar.contactW - icon - unit * 0.07, icon * 0.9, detail, DETAIL_FONT, "normal", unit * 0.0008)}

@@ -10,7 +10,7 @@ export function luxuryFrameLayout(w: number, h: number, description: boolean, fe
   const unit = Math.min(w, h);
   const pad = w * 0.09;
   const headerY = h * 0.03;
-  const emblemH = unit * 0.08;
+  const emblemH = unit * 0.07;
   const emblemW = emblemH * 160 / 118;
   const emblemX = w * 0.045;
   const dividerX = emblemX + emblemW + unit * 0.02;
@@ -34,6 +34,11 @@ export function luxuryFrameLayout(w: number, h: number, description: boolean, fe
     bar: { x: pad * 0.75, y: barY, h: barH, w: w - pad * 1.5,
       priceW: barW * 0.25, addressW: barW * 0.4, contactW: barW * 0.35 },
   };
+}
+
+// Posters show the street address only: drop a trailing ", Kigali, Rwanda" (or ", Kigali").
+export function posterAddress(address: string) {
+  return address.replace(/,\s*Kigali(\s*,\s*Rwanda)?\s*$/i, "").trim();
 }
 
 // Poster text is presentation-only; never change the catalogue selling price.
