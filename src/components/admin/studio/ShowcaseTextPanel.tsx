@@ -25,7 +25,7 @@ export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChan
     </div>
     <Input aria-label="Product title" value={texts.productName ?? product?.name ?? ""}
       onChange={(e) => onTextsChange({ ...texts, productName: e.target.value })} />
-    {luxury && <div className="space-y-3">
+    <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <Label htmlFor="showcase-price-visible">Show price</Label>
         <Switch id="showcase-price-visible" checked={value.showPrice} onCheckedChange={(showPrice) => onChange({ ...value, showPrice })} />
@@ -60,7 +60,7 @@ export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChan
           }} />
         <p className="text-xs text-muted-foreground">Address and phone start from Admin → Settings → Website Content → Contact.</p>
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      {luxury && <div className="grid grid-cols-3 gap-2">
         {([
           ["luxuryTitleSize", "Title size", 34],
           ["luxuryDescriptionSize", "Description size", 20],
@@ -70,8 +70,8 @@ export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChan
           <Input id={`showcase-${key}`} type="number" min={12} max={64} value={value[key] ?? fallback}
             onChange={(e) => onChange({ ...value, [key]: Math.max(12, Math.min(64, Number(e.target.value) || fallback)) })} />
         </div>)}
-      </div>
-    </div>}
+      </div>}
+    </div>
     <Label>Below the photo</Label>
     <Tabs value={mode} onValueChange={(next) => onChange({ ...value,
       showDescription: next === "description" || next === "both", showFeatureBar: next === "features" || next === "both" })}>

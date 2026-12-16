@@ -41,6 +41,14 @@ export function posterAddress(address: string) {
   return address.replace(/,\s*Kigali(\s*,\s*Rwanda)?\s*$/i, "").trim();
 }
 
+// "More Available: Duvet | Bedsheet | …": label before the colon, items split on "|".
+export function parseCategoryStrip(text: string) {
+  const colon = text.indexOf(":");
+  const label = colon >= 0 ? text.slice(0, colon).trim() : "More Available";
+  const items = (colon >= 0 ? text.slice(colon + 1) : text).split("|").map((item) => item.trim()).filter(Boolean);
+  return { label: label || "More Available", items };
+}
+
 // Poster text is presentation-only; never change the catalogue selling price.
 export function luxuryPriceText(price: number, showSale: boolean, salePct: number, override?: string) {
   return override ?? Math.round(showSale ? price * (1 - salePct / 100) : price).toLocaleString("en-US");

@@ -20,6 +20,7 @@ export function CategoryStripPanel({ value, onChange }: Props) {
     onChange({ ...value, [k]: v });
   return (
     <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">Shown across the top of every frame in chocolate and gold.</p>
       <div className="flex items-center justify-between rounded border px-2 py-1.5 text-xs">
         <Label htmlFor="showCategoryStrip" className="flex-1 cursor-pointer">
           Show category strip
@@ -31,7 +32,7 @@ export function CategoryStripPanel({ value, onChange }: Props) {
         />
       </div>
       <div className="space-y-1.5">
-        <Label className="text-xs">Categories (separated by |)</Label>
+        <Label className="text-xs">Categories (label before ":", items separated by |)</Label>
         <Textarea
           value={value.categoryStripText}
           onChange={(e) => set("categoryStripText", e.target.value)}
@@ -46,18 +47,6 @@ export function CategoryStripPanel({ value, onChange }: Props) {
           <SelectContent>
             <SelectItem value="sm">Small</SelectItem>
             <SelectItem value="md">Medium</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="space-y-1.5">
-        <Label className="text-xs">Style</Label>
-        <Select value={value.categoryStripStyle} onValueChange={(v) => set("categoryStripStyle", v as any)}>
-          <SelectTrigger><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="plain">Plain text</SelectItem>
-            <SelectItem value="terracotta">Terracotta background</SelectItem>
-            <SelectItem value="dark">Dark background</SelectItem>
-            <SelectItem value="underline">Underline accent</SelectItem>
           </SelectContent>
         </Select>
       </div>
