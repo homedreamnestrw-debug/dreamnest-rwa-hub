@@ -41,7 +41,7 @@ export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChan
       </div>
       <div className="flex items-center justify-between gap-2">
         <Label htmlFor="showcase-address-visible">Show shop address</Label>
-        <Switch id="showcase-address-visible" checked={value.showAddress} onCheckedChange={(showAddress) => onChange({ ...value, showAddress, showActionAddress: showAddress })} />
+        <Switch id="showcase-address-visible" checked={value.luxuryShowAddress ?? true} onCheckedChange={(luxuryShowAddress) => onChange({ ...value, luxuryShowAddress })} />
       </div>
       <div className="space-y-1">
         <Label htmlFor="showcase-address">Shop address</Label>
@@ -50,6 +50,15 @@ export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChan
             onTextsChange({ ...texts, address: e.target.value });
             onChange({ ...value, addressText: e.target.value });
           }} />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor="showcase-phone">Shop phone</Label>
+        <Input id="showcase-phone" value={texts.actionPhone ?? value.phoneText}
+          onChange={(e) => {
+            onTextsChange({ ...texts, actionPhone: e.target.value });
+            onChange({ ...value, phoneText: e.target.value });
+          }} />
+        <p className="text-xs text-muted-foreground">Address and phone start from Admin → Settings → Website Content → Contact.</p>
       </div>
       <div className="grid grid-cols-3 gap-2">
         {([

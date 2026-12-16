@@ -79,6 +79,13 @@ export default function CreativeStudio() {
       prev.addressText === DEFAULT_OVERLAYS.addressText ? { ...prev, addressText: shopAddress } : prev,
     );
   }, [shopAddress]);
+  const shopPhone = siteContent.contact_phone;
+  useEffect(() => {
+    if (!shopPhone) return;
+    setOverlays((prev) =>
+      prev.phoneText === DEFAULT_OVERLAYS.phoneText ? { ...prev, phoneText: shopPhone } : prev,
+    );
+  }, [shopPhone]);
   const [caption, setCaption] = useState("");
   const canvasHistory = useUndoRedo<{ positions: ElementPositions; texts: ElementTexts }>(
     { positions: {}, texts: {} },
