@@ -10,7 +10,7 @@ export function luxuryFrameLayout(w: number, h: number, description: boolean, fe
   const unit = Math.min(w, h);
   const pad = w * 0.09;
   const headerY = h * 0.03;
-  const emblemH = unit * 0.102;
+  const emblemH = unit * 0.08;
   const emblemW = emblemH * 160 / 118;
   const emblemX = w * 0.045;
   const dividerX = emblemX + emblemW + unit * 0.02;

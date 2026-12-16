@@ -100,8 +100,17 @@ function CoverPhoto({ image, w, h, zoom, offsetX, offsetY }: {
   const fit = Math.max(w / image.width, h / image.height) * zoom;
   const iw = image.width * fit;
   const ih = image.height * fit;
-  return <KImage image={image} x={(w - iw) / 2 + w * offsetX / 100}
-    y={(h - ih) / 2 + h * offsetY / 100} width={iw} height={ih} />;
+  const x = (w - iw) / 2 + w * offsetX / 100;
+  const y = (h - ih) / 2 + h * offsetY / 100;
+  // Draw with high-quality resampling: the browser default ("low") makes large
+  // product photos look soft and grainy once they are scaled into the frame.
+  return <Shape x={x} y={y} width={iw} height={ih}
+    sceneFunc={(ctx) => {
+      ctx.setAttr("imageSmoothingEnabled", true);
+      ctx.setAttr("imageSmoothingQuality", "high");
+      ctx.drawImage(image, 0, 0, iw, ih);
+    }}
+    hitFunc={(ctx, shape) => { ctx.beginPath(); ctx.rect(0, 0, iw, ih); ctx.closePath(); ctx.fillStrokeShape(shape); }} />;
 }
 
 // Emerald Silk (green) and Espresso Gold (chocolate) share this poster layout;
@@ -170,9 +179,9 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
   const galleryH = gallery.length ? frame.h * 0.2 : 0;
   const photo = { x: inset, y: inset, w: frame.w - inset * 2, h: frame.h - inset * 2 - galleryH };
 
-  const wordmark = measureWordmark(unit * 0.05);
-  const baseline = L.emblemH * 0.52;
-  const tagSize = unit * 0.0165;
+  const wordmark = measureWordmark(unit * 0.036);
+  const baseline = L.emblemH * 0.5;
+  const tagSize = unit * 0.0122;
   const tagFont = `500 ${tagSize}px "${LOGO_FONT}"`;
   // Spread the tagline so it lines up under the full width of the wordmark.
   const tagSpacing = Math.max(tagSize * 0.18,
@@ -212,7 +221,7 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
           ctx.beginPath(); ctx.rect(0, baseline - wordmark.tall, wordmark.width, wordmark.tall); ctx.closePath();
           ctx.fillStrokeShape(shape);
         }} />
-      <Text text={TAGLINE} x={L.brandX} y={baseline + L.emblemH * 0.13} fontFamily={LOGO_FONT} fontStyle="500"
+      <Text text={TAGLINE} x={L.brandX} y={baseline + L.emblemH * 0.17} fontFamily={LOGO_FONT} fontStyle="500"
         fontSize={tagSize} letterSpacing={tagSpacing} fill={inks.creamMuted} />
       <Rect x={ruleX} y={ruleY} height={Math.max(1, unit * 0.0016)}
         width={Math.max(0, w - L.emblemX - ruleX)}
