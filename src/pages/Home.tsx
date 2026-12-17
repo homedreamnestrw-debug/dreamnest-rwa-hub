@@ -5,13 +5,15 @@ import { toast } from "sonner";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { getCategoryImage } from "@/lib/categoryImages";
 import { supabase } from "@/integrations/supabase/client";
-import heroBedroom from "@/assets/hero-bedroom.jpg";
-import lookImage from "@/assets/voucher-bedroom.jpg";
-import giftImage from "@/assets/login-bedroom.jpg";
-import igBedding from "@/assets/categories/bedding.jpg";
-import igThrows from "@/assets/categories/throws-cushions.jpg";
-import igBath from "@/assets/categories/bath-body.jpg";
-import igDecor from "@/assets/categories/home-decor.jpg";
+import heroImage from "@/assets/showroom/hero-floral.jpg";
+import lookImage from "@/assets/showroom/look-lilac.jpg";
+import giftImage from "@/assets/showroom/gift-pillows.jpg";
+import igKnots from "@/assets/showroom/ig-knots.jpg";
+import igThrows from "@/assets/showroom/ig-throws.jpg";
+import igKids from "@/assets/showroom/ig-kids.jpg";
+import igTray from "@/assets/showroom/ig-tray.jpg";
+import igCream from "@/assets/showroom/ig-cream.jpg";
+import igBasket from "@/assets/showroom/ig-basket.jpg";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { SEO } from "@/components/SEO";
@@ -28,7 +30,7 @@ const PRODUCT_FIELDS =
 const GOLD = "text-[#A9824A]";
 const EYEBROW = "font-brand text-[11px] uppercase tracking-[0.32em]";
 const BTN =
-  "inline-flex items-center justify-center gap-2 px-8 py-4 font-brand text-[11px] font-medium uppercase tracking-[0.26em] transition-colors";
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap px-8 py-4 font-brand text-[11px] font-medium uppercase tracking-[0.26em] transition-colors";
 
 function SectionHead({ eyebrow, title, link }: { eyebrow: string; title: string; link?: { to: string; label: string } }) {
   return (
@@ -133,18 +135,19 @@ export default function Home() {
         }}
       />
 
-      {/* Hero */}
-      <section className="relative flex min-h-[78vh] items-end overflow-hidden md:min-h-[82vh] md:items-center">
-        <img
-          src={heroBedroom}
-          alt="A DreamNest bedroom with layered premium bedding"
-          width={1920}
-          height={1080}
-          className="absolute inset-0 h-full w-full object-cover object-[65%_center]"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-background via-background/85 to-background/10 md:bg-gradient-to-r md:from-background/95 md:via-background/70 md:to-transparent" />
-        <div className="container relative z-10 mx-auto px-4 pb-14 pt-40 md:py-0">
-          <div className="max-w-xl animate-fade-in">
+      {/* Hero: text on ivory, showroom photo beside it (above it on phones) */}
+      <section className="grid md:min-h-[min(82vh,760px)] md:grid-cols-[1.05fr_1fr]">
+        <div className="relative order-1 h-[52vh] overflow-hidden md:order-2 md:h-auto">
+          <img
+            src={heroImage}
+            alt="Floral duvet set on a bed in the DreamNest showroom in Kigali"
+            width={810}
+            height={928}
+            className="absolute inset-0 h-full w-full object-cover object-[center_35%]"
+          />
+        </div>
+        <div className="order-2 flex items-center bg-background md:order-1">
+          <div className="mx-auto w-full max-w-xl px-6 py-12 animate-fade-in md:px-12 lg:px-16">
             <p className={`${EYEBROW} ${GOLD}`}>{c.hero_subtitle ?? "Beddings · Literie · Home Décor"}</p>
             <h1 className="mt-5 font-serif text-5xl leading-[1.02] text-foreground sm:text-6xl lg:text-7xl">
               {titleLines.map((line, i) => (
@@ -245,9 +248,9 @@ export default function Home() {
       {/* Shop the look */}
       {shopEnabled && lookProducts && lookProducts.length > 0 && (
         <section className="bg-linen py-16 lg:py-24">
-          <div className="container mx-auto grid items-center gap-10 px-4 lg:grid-cols-[1.35fr_1fr] lg:gap-16">
-            <div className="relative overflow-hidden">
-              <img src={lookImage} alt="The DreamNest bedroom" loading="lazy" className="aspect-[4/3] w-full object-cover" />
+          <div className="container mx-auto grid items-center gap-10 px-4 lg:grid-cols-2 lg:gap-16">
+            <div className="relative mx-auto w-full max-w-lg overflow-hidden">
+              <img src={lookImage} alt="Lilac bedding with a tea tray in the DreamNest showroom" loading="lazy" className="aspect-[4/5] w-full object-cover" />
             </div>
             <div>
               <p className={`${EYEBROW} ${GOLD}`}>Shop the look</p>
@@ -290,7 +293,7 @@ export default function Home() {
         <section className="py-16 lg:py-24">
           <div className="container mx-auto px-4">
             <div className="grid overflow-hidden bg-[#3A2216] text-[#F7F1E6] md:h-[440px] md:grid-cols-2">
-              <img src={giftImage} alt="" aria-hidden="true" loading="lazy" className="h-64 w-full object-cover object-[center_60%] md:h-[440px]" />
+              <img src={giftImage} alt="" aria-hidden="true" loading="lazy" className="h-72 w-full object-cover object-[center_40%] md:h-[440px]" />
               <div className="flex flex-col justify-center gap-4 p-8 sm:p-12 lg:p-16">
                 <p className={`${EYEBROW} text-[#D4AC6A]`}>The perfect present</p>
                 <h2 className="font-serif text-3xl leading-tight lg:text-[2.6rem]">Give the gift of good sleep</h2>
@@ -319,7 +322,7 @@ export default function Home() {
             </a>
           </div>
           <a href={instagramUrl} target="_blank" rel="noopener noreferrer" className="grid grid-cols-3 gap-1.5 md:grid-cols-6 md:gap-2">
-            {[igBedding, heroBedroom, igThrows, igBath, lookImage, igDecor].map((src, i) => (
+            {[igKnots, igCream, igThrows, igTray, igKids, igBasket].map((src, i) => (
               <div key={i} className="group relative aspect-square overflow-hidden bg-linen">
                 <img src={src} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
                 <div className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/25">

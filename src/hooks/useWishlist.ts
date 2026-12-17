@@ -47,12 +47,18 @@ export function useWishlist() {
     const pending = readGuest();
     if (pending.length === 0) return;
     (async () => {
-      await supabase
-        .from("wishlist_items")
-        .upsert(pending.map((product_id) => ({ user_id: user.id, product_id })), {
-          onConflict: "user_id,product_id",
-          ignoreDuplicates: true,
-        });
+      // Only keep products that still exist, so one deleted item can't fail the whole move.
+      const { data: live } = await supabase.from("products").select("id").in("id", pending);
+      const liveIds = (live ?? []).map((p) => p.id as string);
+      if (liveIds.length) {
+        const { error } = await supabase
+          .from("wishlist_items")
+          .upsert(liveIds.map((product_id) => ({ user_id: user.id, product_id })), {
+            onConflict: "user_id,product_id",
+            ignoreDuplicates: true,
+          });
+        if (error) return; // keep the guest list and try again next time
+      }
       writeGuest([]);
       queryClient.invalidateQueries({ queryKey: ["wishlist-ids"] });
       queryClient.invalidateQueries({ queryKey: ["my-wishlist"] });
