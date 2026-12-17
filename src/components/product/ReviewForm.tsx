@@ -9,9 +9,10 @@ interface ReviewFormProps {
   productId: string;
   userId: string;
   onSubmitted: () => void;
+  title?: string;
 }
 
-export function ReviewForm({ productId, userId, onSubmitted }: ReviewFormProps) {
+export function ReviewForm({ productId, userId, onSubmitted, title = "Write a review" }: ReviewFormProps) {
   const [rating, setRating] = useState(5);
   const [hover, setHover] = useState(0);
   const [comment, setComment] = useState("");
@@ -39,8 +40,8 @@ export function ReviewForm({ productId, userId, onSubmitted }: ReviewFormProps) 
   };
 
   return (
-    <div className="border rounded-lg p-6 space-y-4">
-      <h3 className="font-serif text-lg">Write a Review</h3>
+    <div className="space-y-4 rounded-2xl bg-white p-5 ring-1 ring-[#3A2216]/[0.06]">
+      <h3 className="font-brand text-[11px] uppercase tracking-[0.22em] text-[#A9824A]">{title}</h3>
       <div className="flex items-center gap-1">
         {[1, 2, 3, 4, 5].map((s) => (
           <button
@@ -49,10 +50,11 @@ export function ReviewForm({ productId, userId, onSubmitted }: ReviewFormProps) 
             onClick={() => setRating(s)}
             onMouseEnter={() => setHover(s)}
             onMouseLeave={() => setHover(0)}
+            aria-label={`${s} star${s > 1 ? "s" : ""}`}
           >
             <Star
               className={`h-6 w-6 transition-colors ${
-                s <= (hover || rating) ? "fill-soft-gold text-soft-gold" : "text-muted"
+                s <= (hover || rating) ? "fill-[#D4AC6A] text-[#D4AC6A]" : "text-foreground/20"
               }`}
             />
           </button>
@@ -64,6 +66,7 @@ export function ReviewForm({ productId, userId, onSubmitted }: ReviewFormProps) 
         value={comment}
         onChange={(e) => setComment(e.target.value)}
         rows={3}
+        className="rounded-xl"
       />
       <Button onClick={handleSubmit} disabled={submitting}>
         {submitting ? "Submitting..." : "Submit Review"}

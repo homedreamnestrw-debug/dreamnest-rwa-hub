@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { formatRwfPrice } from "@/lib/money";
 import { WhatsAppOrderLink, ShareButton } from "@/components/product/WhatsAppActions";
 import { SITE_URL, productUrl, type WhatsAppLine } from "@/lib/whatsapp";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -82,7 +83,7 @@ function OrdersTab({ userId }: { userId: string }) {
   });
 
   const formatPrice = (price: number) =>
-    new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
+    formatRwfPrice(price);
 
   const statusColor = (s: string) => {
     switch (s) {
@@ -291,7 +292,7 @@ function WishlistTab({ userId }: { userId: string }) {
   });
 
   const formatPrice = (price: number) =>
-    new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
+    formatRwfPrice(price);
 
   if (isLoading) return <div className="py-12 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>;
 

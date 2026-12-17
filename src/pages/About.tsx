@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { formatRwfPrice } from "@/lib/money";
 import { ArrowRight } from "lucide-react";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,7 @@ export default function About() {
   });
 
   const formatPrice = (price: number) =>
-    new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
+    formatRwfPrice(price);
 
   const values = [
     {

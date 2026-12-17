@@ -1,4 +1,5 @@
 import { PublicLayout } from "@/components/layout/PublicLayout";
+import { formatRwfPrice } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import { Link, useNavigate } from "react-router-dom";
 import { Minus, Plus, Trash2, ShoppingBag, AlertTriangle } from "lucide-react";
@@ -50,7 +51,7 @@ export default function Cart() {
   if (!shopLoading && !shopEnabled) return <ComingSoon />;
 
   const formatPrice = (price: number) =>
-    new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
+    formatRwfPrice(price);
 
   const subtotal = cartItems.reduce((sum, item) => sum + (item.unit_price ?? item.product?.price ?? 0) * item.quantity, 0);
   const total = subtotal;

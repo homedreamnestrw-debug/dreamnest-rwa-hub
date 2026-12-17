@@ -24,7 +24,7 @@ export function makeOrderRef(): string {
   return "DN-" + Array.from(bytes, (b) => REF_ALPHABET[b % REF_ALPHABET.length]).join("");
 }
 
-export const formatRwf = (n: number) => `RWF ${Math.round(n).toLocaleString("en-US")}`;
+export const formatRwf = (n: number) => `Rwf ${Math.round(n).toLocaleString("en-US")}`;
 
 export const productUrl = (slug: string) => `${SITE_URL}/product/${slug}`;
 

@@ -1,4 +1,5 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
+import { formatRwfPrice } from "@/lib/money";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { PublicLayout } from "@/components/layout/PublicLayout";
@@ -8,7 +9,7 @@ import { useCart } from "@/hooks/useCart";
 import { useWishlist } from "@/hooks/useWishlist";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { Heart, Minus, Plus, ShoppingCart, Star } from "lucide-react";
+import { ChevronDown, Heart, Minus, Plus, ShoppingCart, Star } from "lucide-react";
 import { ReviewForm } from "@/components/product/ReviewForm";
 import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { ComingSoon } from "@/components/layout/ComingSoon";
@@ -81,6 +82,7 @@ export default function ProductDetail() {
   const hasVariants = optionNames.length > 0 && (variants?.length ?? 0) > 0;
 
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
+  const [reviewsOpen, setReviewsOpen] = useState(false);
 
   // Reset selection when product changes
   useEffect(() => {
@@ -143,7 +145,7 @@ export default function ProductDetail() {
 
 
   const formatPrice = (price: number) =>
-    new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
+    formatRwfPrice(price);
 
   const addToCart = async () => {
     if (!product) return;
@@ -314,10 +316,37 @@ export default function ProductDetail() {
           <span className="text-foreground">{product.name}</span>
         </nav>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-          {/* Images */}
-          <div className="space-y-4">
-            <div className="aspect-square rounded-lg overflow-hidden bg-muted">
+        <div className="grid grid-cols-1 gap-12 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start">
+          {/* Images: on large screens every photo is laid out in a 2-column grid,
+              with the photo for the chosen colour/option moved to the front. */}
+          {(() => {
+            const current = overrideImage ?? displayImages[selectedImage];
+            const ordered: string[] = current
+              ? [current, ...displayImages.filter((img: string) => img !== current)]
+              : displayImages;
+            if (ordered.length === 0) return null;
+            return (
+              <div className="hidden lg:grid grid-cols-2 gap-3">
+                {ordered.map((img: string, i: number) => (
+                  <div
+                    key={img}
+                    className={`overflow-hidden rounded-2xl bg-muted ${
+                      i === 0 && ordered.length % 2 === 1 ? "col-span-2 aspect-[4/3]" : "aspect-square"
+                    }`}
+                  >
+                    <img
+                      src={img}
+                      alt={i === 0 ? product.name : ""}
+                      loading={i < 2 ? "eager" : "lazy"}
+                      className="h-full w-full object-cover animate-in fade-in duration-300"
+                    />
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
+          <div className={`space-y-4 ${displayImages.length > 0 || overrideImage ? "lg:hidden" : ""}`}>
+            <div className="aspect-square rounded-2xl overflow-hidden bg-muted">
               {overrideImage || displayImages[selectedImage] ? (
                 <img
                   key={overrideImage ?? displayImages[selectedImage]}
@@ -353,12 +382,12 @@ export default function ProductDetail() {
           </div>
 
           {/* Info */}
-          <div className="space-y-6">
+          <div className="space-y-6 lg:sticky lg:top-28">
             <div>
               {product.categories && (
                 <p className="text-sm uppercase tracking-[0.15em] text-muted-foreground mb-2">{product.categories.name}</p>
               )}
-              <h1 className="text-3xl lg:text-4xl font-serif">{product.name}</h1>
+              <h1 className="font-brand text-3xl font-normal leading-tight lg:text-4xl">{product.name}</h1>
             </div>
 
             {avgRating && (
@@ -368,7 +397,13 @@ export default function ProductDetail() {
                     <Star key={s} className={`h-4 w-4 ${s <= Math.round(Number(avgRating)) ? "fill-soft-gold text-soft-gold" : "text-muted"}`} />
                   ))}
                 </div>
-                <span className="text-sm text-muted-foreground">{avgRating} ({reviews?.length} reviews)</span>
+                <a
+                  href="#reviews"
+                  onClick={() => setReviewsOpen(true)}
+                  className="text-sm text-muted-foreground underline-offset-4 hover:underline"
+                >
+                  {avgRating} ({reviews?.length} reviews)
+                </a>
               </div>
             )}
 
@@ -462,49 +497,105 @@ export default function ProductDetail() {
           </div>
         </div>
 
-        {/* Reviews */}
-        {reviews && reviews.length > 0 && (
-          <section className="mt-20">
-            <h2 className="text-2xl font-serif mb-8">Customer Reviews</h2>
-            <div className="space-y-6 max-w-2xl">
-              {reviews.map((review: any) => (
-                <div key={review.id} className="border-b pb-6">
-                  <div className="flex items-center gap-3 mb-2">
-                    <div className="flex">
+        {/* Reviews: one quiet section, closed until the shopper opens it */}
+        <section id="reviews" className="mt-16 scroll-mt-28 border-y border-foreground/10">
+          <button
+            type="button"
+            aria-expanded={reviewsOpen}
+            aria-controls="reviews-panel"
+            onClick={() => setReviewsOpen((o) => !o)}
+            className="flex w-full items-center justify-between gap-4 py-6 text-left"
+          >
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="font-serif text-2xl">Reviews</span>
+              {avgRating ? (
+                <span className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <span className="flex">
+                    {[1, 2, 3, 4, 5].map((s) => (
+                      <Star key={s} className={`h-3.5 w-3.5 ${s <= Math.round(Number(avgRating)) ? "fill-[#D4AC6A] text-[#D4AC6A]" : "text-foreground/20"}`} />
+                    ))}
+                  </span>
+                  {avgRating} · {reviews!.length} {reviews!.length === 1 ? "review" : "reviews"}
+                </span>
+              ) : (
+                <span className="text-sm text-muted-foreground">No reviews yet</span>
+              )}
+            </span>
+            <ChevronDown className={`h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-300 ${reviewsOpen ? "rotate-180" : ""}`} />
+          </button>
+
+          {reviewsOpen && (
+            <div id="reviews-panel" className="grid gap-10 pb-10 animate-in fade-in slide-in-from-top-1 duration-300 lg:grid-cols-[16rem_minmax(0,1fr)]">
+              {/* Summary */}
+              <div className="space-y-4">
+                {avgRating ? (
+                  <div className="rounded-2xl bg-white p-6 text-center shadow-[0_1px_2px_rgba(58,34,22,0.04)] ring-1 ring-[#3A2216]/[0.06]">
+                    <p className="font-brand text-5xl font-light">{avgRating}</p>
+                    <div className="mt-2 flex justify-center">
                       {[1, 2, 3, 4, 5].map((s) => (
-                        <Star key={s} className={`h-3.5 w-3.5 ${s <= review.rating ? "fill-soft-gold text-soft-gold" : "text-muted"}`} />
+                        <Star key={s} className={`h-4 w-4 ${s <= Math.round(Number(avgRating)) ? "fill-[#D4AC6A] text-[#D4AC6A]" : "text-foreground/20"}`} />
                       ))}
                     </div>
-                    <span className="text-sm font-medium">{review.profiles?.full_name ?? "Customer"}</span>
+                    <p className="mt-2 text-xs uppercase tracking-[0.18em] text-muted-foreground">
+                      {reviews!.length} {reviews!.length === 1 ? "review" : "reviews"}
+                    </p>
                   </div>
-                  {review.comment && <p className="text-muted-foreground text-sm">{review.comment}</p>}
-                </div>
-              ))}
-            </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">Be the first to share how this piece feels at home.</p>
+                )}
+                {!user && (
+                  <Link
+                    to="/auth/login"
+                    className="inline-block border-b border-[#A9824A] pb-0.5 font-brand text-[11px] uppercase tracking-[0.22em] hover:text-[#A9824A]"
+                  >
+                    Sign in to write a review
+                  </Link>
+                )}
+              </div>
 
-            {user && product && (
-              <ReviewForm
-                productId={product.id}
-                userId={user.id}
-                onSubmitted={() => queryClient.invalidateQueries({ queryKey: ["reviews", product.id] })}
-              />
-            )}
-          </section>
-        )}
+              {/* List + form */}
+              <div className="space-y-4">
+                {(reviews ?? []).map((review: any) => {
+                  const name: string = review.profiles?.full_name ?? "Customer";
+                  return (
+                    <article key={review.id} className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(58,34,22,0.04)] ring-1 ring-[#3A2216]/[0.06]">
+                      <div className="flex items-center gap-3">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F3E6C8] font-brand text-sm font-medium text-[#6B4A1E]">
+                          {name.trim().charAt(0).toUpperCase() || "C"}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium">{name}</p>
+                          <div className="flex items-center gap-2">
+                            <span className="flex">
+                              {[1, 2, 3, 4, 5].map((s) => (
+                                <Star key={s} className={`h-3 w-3 ${s <= review.rating ? "fill-[#D4AC6A] text-[#D4AC6A]" : "text-foreground/20"}`} />
+                              ))}
+                            </span>
+                            {review.created_at && (
+                              <span className="text-xs text-muted-foreground">
+                                {new Date(review.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      {review.comment && <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{review.comment}</p>}
+                    </article>
+                  );
+                })}
 
-        {/* Review form when no reviews yet */}
-        {user && product && (!reviews || reviews.length === 0) && (
-          <section className="mt-20">
-            <h2 className="text-2xl font-serif mb-8">Be the First to Review</h2>
-            <div className="max-w-2xl">
-              <ReviewForm
-                productId={product.id}
-                userId={user.id}
-                onSubmitted={() => queryClient.invalidateQueries({ queryKey: ["reviews", product.id] })}
-              />
+                {user && product && (
+                  <ReviewForm
+                    productId={product.id}
+                    userId={user.id}
+                    title={reviews && reviews.length > 0 ? "Write a review" : "Be the first to review"}
+                    onSubmitted={() => queryClient.invalidateQueries({ queryKey: ["reviews", product.id] })}
+                  />
+                )}
+              </div>
             </div>
-          </section>
-        )}
+          )}
+        </section>
 
         <FeaturedProducts excludeId={product.id} title="You May Also Like" />
       </div>

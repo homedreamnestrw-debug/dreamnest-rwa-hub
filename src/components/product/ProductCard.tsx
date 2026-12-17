@@ -3,7 +3,8 @@ import { Heart, ShoppingBag } from "lucide-react";
 import { toast } from "sonner";
 import { useCart } from "@/hooks/useCart";
 import { cn, visibleImages } from "@/lib/utils";
-import { PriceTag } from "@/components/product/VariantPicker";
+import { discountPercent } from "@/components/product/VariantPicker";
+import { formatRwfPrice } from "@/lib/money";
 import { ShareButton } from "@/components/product/WhatsAppActions";
 import { useWishlist } from "@/hooks/useWishlist";
 import { formatRwf, productUrl } from "@/lib/whatsapp";
@@ -20,10 +21,13 @@ export interface ProductCardData {
   low_stock_threshold?: number | null;
   categories?: { name: string } | null;
   variant_attributes?: unknown;
+  created_at?: string | null;
 }
 
-export const formatPrice = (price: number) =>
-  new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
+/** Products added in the last 30 days get a "New" tag. */
+const NEW_FOR_DAYS = 30;
+
+export const formatPrice = formatRwfPrice;
 
 /** Boutique product card: tall photo, second photo on hover, heart + share, sold-out veil. */
 // Matches the product page: an option group counts only if it has values.
@@ -47,10 +51,19 @@ export function ProductCard({ product, className, large }: { product: ProductCar
     product.stock_quantity != null &&
     product.low_stock_threshold != null &&
     product.stock_quantity <= product.low_stock_threshold;
+  const isNew =
+    !!product.created_at && Date.now() - new Date(product.created_at).getTime() < NEW_FOR_DAYS * 24 * 60 * 60 * 1000;
+  const pct = discountPercent(product.price, product.compare_at_price ?? null);
 
   return (
-    <Link to={`/product/${product.slug}`} className={cn("group block", className)}>
-      <div className="relative aspect-square overflow-hidden bg-linen">
+    <Link
+      to={`/product/${product.slug}`}
+      className={cn(
+        "group flex flex-col overflow-hidden rounded-2xl border border-[#3A2216]/[0.06] bg-white shadow-[0_1px_2px_rgba(58,34,22,0.04)] transition-shadow hover:shadow-[0_8px_24px_rgba(58,34,22,0.08)]",
+        className,
+      )}
+    >
+      <div className="relative aspect-square overflow-hidden rounded-2xl bg-linen">
         {imgs[0] ? (
           <>
             <img
@@ -130,19 +143,44 @@ export function ProductCard({ product, className, large }: { product: ProductCar
             Sold out
           </div>
         )}
-        {lowStock && (
-          <div className="absolute left-2.5 top-2.5 bg-background/90 px-2 py-1 font-brand text-[10px] uppercase tracking-[0.2em] text-foreground">
-            Last few
+        {(isNew || lowStock) && !soldOut && (
+          <div className="absolute left-2.5 top-2.5 flex flex-col items-start gap-1.5">
+            {isNew && (
+              <span className="rounded-full bg-[#3A2216] px-2.5 py-1 font-brand text-[10px] font-medium uppercase tracking-[0.18em] text-[#E9CF98]">
+                New
+              </span>
+            )}
+            {lowStock && (
+              <span className="rounded-full bg-white/95 px-2.5 py-1 font-brand text-[10px] font-medium uppercase tracking-[0.18em] text-[#A0522D] shadow-sm">
+                Limited
+              </span>
+            )}
           </div>
         )}
       </div>
 
-      <div className="pt-3 space-y-1">
-        {product.categories?.name && (
-          <p className="font-brand text-[10px] uppercase tracking-[0.24em] text-muted-foreground">{product.categories.name}</p>
-        )}
-        <h3 className={cn("font-serif leading-snug group-hover:text-warm-brown transition-colors", large ? "text-xl" : "text-base sm:text-lg")}>{product.name}</h3>
-        <PriceTag size="sm" price={product.price} compareAtPrice={product.compare_at_price ?? null} format={formatPrice} />
+      <div className={cn("flex flex-1 flex-col gap-2 px-3 pb-4 pt-3 sm:px-4", large && "sm:px-5 sm:pb-5")}>
+        <h3
+          className={cn(
+            "line-clamp-2 font-brand font-medium leading-snug text-[#2C2C2A] transition-colors group-hover:text-[#8B5E34]",
+            large ? "text-lg" : "text-[14px] sm:text-[15px]",
+          )}
+        >
+          {product.name}
+        </h3>
+        <div className="mt-auto space-y-1.5">
+          <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className={cn("font-semibold text-[#2C2C2A]", large ? "text-base" : "text-[13px] sm:text-sm")}>
+              {formatRwfPrice(product.price)}
+            </span>
+            {pct > 0 && (
+              <span className="text-xs text-muted-foreground line-through">{formatRwfPrice(product.compare_at_price!)}</span>
+            )}
+          </p>
+          {pct > 0 && (
+            <span className="inline-block rounded-md bg-[#F3E6C8] px-2 py-0.5 text-[11px] font-medium text-[#6B4A1E]">−{pct}% off</span>
+          )}
+        </div>
       </div>
     </Link>
   );
@@ -150,8 +188,8 @@ export function ProductCard({ product, className, large }: { product: ProductCar
 
 export function ProductCardSkeleton() {
   return (
-    <div className="animate-pulse space-y-3">
-      <div className="aspect-square bg-muted" />
+    <div className="animate-pulse space-y-3 rounded-2xl bg-white pb-4">
+      <div className="aspect-square rounded-2xl bg-muted" />
       <div className="h-3 w-1/3 bg-muted" />
       <div className="h-4 w-3/4 bg-muted" />
       <div className="h-4 w-1/2 bg-muted" />
@@ -166,7 +204,7 @@ export function HelpTile({ href }: { href: string }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="flex aspect-square flex-col justify-end gap-3 bg-[#3A2216] p-5 text-[#F7F1E6] sm:p-7"
+      className="flex h-full min-h-[16rem] flex-col justify-end gap-3 rounded-2xl bg-[#3A2216] p-5 text-[#F7F1E6] sm:p-7"
     >
       <p className="font-brand text-[10px] uppercase tracking-[0.3em] text-[#D4AC6A]">Personal shopping</p>
       <p className="font-serif text-xl leading-tight sm:text-2xl">Not sure which set suits your bed?</p>
