@@ -285,6 +285,7 @@ function WishlistTab({ userId }: { userId: string }) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["my-wishlist"] });
+      queryClient.invalidateQueries({ queryKey: ["wishlist-ids"] });
       toast.success("Removed from wishlist");
     },
   });

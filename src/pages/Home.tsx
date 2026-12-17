@@ -1,47 +1,122 @@
 import { Link } from "react-router-dom";
-import { PriceTag } from "@/components/product/VariantPicker";
-import { Button } from "@/components/ui/button";
-import { PublicLayout } from "@/components/layout/PublicLayout";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowRight, Instagram } from "lucide-react";
+import { toast } from "sonner";
+import { PublicLayout } from "@/components/layout/PublicLayout";
 import { getCategoryImage } from "@/lib/categoryImages";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowRight, Star, Truck, Shield, Leaf } from "lucide-react";
 import heroBedroom from "@/assets/hero-bedroom.jpg";
+import lookImage from "@/assets/voucher-bedroom.jpg";
+import giftImage from "@/assets/login-bedroom.jpg";
+import igBedding from "@/assets/categories/bedding.jpg";
+import igThrows from "@/assets/categories/throws-cushions.jpg";
+import igBath from "@/assets/categories/bath-body.jpg";
+import igDecor from "@/assets/categories/home-decor.jpg";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { SEO } from "@/components/SEO";
 import { DEFAULT_SHOP_ADDRESS } from "@/lib/storeAddress";
 import { visibleImages } from "@/lib/utils";
+import { ProductCard, ProductCardSkeleton, formatPrice, type ProductCardData } from "@/components/product/ProductCard";
+import { WhatsAppGlyph, WhatsAppOrderLink } from "@/components/product/WhatsAppActions";
+import { whatsappChatUrl } from "@/lib/whatsapp";
+import { DEFAULT_INSTAGRAM_URL } from "@/components/VisitShopContent";
+
+const PRODUCT_FIELDS =
+  "id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, categories(name)";
+
+const GOLD = "text-[#A9824A]";
+const EYEBROW = "font-brand text-[11px] uppercase tracking-[0.32em]";
+const BTN =
+  "inline-flex items-center justify-center gap-2 px-8 py-4 font-brand text-[11px] font-medium uppercase tracking-[0.26em] transition-colors";
+
+function SectionHead({ eyebrow, title, link }: { eyebrow: string; title: string; link?: { to: string; label: string } }) {
+  return (
+    <div className="mb-8 flex items-end justify-between gap-6 lg:mb-10">
+      <div>
+        <p className={`${EYEBROW} ${GOLD}`}>{eyebrow}</p>
+        <h2 className="mt-2 font-serif text-3xl lg:text-[2.6rem] leading-tight">{title}</h2>
+      </div>
+      {link && (
+        <Link to={link.to} className="shrink-0 border-b border-[#A9824A] pb-1 font-brand text-[11px] uppercase tracking-[0.22em] hover:text-[#A9824A]">
+          {link.label}
+        </Link>
+      )}
+    </div>
+  );
+}
 
 export default function Home() {
   const { content: c } = useWebsiteContent();
-  const { shopEnabled } = useShopEnabled();
+  const { shopEnabled, vouchersEnabled } = useShopEnabled();
+  const instagramUrl = c.social_instagram || DEFAULT_INSTAGRAM_URL;
+  const instagramHandle = "@" + (instagramUrl.replace(/\/+$/, "").split("/").pop() || "dreamnest_rw");
 
-  const { data: featuredProducts } = useQuery({
-    queryKey: ["featured-products"],
+  // Bestsellers: real sales first (paid orders, last 60 days), topped up with Featured.
+  const { data: bestsellers, isLoading: bestsellersLoading } = useQuery({
+    queryKey: ["home-bestsellers"],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data: ranked } = await (supabase.rpc as any)("get_bestseller_ids", { p_days: 60, p_limit: 8 });
+      const ids: string[] = (ranked ?? []).map((r: { product_id: string }) => r.product_id);
+      let sold: ProductCardData[] = [];
+      if (ids.length) {
+        const { data } = await supabase.from("products").select(PRODUCT_FIELDS).in("id", ids).eq("is_active", true).eq("is_online", true);
+        const byId = new Map((data ?? []).map((p: any) => [p.id, p]));
+        sold = ids.map((id) => byId.get(id)).filter(Boolean) as ProductCardData[];
+      }
+      if (sold.length >= 4) return sold.slice(0, 8);
+      const { data: featured } = await supabase
         .from("products")
-        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, categories(name)")
+        .select(PRODUCT_FIELDS)
         .eq("is_active", true)
         .eq("is_online", true)
         .eq("featured", true)
-        .limit(4);
-      return data ?? [];
+        .limit(8);
+      const seen = new Set(sold.map((p) => p.id));
+      const merged = [...sold, ...((featured ?? []) as ProductCardData[]).filter((p) => !seen.has(p.id))];
+      return merged.slice(0, 4);
     },
+    enabled: shopEnabled,
+  });
+
+  // "Shop the look": the first three Featured pieces.
+  const { data: lookProducts } = useQuery({
+    queryKey: ["home-look-products"],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("products")
+        .select(PRODUCT_FIELDS)
+        .eq("is_active", true)
+        .eq("is_online", true)
+        .eq("featured", true)
+        .order("created_at", { ascending: false })
+        .limit(3);
+      return (data ?? []) as ProductCardData[];
+    },
+    enabled: shopEnabled,
   });
 
   const { data: categories } = useQuery({
     queryKey: ["categories"],
     queryFn: async () => {
-      const { data } = await (supabase.from("categories") as any).select("*").eq("is_active", true).limit(6);
+      const { data } = await (supabase.from("categories") as any).select("*").eq("is_active", true).limit(8);
       return data ?? [];
     },
   });
 
-  const formatPrice = (price: number) => {
-    return new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
+  const titleLines = (c.hero_title ?? "Sleep,\nbeautifully.").split("\n");
+
+  const subscribe = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const email = (form.elements.namedItem("email") as HTMLInputElement).value;
+    const { error } = await supabase.from("newsletter_subscribers").insert({ email });
+    if (error && error.code !== "23505") toast.error("Could not subscribe. Please try again.");
+    else toast.success("Welcome to the inner circle.");
+    form.reset();
   };
+
+  const joinWhatsApp = whatsappChatUrl("Hello DreamNest! Please add me to your WhatsApp list for new arrivals and offers.");
 
   return (
     <PublicLayout>
@@ -57,166 +132,230 @@ export default function Home() {
           address: { "@type": "PostalAddress", streetAddress: c.contact_address || DEFAULT_SHOP_ADDRESS, addressLocality: "Kigali", addressCountry: "RW" },
         }}
       />
+
       {/* Hero */}
-      <section className="relative min-h-[70vh] lg:min-h-[80vh] flex items-center overflow-hidden">
+      <section className="relative flex min-h-[78vh] items-end overflow-hidden md:min-h-[82vh] md:items-center">
         <img
           src={heroBedroom}
-          alt="Luxurious bedroom with premium bedding"
+          alt="A DreamNest bedroom with layered premium bedding"
           width={1920}
           height={1080}
-          className="absolute inset-0 w-full h-full object-cover"
+          className="absolute inset-0 h-full w-full object-cover object-[65%_center]"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-background/90 via-background/70 to-transparent" />
-        <div className="container mx-auto px-4 relative z-10">
-          <div className="max-w-2xl space-y-6 animate-fade-in">
-            <p className="text-sm uppercase tracking-[0.2em] text-muted-foreground font-medium">
-              {c.hero_subtitle ?? "Premium Bedding & Home Decor in Kigali, Rwanda"}
-            </p>
-            <h1 className="text-4xl lg:text-6xl font-serif text-foreground leading-tight">
-              {(c.hero_title ?? "Comfort Meets Elegance").split("\n").map((line, i) => (
-                <span key={i}>{i > 0 && <br />}{line}</span>
+        <div className="absolute inset-0 bg-gradient-to-t from-background via-background/85 to-background/10 md:bg-gradient-to-r md:from-background/95 md:via-background/70 md:to-transparent" />
+        <div className="container relative z-10 mx-auto px-4 pb-14 pt-40 md:py-0">
+          <div className="max-w-xl animate-fade-in">
+            <p className={`${EYEBROW} ${GOLD}`}>{c.hero_subtitle ?? "Beddings · Literie · Home Décor"}</p>
+            <h1 className="mt-5 font-serif text-5xl leading-[1.02] text-foreground sm:text-6xl lg:text-7xl">
+              {titleLines.map((line, i) => (
+                <span key={i} className={i > 0 && i === titleLines.length - 1 ? `block italic ${GOLD}` : "block"}>
+                  {line}
+                </span>
               ))}
             </h1>
-            <p className="text-lg text-muted-foreground max-w-lg leading-relaxed">
-              {c.hero_description ?? "Discover handcrafted bedding and decor pieces that transform your home into a sanctuary of warmth and style."}
+            <p className="mt-6 max-w-md text-base font-light leading-relaxed text-foreground/75 sm:text-lg">
+              {c.hero_description ??
+                "Premium bedding and home décor, chosen for Kigali homes. Visit our showroom or order from your sofa."}
             </p>
-            <div className="flex gap-4 pt-2">
-              {shopEnabled && (
-                <Link to="/shop">
-                  <Button size="lg" className="font-medium">
-                    Shop Collection <ArrowRight className="ml-2 h-4 w-4" />
-                  </Button>
+            <div className="mt-9 flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-8">
+              {shopEnabled ? (
+                <Link to="/shop" className={`${BTN} bg-primary text-primary-foreground hover:bg-primary/90`}>
+                  Shop the collection <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
+              ) : (
+                <Link to="/about" className={`${BTN} bg-primary text-primary-foreground hover:bg-primary/90`}>Our story</Link>
               )}
-              <Link to="/about">
-                <Button variant="outline" size="lg" className="font-medium">Our Story</Button>
-              </Link>
+              <a
+                href={whatsappChatUrl("Hello DreamNest! I'd like some help choosing.")}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 text-sm text-foreground/85 hover:text-foreground"
+              >
+                <WhatsAppGlyph className="h-4 w-4 text-[#25D366]" />
+                <span className="border-b border-[#A9824A] pb-0.5">Order on WhatsApp</span>
+              </a>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Features */}
-      <section className="py-12 border-b">
-        <div className="container mx-auto px-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 text-center">
-            <div className="flex flex-col items-center gap-3">
-              <Truck className="h-8 w-8 text-soft-gold" />
-              <h3 className="font-serif text-lg">{c.feature_1_title ?? "Free Delivery across Kigali"}</h3>
-              <p className="text-sm text-muted-foreground">{c.feature_1_desc ?? "Free delivery in Kigali on orders above 50,000 RWF"}</p>
-            </div>
-            <div className="flex flex-col items-center gap-3">
-              <Shield className="h-8 w-8 text-soft-gold" />
-              <h3 className="font-serif text-lg">{c.feature_2_title ?? "Quality Guaranteed"}</h3>
-              <p className="text-sm text-muted-foreground">{c.feature_2_desc ?? "Premium bedding Rwanda trusts — 30-day return policy"}</p>
-            </div>
-            <div className="flex flex-col items-center gap-3">
-              <Leaf className="h-8 w-8 text-soft-gold" />
-              <h3 className="font-serif text-lg">{c.feature_3_title ?? "Sustainably Made"}</h3>
-              <p className="text-sm text-muted-foreground">{c.feature_3_desc ?? "Eco-friendly materials, ethically crafted"}</p>
-            </div>
-          </div>
+      {/* Trust line */}
+      <div className="border-y bg-background">
+        <div className="container mx-auto flex snap-x gap-8 overflow-x-auto px-4 py-4 [scrollbar-width:none] md:justify-center md:gap-12">
+          {["Delivery across Kigali", "Pay with MoMo or cash", "3-day returns", "Showroom in Kigali"].map((t) => (
+            <span key={t} className={`${EYEBROW} shrink-0 snap-start text-[10px] text-muted-foreground`}>
+              <span className={`mr-2 ${GOLD}`}>—</span>
+              {t}
+            </span>
+          ))}
         </div>
-      </section>
+      </div>
 
       {/* Categories */}
       {categories && categories.length > 0 && (
-        <section className="py-20">
+        <section className="py-16 lg:py-24">
           <div className="container mx-auto px-4">
-            <div className="text-center mb-12">
-              <p className="text-sm uppercase tracking-[0.2em] text-muted-foreground mb-3">Browse</p>
-              <h2 className="text-3xl lg:text-4xl font-serif">Shop by Category</h2>
-              <p className="text-muted-foreground mt-3 max-w-2xl mx-auto">
-                From premium bedding and bedroom sets to pillows, storage boxes and home decor — discover pieces curated for homes across Kigali and Rwanda.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4 lg:gap-6">
-              {categories.map((cat: any) => (
-                <Link
-                  key={cat.id}
-                  to={`/shop?category=${cat.slug}`}
-                  className="group relative aspect-[4/3] rounded-lg overflow-hidden bg-linen flex items-end p-6 hover:shadow-lg transition-shadow"
-                >
-                  {getCategoryImage(cat.slug, cat.image_url) && (
-                    <img src={getCategoryImage(cat.slug, cat.image_url)} alt={cat.name} loading="lazy" className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                  )}
-                  <div className="relative z-10 bg-background/90 backdrop-blur-sm rounded-md px-4 py-2">
-                    <h3 className="font-serif text-lg">{cat.name}</h3>
-                  </div>
-                </Link>
-              ))}
+            <SectionHead eyebrow="The collections" title="Shop by room & ritual" link={shopEnabled ? { to: "/shop", label: "View all" } : undefined} />
+            <div
+              className={`-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] md:mx-0 md:grid md:gap-5 md:overflow-visible md:px-0 ${
+                { 1: "md:grid-cols-2", 2: "md:grid-cols-2", 3: "md:grid-cols-3", 5: "md:grid-cols-5", 6: "md:grid-cols-3" }[categories.length as 1 | 2 | 3 | 5 | 6] ?? "md:grid-cols-4"
+              }`}
+            >
+              {categories.map((cat: any, i: number) => {
+                const img = getCategoryImage(cat.slug, cat.image_url);
+                return (
+                  <Link
+                    key={cat.id}
+                    to={shopEnabled ? `/shop?category=${cat.slug}` : "/about"}
+                    className={`group relative aspect-[3/4] w-[62%] shrink-0 snap-start overflow-hidden bg-linen sm:w-[40%] md:w-auto ${categories.length === 6 || categories.length === 3 ? "md:aspect-[4/3]" : ""}`}
+                  >
+                    {img && (
+                      <img src={img} alt={cat.name} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/5 to-transparent" />
+                    <div className="absolute bottom-5 left-5 right-5 text-white">
+                      <p className="font-brand text-[10px] tracking-[0.3em] opacity-80">{String(i + 1).padStart(2, "0")}</p>
+                      <h3 className="mt-1 font-serif text-2xl leading-tight">{cat.name}</h3>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           </div>
         </section>
       )}
 
-      {/* Featured Products */}
+      {/* Bestsellers */}
       {shopEnabled && (
-        <section className="py-20 bg-secondary">
+        <section className="pb-16 lg:pb-24">
           <div className="container mx-auto px-4">
-            <div className="text-center mb-12">
-              <p className="text-sm uppercase tracking-[0.2em] text-muted-foreground mb-3">Curated for You</p>
-              <h2 className="text-3xl lg:text-4xl font-serif">Featured Products</h2>
+            <SectionHead eyebrow="Most loved" title="Bestsellers" link={{ to: "/shop", label: "Shop all" }} />
+            <div className="grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-4 md:gap-x-6">
+              {bestsellersLoading
+                ? [0, 1, 2, 3].map((i) => <ProductCardSkeleton key={i} />)
+                : (bestsellers ?? []).map((p) => <ProductCard key={p.id} product={p} />)}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {featuredProducts && featuredProducts.length > 0 ? (
-                featuredProducts.map((product: any) => (
-                  <Link key={product.id} to={`/product/${product.slug}`} className="group">
-                    <div className="aspect-square rounded-lg overflow-hidden bg-muted mb-4">
-                      {(() => { const v = visibleImages(product); return v[0] ? (
-                        <img src={v[0]} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-muted-foreground font-serif">DreamNest</div>
-                      ); })()}
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-xs text-muted-foreground uppercase tracking-wider">{product.categories?.name}</p>
-                      <h3 className="font-medium text-foreground group-hover:text-soft-gold transition-colors">{product.name}</h3>
-                      <PriceTag size="sm" price={product.price} compareAtPrice={(product as any).compare_at_price} format={formatPrice} />
-                    </div>
-                  </Link>
-                ))
-              ) : (
-                <div className="col-span-full text-center py-12">
-                  <p className="text-muted-foreground font-serif text-lg">New arrivals coming soon</p>
-                  <Link to="/shop"><Button variant="outline" className="mt-4">Browse Shop</Button></Link>
-                </div>
-              )}
-            </div>
-            {featuredProducts && featuredProducts.length > 0 && (
-              <div className="text-center mt-10">
-                <Link to="/shop"><Button variant="outline" size="lg">View All Products <ArrowRight className="ml-2 h-4 w-4" /></Button></Link>
-              </div>
+            {!bestsellersLoading && (bestsellers ?? []).length === 0 && (
+              <p className="py-10 text-center font-serif text-lg text-muted-foreground">New arrivals coming soon</p>
             )}
           </div>
         </section>
       )}
 
-      {/* Newsletter */}
-      <section className="py-20">
-        <div className="container mx-auto px-4 text-center max-w-xl">
-          <h2 className="text-3xl font-serif mb-4">{c.newsletter_title ?? "Stay in the Loop"}</h2>
-          <p className="text-muted-foreground mb-8">{c.newsletter_desc ?? "Subscribe for exclusive offers on premium bedding in Rwanda, new arrivals, and home styling tips from Kigali."}</p>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const form = e.target as HTMLFormElement;
-              const email = (form.elements.namedItem("email") as HTMLInputElement).value;
-              await supabase.from("newsletter_subscribers").insert({ email });
-              form.reset();
-            }}
-            className="flex gap-3"
-          >
+      {/* Shop the look */}
+      {shopEnabled && lookProducts && lookProducts.length > 0 && (
+        <section className="bg-linen py-16 lg:py-24">
+          <div className="container mx-auto grid items-center gap-10 px-4 lg:grid-cols-[1.35fr_1fr] lg:gap-16">
+            <div className="relative overflow-hidden">
+              <img src={lookImage} alt="The DreamNest bedroom" loading="lazy" className="aspect-[4/3] w-full object-cover" />
+            </div>
+            <div>
+              <p className={`${EYEBROW} ${GOLD}`}>Shop the look</p>
+              <h2 className="mt-2 font-serif text-3xl lg:text-[2.6rem] leading-tight">The DreamNest Bedroom</h2>
+              <ul className="mt-6 divide-y divide-foreground/10 border-y border-foreground/10">
+                {lookProducts.map((p) => {
+                  const img = visibleImages(p)[0];
+                  return (
+                    <li key={p.id}>
+                      <Link to={`/product/${p.slug}`} className="group flex items-center gap-4 py-4">
+                        <div className="h-16 w-16 shrink-0 overflow-hidden bg-background">
+                          {img && <img src={img} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-serif text-lg group-hover:text-warm-brown">{p.name}</p>
+                          <p className="text-sm text-muted-foreground">{formatPrice(p.price)}</p>
+                        </div>
+                        <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-1" />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="mt-7 flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-8">
+                <Link to="/shop" className={`${BTN} bg-primary text-primary-foreground hover:bg-primary/90`}>Explore the collection</Link>
+                <WhatsAppOrderLink
+                  kind="cart"
+                  label="ask about this look"
+                  className="mx-0"
+                  lines={lookProducts.map((p) => ({ product_id: p.id, name: p.name, quantity: 1, unit_price: p.price, slug: p.slug }))}
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* eGift band (chocolate & gold) */}
+      {vouchersEnabled && (
+        <section className="py-16 lg:py-24">
+          <div className="container mx-auto px-4">
+            <div className="grid overflow-hidden bg-[#3A2216] text-[#F7F1E6] md:h-[440px] md:grid-cols-2">
+              <img src={giftImage} alt="" aria-hidden="true" loading="lazy" className="h-64 w-full object-cover object-[center_60%] md:h-[440px]" />
+              <div className="flex flex-col justify-center gap-4 p-8 sm:p-12 lg:p-16">
+                <p className={`${EYEBROW} text-[#D4AC6A]`}>The perfect present</p>
+                <h2 className="font-serif text-3xl leading-tight lg:text-[2.6rem]">Give the gift of good sleep</h2>
+                <p className="max-w-sm font-light leading-relaxed text-[#F7F1E6]/75">
+                  A DreamNest eGift Card, delivered instantly. They choose the bedding they will love.
+                </p>
+                <Link to="/egift" className={`${BTN} mt-3 self-start bg-[#D4AC6A] text-[#3A2216] hover:bg-[#E2C17F]`}>
+                  Send an eGift Card
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Instagram */}
+      <section className={vouchersEnabled ? "pb-16 lg:pb-24" : "py-16 lg:py-24"}>
+        <div className="container mx-auto px-4">
+          <div className="mb-8 flex items-end justify-between gap-6 lg:mb-10">
+            <div>
+              <p className={`${EYEBROW} ${GOLD}`}>{instagramHandle} on Instagram</p>
+              <h2 className="mt-2 font-serif text-3xl lg:text-[2.6rem] leading-tight">Life at the nest</h2>
+            </div>
+            <a href={instagramUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 border-b border-[#A9824A] pb-1 font-brand text-[11px] uppercase tracking-[0.22em] hover:text-[#A9824A]">
+              Follow us
+            </a>
+          </div>
+          <a href={instagramUrl} target="_blank" rel="noopener noreferrer" className="grid grid-cols-3 gap-1.5 md:grid-cols-6 md:gap-2">
+            {[igBedding, heroBedroom, igThrows, igBath, lookImage, igDecor].map((src, i) => (
+              <div key={i} className="group relative aspect-square overflow-hidden bg-linen">
+                <img src={src} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                <div className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors group-hover:bg-black/25">
+                  <Instagram className="h-6 w-6 text-white opacity-0 transition-opacity group-hover:opacity-100" />
+                </div>
+              </div>
+            ))}
+          </a>
+        </div>
+      </section>
+
+      {/* Newsletter + WhatsApp list */}
+      <section className="bg-linen py-16 lg:py-24">
+        <div className="container mx-auto max-w-xl px-4 text-center">
+          <p className={`${EYEBROW} ${GOLD}`}>The inner circle</p>
+          <h2 className="mt-3 font-serif text-3xl lg:text-[2.6rem] leading-tight">{c.newsletter_title ?? "First to know, first to choose"}</h2>
+          <p className="mt-4 text-muted-foreground">{c.newsletter_desc ?? "New arrivals and private offers, sent the way you like."}</p>
+          <form onSubmit={subscribe} className="mt-8 flex flex-col gap-3 sm:flex-row">
             <input
               name="email"
               type="email"
-              placeholder="your@email.com"
+              placeholder="Your email"
               required
-              className="flex-1 h-11 rounded-md border border-input bg-background px-4 text-sm"
+              className="h-12 flex-1 border border-foreground/15 bg-background px-4 text-sm outline-none focus:border-foreground/40"
             />
-            <Button type="submit">Subscribe</Button>
+            <button type="submit" className={`${BTN} h-12 bg-primary py-0 text-primary-foreground hover:bg-primary/90`}>Join</button>
           </form>
-          <p className="text-xs text-muted-foreground mt-3">
+          <a
+            href={joinWhatsApp}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-4 inline-flex items-center gap-2 border border-foreground/15 bg-background px-6 py-3 font-brand text-[11px] uppercase tracking-[0.22em] hover:border-foreground/40"
+          >
+            <WhatsAppGlyph className="h-4 w-4 text-[#25D366]" /> Or join on WhatsApp
+          </a>
+          <p className="mt-4 text-xs text-muted-foreground">
             You can <Link to="/unsubscribe" className="underline underline-offset-2">unsubscribe</Link> at any time.
           </p>
         </div>

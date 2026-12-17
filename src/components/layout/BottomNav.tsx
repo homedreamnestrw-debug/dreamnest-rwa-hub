@@ -38,7 +38,7 @@ export function BottomNav() {
         isActive: (p) => p.startsWith("/shop") || p.startsWith("/product/"),
       },
       {
-        to: user ? "/wishlist" : "/auth/login",
+        to: "/wishlist",
         label: "Wishlist",
         icon: Heart,
         isActive: (p) => p === "/wishlist",

@@ -5,6 +5,7 @@ import { PublicLayout } from "@/components/layout/PublicLayout";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/hooks/useCart";
+import { useWishlist } from "@/hooks/useWishlist";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { Heart, Minus, Plus, ShoppingCart, Star } from "lucide-react";
@@ -220,19 +221,8 @@ export default function ProductDetail() {
     navigate("/checkout");
   };
 
-  const addToWishlist = async () => {
-    if (!user) {
-      toast.error("Please sign in to save items");
-      return;
-    }
-    const { error } = await supabase.from("wishlist_items").insert({
-      user_id: user.id,
-      product_id: product!.id,
-    });
-    if (error?.code === "23505") toast.info("Already in your wishlist");
-    else if (error) toast.error("Failed to add to wishlist");
-    else toast.success("Added to wishlist!");
-  };
+  const wishlist = useWishlist();
+  const addToWishlist = () => wishlist.toggle(product!.id);
 
   if (isLoading) {
     return (
@@ -422,8 +412,8 @@ export default function ProductDetail() {
                   ? "Out of Stock"
                   : "Add to Cart"}
               </Button>
-              <Button variant="outline" size="icon" className="h-11 w-11" onClick={addToWishlist}>
-                <Heart className="h-5 w-5" />
+              <Button variant="outline" size="icon" className="h-11 w-11" onClick={addToWishlist} aria-label={wishlist.isSaved(product.id) ? "Remove from wishlist" : "Save to wishlist"}>
+                <Heart className={`h-5 w-5 ${wishlist.isSaved(product.id) ? "fill-[#C17A5A] text-[#C17A5A]" : ""}`} />
               </Button>
             </div>
 
