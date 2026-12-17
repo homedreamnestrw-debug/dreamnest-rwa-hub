@@ -47,8 +47,8 @@ export function Header() {
               <Search className="h-5 w-5" />
             </Button>
             {user && <NotificationBell />}
-            {user && (
-              <Link to="/wishlist" className="hidden md:block">
+            {shopEnabled && (
+              <Link to="/wishlist" className="hidden md:block" aria-label="Wishlist">
                 <Button variant="ghost" size="icon"><Heart className="h-5 w-5" /></Button>
               </Link>
             )}

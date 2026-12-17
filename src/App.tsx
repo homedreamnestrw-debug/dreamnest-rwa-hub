@@ -25,6 +25,7 @@ import NotFound from "./pages/NotFound";
 import Checkout from "./pages/Checkout";
 import OrderConfirmation from "./pages/OrderConfirmation";
 import Account from "./pages/Account";
+import Wishlist from "./pages/Wishlist";
 import Terms from "./pages/Terms";
 import Privacy from "./pages/Privacy";
 import Unsubscribe from "./pages/Unsubscribe";
@@ -92,7 +93,7 @@ const App = () => (
             <Route path="/checkout" element={<Checkout />} />
             <Route path="/order-confirmation/:orderNumber" element={<OrderConfirmation />} />
             <Route path="/account" element={<Account />} />
-            <Route path="/wishlist" element={<Account />} />
+            <Route path="/wishlist" element={<Wishlist />} />
             <Route path="/egift" element={<GiftVouchers />} />
             <Route path="/egift/confirmation/:code" element={<GiftVoucherConfirmation />} />
             {/* Old links (emails, bookmarks) keep working */}

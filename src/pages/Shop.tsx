@@ -1,17 +1,29 @@
-import { useState } from "react";
-import { PriceTag } from "@/components/product/VariantPicker";
-import { Link, useSearchParams } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { Search, SlidersHorizontal, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PublicLayout } from "@/components/layout/PublicLayout";
-import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
-import { Search } from "lucide-react";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
 import { useShopEnabled } from "@/hooks/useShopEnabled";
-import { visibleImages } from "@/lib/utils";
 import { ComingSoon } from "@/components/layout/ComingSoon";
 import { SEO } from "@/components/SEO";
+import { cn } from "@/lib/utils";
+import { ProductCard, ProductCardSkeleton, type ProductCardData } from "@/components/product/ProductCard";
+
+const PRICE_BANDS = [
+  { id: "all", label: "Any price", min: 0, max: Infinity },
+  { id: "u25", label: "Under RWF 25,000", min: 0, max: 25000 },
+  { id: "25-75", label: "RWF 25,000 – 75,000", min: 25000, max: 75000 },
+  { id: "75-150", label: "RWF 75,000 – 150,000", min: 75000, max: 150000 },
+  { id: "150+", label: "Over RWF 150,000", min: 150000, max: Infinity },
+] as const;
+
+type PriceBand = (typeof PRICE_BANDS)[number]["id"];
+
+const CHIP = "shrink-0 border px-4 py-2 font-brand text-[11px] uppercase tracking-[0.18em] transition-colors";
 
 export default function Shop() {
   const { shopEnabled, isLoading: shopLoading } = useShopEnabled();
@@ -19,6 +31,8 @@ export default function Shop() {
   const categorySlug = searchParams.get("category");
   const [search, setSearch] = useState(searchParams.get("search") ?? "");
   const [sortBy, setSortBy] = useState("newest");
+  const [priceBand, setPriceBand] = useState<PriceBand>("all");
+  const [inStockOnly, setInStockOnly] = useState(false);
 
   const { data: categories } = useQuery({
     queryKey: ["categories"],
@@ -50,12 +64,19 @@ export default function Shop() {
       else if (sortBy === "name") query = query.order("name");
 
       const { data } = await query;
-      return data ?? [];
+      return (data ?? []) as (ProductCardData & { category_id: string })[];
     },
   });
 
-  const formatPrice = (price: number) =>
-    new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
+  const band = PRICE_BANDS.find((b) => b.id === priceBand)!;
+  const shown = useMemo(
+    () =>
+      (products ?? []).filter(
+        (p) => p.price >= band.min && p.price < band.max && (!inStockOnly || (p.stock_quantity ?? 0) > 0),
+      ),
+    [products, band, inStockOnly],
+  );
+  const filtersActive = priceBand !== "all" || inStockOnly;
 
   if (!shopLoading && !shopEnabled) return <ComingSoon />;
 
@@ -68,90 +89,139 @@ export default function Shop() {
     : "Shop bedding Kigali — premium bedding Rwanda, bedroom sets Kigali, pillows, storage boxes and home decor delivered across Rwanda.";
   const seoKeywords = "bedding Kigali, premium bedding Rwanda, home decor Rwanda, home decor Kigali, bedroom sets Kigali, pillows Kigali, storage box Kigali";
 
+  const clearAll = () => {
+    setSearch("");
+    setPriceBand("all");
+    setInStockOnly(false);
+    setSearchParams({});
+  };
+
+  const filterPanel = (
+    <div className="space-y-8">
+      <div>
+        <p className="mb-3 font-brand text-[11px] uppercase tracking-[0.24em] text-muted-foreground">Price</p>
+        <div className="flex flex-col gap-2">
+          {PRICE_BANDS.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => setPriceBand(b.id)}
+              className={cn("flex items-center justify-between border px-4 py-3 text-left text-sm", priceBand === b.id ? "border-foreground" : "border-border")}
+            >
+              {b.label}
+              {priceBand === b.id && <span className="h-1.5 w-1.5 rounded-full bg-foreground" />}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="flex items-center justify-between border-t pt-6 text-sm">
+        In stock only
+        <Switch checked={inStockOnly} onCheckedChange={setInStockOnly} />
+      </label>
+      {filtersActive && (
+        <button type="button" onClick={() => { setPriceBand("all"); setInStockOnly(false); }} className="text-sm underline underline-offset-4">
+          Clear filters
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <PublicLayout>
       <SEO title={seoTitle} description={seoDesc} keywords={seoKeywords} />
-      <div className="container mx-auto px-4 py-10">
-        {/* Header */}
-        <div className="mb-10">
-          <h1 className="text-3xl lg:text-4xl font-serif mb-2">
-            {categorySlug ? categories?.find((c: any) => c.slug === categorySlug)?.name ?? "Shop" : "Shop All"}
-          </h1>
-          <p className="text-muted-foreground max-w-2xl">
-            Explore our curated collection of premium bedding in Kigali — bedroom sets, pillows, storage boxes and home decor delivered across Rwanda.
-          </p>
-        </div>
 
-        {/* Filters */}
-        <div className="flex flex-col md:flex-row gap-4 mb-8">
-          <div className="relative flex-1 max-w-sm">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input placeholder="Search products..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+      {/* Title */}
+      <div className="container mx-auto px-4 pt-6 pb-5 sm:pt-10 lg:pt-14">
+        <p className="font-brand text-[11px] uppercase tracking-[0.32em] text-[#A9824A]">The collection</p>
+        <h1 className="mt-2 font-serif text-3xl sm:text-4xl lg:text-5xl">{currentCategoryName ?? "Shop all"}</h1>
+        <p className="mt-3 hidden max-w-2xl text-muted-foreground sm:block">
+          Premium bedding and home décor, chosen for Kigali homes. Delivered across Rwanda, or ready to see in our showroom.
+        </p>
+      </div>
+
+      {/* Sticky category chips */}
+      <div className="sticky top-20 z-30 border-y bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:top-24">
+        <div className="container mx-auto flex gap-2 overflow-x-auto px-4 py-3 [scrollbar-width:none]">
+          <button type="button" onClick={() => setSearchParams({})} className={cn(CHIP, !categorySlug ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:border-foreground/40")}>
+            All
+          </button>
+          {categories?.map((cat: any) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setSearchParams({ category: cat.slug })}
+              className={cn(CHIP, categorySlug === cat.slug ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:border-foreground/40")}
+            >
+              {cat.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="container mx-auto px-4 py-6 lg:py-8">
+        {/* Toolbar */}
+        <div className="mb-6 flex flex-wrap items-center gap-3 lg:mb-8">
+          <div className="relative order-last w-full sm:order-none sm:w-64">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              placeholder="Search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-10 w-full border border-border bg-background pl-9 pr-8 text-sm outline-none focus:border-foreground/40"
+            />
+            {search && (
+              <button type="button" aria-label="Clear search" onClick={() => setSearch("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground">
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
-          <div className="flex gap-3 flex-wrap">
-            <Button variant={!categorySlug ? "default" : "outline"} size="sm" onClick={() => setSearchParams({})}>All</Button>
-            {categories?.map((cat: any) => (
-              <Button
-                key={cat.id}
-                variant={categorySlug === cat.slug ? "default" : "outline"}
-                size="sm"
-                onClick={() => setSearchParams({ category: cat.slug })}
-              >
-                {cat.name}
-              </Button>
-            ))}
-          </div>
+
+          <Sheet>
+            <SheetTrigger asChild>
+              <button type="button" className="inline-flex h-10 items-center gap-2 border border-border px-4 font-brand text-[11px] uppercase tracking-[0.2em] hover:border-foreground/40">
+                <SlidersHorizontal className="h-3.5 w-3.5" /> Filter{filtersActive ? " •" : ""}
+              </button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-[88vw] max-w-sm">
+              <SheetHeader>
+                <SheetTitle className="font-serif text-2xl font-normal">Filter</SheetTitle>
+              </SheetHeader>
+              <div className="mt-8">{filterPanel}</div>
+            </SheetContent>
+          </Sheet>
+
+          <p className="ml-auto font-brand text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
+            {isLoading ? "" : `${shown.length} ${shown.length === 1 ? "piece" : "pieces"}`}
+          </p>
+
           <Select value={sortBy} onValueChange={setSortBy}>
-            <SelectTrigger className="w-[160px]">
-              <SelectValue placeholder="Sort by" />
+            <SelectTrigger className="h-10 w-[150px] rounded-none font-brand text-[11px] uppercase tracking-[0.16em]">
+              <SelectValue placeholder="Sort" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="newest">Newest</SelectItem>
-              <SelectItem value="price_asc">Price: Low → High</SelectItem>
-              <SelectItem value="price_desc">Price: High → Low</SelectItem>
+              <SelectItem value="price_asc">Price: low to high</SelectItem>
+              <SelectItem value="price_desc">Price: high to low</SelectItem>
               <SelectItem value="name">Name</SelectItem>
             </SelectContent>
           </Select>
         </div>
 
-        {/* Products Grid */}
+        {/* Grid: 2 columns on phones */}
         {isLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-              <div key={i} className="animate-pulse space-y-4">
-                <div className="aspect-square bg-muted rounded-lg" />
-                <div className="h-4 bg-muted rounded w-3/4" />
-                <div className="h-4 bg-muted rounded w-1/2" />
-              </div>
-            ))}
+          <div className="grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-3 md:gap-x-6 lg:grid-cols-4">
+            {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => <ProductCardSkeleton key={i} />)}
           </div>
-        ) : products && products.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {products.map((product: any) => (
-              <Link key={product.id} to={`/product/${product.slug}`} className="group">
-                <div className="aspect-square rounded-lg overflow-hidden bg-muted mb-4">
-                  {(() => { const v = visibleImages(product); return v[0] ? (
-                    <img src={v[0]} alt={product.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-muted-foreground font-serif text-lg">DreamNest</div>
-                  ); })()}
-                </div>
-                <div className="space-y-1">
-                  <p className="text-xs text-muted-foreground uppercase tracking-wider">{product.categories?.name}</p>
-                  <h3 className="font-medium group-hover:text-soft-gold transition-colors">{product.name}</h3>
-                  <PriceTag size="sm" price={product.price} compareAtPrice={(product as any).compare_at_price} format={formatPrice} />
-                  {product.stock_quantity <= product.low_stock_threshold && product.stock_quantity > 0 && (
-                    <p className="text-xs text-destructive">Low stock</p>
-                  )}
-                  {product.stock_quantity <= 0 && <p className="text-xs text-destructive">Out of stock</p>}
-                </div>
-              </Link>
-            ))}
+        ) : shown.length > 0 ? (
+          <div className="grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-3 md:gap-x-6 lg:grid-cols-4">
+            {shown.map((product) => <ProductCard key={product.id} product={product} />)}
           </div>
         ) : (
-          <div className="text-center py-20">
-            <p className="font-serif text-xl text-muted-foreground">No products found</p>
-            <Button variant="outline" className="mt-4" onClick={() => { setSearch(""); setSearchParams({}); }}>Clear Filters</Button>
+          <div className="py-20 text-center">
+            <p className="font-serif text-2xl text-muted-foreground">Nothing found</p>
+            <button type="button" onClick={clearAll} className="mt-5 border border-foreground px-6 py-3 font-brand text-[11px] uppercase tracking-[0.22em]">
+              Clear filters
+            </button>
           </div>
         )}
       </div>
