@@ -18,6 +18,7 @@ import {
   CreditCard,
   CalendarDays,
   Megaphone,
+  MessageCircle,
 } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useLocation } from "react-router-dom";
@@ -51,6 +52,7 @@ const studioItems: NavItem[] = [
 const salesItems: NavItem[] = [
   { title: "POS Terminal", url: "/admin/pos", icon: Monitor, visibility: "both" },
   { title: "Orders", url: "/admin/orders", icon: ShoppingCart, visibility: "both" },
+  { title: "WhatsApp Orders", url: "/admin/whatsapp-orders", icon: MessageCircle, visibility: "both" },
   { title: "Invoices", url: "/admin/invoices", icon: FileText, visibility: "both" },
   { title: "Gift Vouchers", url: "/admin/gift-vouchers", icon: Gift, visibility: "both" },
 ];
