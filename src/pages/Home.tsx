@@ -24,7 +24,7 @@ import { whatsappChatUrl } from "@/lib/whatsapp";
 import { DEFAULT_INSTAGRAM_URL } from "@/components/VisitShopContent";
 
 const PRODUCT_FIELDS =
-  "id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, variant_attributes, categories(name)";
+  "id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, variant_attributes, created_at, categories(name)";
 
 const GOLD = "text-[#A9824A]";
 const EYEBROW = "font-brand text-[11px] uppercase tracking-[0.32em]";

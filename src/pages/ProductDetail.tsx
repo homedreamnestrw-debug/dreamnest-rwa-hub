@@ -1,4 +1,5 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
+import { formatRwfPrice } from "@/lib/money";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { PublicLayout } from "@/components/layout/PublicLayout";
@@ -143,7 +144,7 @@ export default function ProductDetail() {
 
 
   const formatPrice = (price: number) =>
-    new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
+    formatRwfPrice(price);
 
   const addToCart = async () => {
     if (!product) return;
@@ -358,7 +359,7 @@ export default function ProductDetail() {
               {product.categories && (
                 <p className="text-sm uppercase tracking-[0.15em] text-muted-foreground mb-2">{product.categories.name}</p>
               )}
-              <h1 className="text-3xl lg:text-4xl font-serif">{product.name}</h1>
+              <h1 className="font-brand text-3xl font-normal leading-tight lg:text-4xl">{product.name}</h1>
             </div>
 
             {avgRating && (

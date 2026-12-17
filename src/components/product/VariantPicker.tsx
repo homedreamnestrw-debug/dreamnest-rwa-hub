@@ -190,7 +190,7 @@ export function PriceTag({ price, compareAtPrice, format, size = "lg", className
 
   return (
     <div className={cn("flex flex-wrap items-baseline", lg ? "gap-x-3 gap-y-1" : "gap-x-2", className)}>
-      <p className={cn("font-serif", lg ? "text-3xl" : "text-lg")}>{format(price)}</p>
+      <p className={cn("font-brand font-medium", lg ? "text-3xl" : "text-lg")}>{format(price)}</p>
       {pct > 0 && (
         <>
           <p className={cn("text-muted-foreground line-through", lg ? "text-lg" : "text-xs")}>{format(compareAtPrice!)}</p>

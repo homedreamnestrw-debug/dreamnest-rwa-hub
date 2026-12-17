@@ -49,7 +49,7 @@ export default function Shop() {
     queryFn: async () => {
       let query = supabase
         .from("products")
-        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, category_id, variant_attributes, categories(name, slug)")
+        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, category_id, variant_attributes, created_at, categories(name, slug)")
         .eq("is_active", true)
         .eq("is_online", true);
 

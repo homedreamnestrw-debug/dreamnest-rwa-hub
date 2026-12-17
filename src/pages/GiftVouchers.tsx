@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { formatRwfPrice } from "@/lib/money";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { PublicLayout } from "@/components/layout/PublicLayout";
@@ -22,7 +23,7 @@ const MESSAGE_MAX = 200;
 const isValidEmail = (v: string) => !v.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
 const formatPrice = (price: number) =>
-  new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
+  formatRwfPrice(price);
 
 type StepId = 1 | 2 | 3 | 4;
 

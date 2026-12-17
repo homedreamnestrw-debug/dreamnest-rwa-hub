@@ -1,4 +1,5 @@
 import { escapeHtml } from "@/lib/escapeHtml";
+import { formatRwfPrice } from "@/lib/money";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -118,7 +119,7 @@ export default function Checkout() {
   };
 
   const formatPrice = (price: number) =>
-    new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
+    formatRwfPrice(price);
 
   const paymentMethods: { value: PaymentMethod; label: string; icon: React.ReactNode }[] = [
     { value: "mtn_momo", label: "MoMo (Mobile Money)", icon: <Smartphone className="h-4 w-4" /> },
