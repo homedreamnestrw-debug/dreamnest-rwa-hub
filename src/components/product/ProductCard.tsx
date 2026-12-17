@@ -53,7 +53,6 @@ export function ProductCard({ product, className, large }: { product: ProductCar
     product.stock_quantity <= product.low_stock_threshold;
   const isNew =
     !!product.created_at && Date.now() - new Date(product.created_at).getTime() < NEW_FOR_DAYS * 24 * 60 * 60 * 1000;
-  const options = hasOptions(product);
   const pct = discountPercent(product.price, product.compare_at_price ?? null);
 
   return (
@@ -172,7 +171,6 @@ export function ProductCard({ product, className, large }: { product: ProductCar
         <div className="mt-auto space-y-1.5">
           <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className={cn("font-semibold text-[#2C2C2A]", large ? "text-base" : "text-[13px] sm:text-sm")}>
-              {options && <span className="font-normal text-muted-foreground">From </span>}
               {formatRwfPrice(product.price)}
             </span>
             {pct > 0 && (
