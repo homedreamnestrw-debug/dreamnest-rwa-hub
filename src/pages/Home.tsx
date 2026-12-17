@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Instagram } from "lucide-react";
-import { toast } from "sonner";
+import { ArrowRight, Instagram, MapPin, MessageCircle, Truck } from "lucide-react";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { getCategoryImage } from "@/lib/categoryImages";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,7 +16,7 @@ import igBasket from "@/assets/showroom/ig-basket.jpg";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { SEO } from "@/components/SEO";
-import { DEFAULT_SHOP_ADDRESS } from "@/lib/storeAddress";
+import { DEFAULT_SHOP_ADDRESS, mapsSearchUrl } from "@/lib/storeAddress";
 import { visibleImages } from "@/lib/utils";
 import { ProductCard, ProductCardSkeleton, formatPrice, type ProductCardData } from "@/components/product/ProductCard";
 import { WhatsAppGlyph, WhatsAppOrderLink } from "@/components/product/WhatsAppActions";
@@ -25,7 +24,7 @@ import { whatsappChatUrl } from "@/lib/whatsapp";
 import { DEFAULT_INSTAGRAM_URL } from "@/components/VisitShopContent";
 
 const PRODUCT_FIELDS =
-  "id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, categories(name)";
+  "id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, variant_attributes, categories(name)";
 
 const GOLD = "text-[#A9824A]";
 const EYEBROW = "font-brand text-[11px] uppercase tracking-[0.32em]";
@@ -108,18 +107,6 @@ export default function Home() {
 
   const titleLines = (c.hero_title ?? "Sleep,\nbeautifully.").split("\n");
 
-  const subscribe = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const email = (form.elements.namedItem("email") as HTMLInputElement).value;
-    const { error } = await supabase.from("newsletter_subscribers").insert({ email });
-    if (error && error.code !== "23505") toast.error("Could not subscribe. Please try again.");
-    else toast.success("Welcome to the inner circle.");
-    form.reset();
-  };
-
-  const joinWhatsApp = whatsappChatUrl("Hello DreamNest! Please add me to your WhatsApp list for new arrivals and offers.");
-
   return (
     <PublicLayout>
       <SEO
@@ -182,17 +169,39 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Trust line */}
-      <div className="border-y bg-background">
-        <div className="container mx-auto flex snap-x gap-8 overflow-x-auto px-4 py-4 [scrollbar-width:none] md:justify-center md:gap-12">
-          {["Delivery across Kigali", "Pay with MoMo or cash", "3-day returns", "Showroom in Kigali"].map((t) => (
-            <span key={t} className={`${EYEBROW} shrink-0 snap-start text-[10px] text-muted-foreground`}>
-              <span className={`mr-2 ${GOLD}`}>—</span>
-              {t}
-            </span>
+      {/* Service promises: practical details, quietly styled */}
+      <section className="border-y bg-background">
+        <div className="container mx-auto grid divide-y px-4 md:grid-cols-3 md:divide-x md:divide-y-0">
+          {[
+            { icon: Truck, title: "Delivery across Kigali", text: "Pay with MoMo or cash. Returns within 3 days of delivery.", link: null },
+            {
+              icon: MapPin,
+              title: "Visit the showroom",
+              text: c.contact_address || DEFAULT_SHOP_ADDRESS,
+              link: { href: mapsSearchUrl(c.contact_address || DEFAULT_SHOP_ADDRESS), label: "Get directions" },
+            },
+            {
+              icon: MessageCircle,
+              title: "Help choosing",
+              text: "Tell us your bed size and style. We'll suggest the right set on WhatsApp.",
+              link: { href: whatsappChatUrl("Hello DreamNest! Could you help me choose? My bed size is: "), label: "Chat with us" },
+            },
+          ].map(({ icon: Icon, title, text, link }) => (
+            <div key={title} className="flex gap-4 py-6 md:px-8 md:first:pl-0 md:last:pr-0">
+              <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[#A9824A]" strokeWidth={1.4} />
+              <div>
+                <h3 className="font-serif text-lg">{title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{text}</p>
+                {link && (
+                  <a href={link.href} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block border-b border-[#A9824A] pb-0.5 font-brand text-[10px] uppercase tracking-[0.22em]">
+                    {link.label}
+                  </a>
+                )}
+              </div>
+            </div>
           ))}
         </div>
-      </div>
+      </section>
 
       {/* Categories */}
       {categories && categories.length > 0 && (
@@ -334,35 +343,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Newsletter + WhatsApp list */}
-      <section className="bg-linen py-16 lg:py-24">
-        <div className="container mx-auto max-w-xl px-4 text-center">
-          <p className={`${EYEBROW} ${GOLD}`}>The inner circle</p>
-          <h2 className="mt-3 font-serif text-3xl lg:text-[2.6rem] leading-tight">{c.newsletter_title ?? "First to know, first to choose"}</h2>
-          <p className="mt-4 text-muted-foreground">{c.newsletter_desc ?? "New arrivals and private offers, sent the way you like."}</p>
-          <form onSubmit={subscribe} className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <input
-              name="email"
-              type="email"
-              placeholder="Your email"
-              required
-              className="h-12 flex-1 border border-foreground/15 bg-background px-4 text-sm outline-none focus:border-foreground/40"
-            />
-            <button type="submit" className={`${BTN} h-12 bg-primary py-0 text-primary-foreground hover:bg-primary/90`}>Join</button>
-          </form>
-          <a
-            href={joinWhatsApp}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-4 inline-flex items-center gap-2 border border-foreground/15 bg-background px-6 py-3 font-brand text-[11px] uppercase tracking-[0.22em] hover:border-foreground/40"
-          >
-            <WhatsAppGlyph className="h-4 w-4 text-[#25D366]" /> Or join on WhatsApp
-          </a>
-          <p className="mt-4 text-xs text-muted-foreground">
-            You can <Link to="/unsubscribe" className="underline underline-offset-2">unsubscribe</Link> at any time.
-          </p>
-        </div>
-      </section>
     </PublicLayout>
   );
 }

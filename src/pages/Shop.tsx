@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Search, SlidersHorizontal, X, LayoutGrid, Square } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,7 +11,8 @@ import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { ComingSoon } from "@/components/layout/ComingSoon";
 import { SEO } from "@/components/SEO";
 import { cn } from "@/lib/utils";
-import { ProductCard, ProductCardSkeleton, type ProductCardData } from "@/components/product/ProductCard";
+import { ProductCard, ProductCardSkeleton, HelpTile, type ProductCardData } from "@/components/product/ProductCard";
+import { whatsappChatUrl } from "@/lib/whatsapp";
 
 const PRICE_BANDS = [
   { id: "all", label: "Any price", min: 0, max: Infinity },
@@ -33,6 +34,7 @@ export default function Shop() {
   const [sortBy, setSortBy] = useState("newest");
   const [priceBand, setPriceBand] = useState<PriceBand>("all");
   const [inStockOnly, setInStockOnly] = useState(false);
+  const [large, setLarge] = useState(false);
 
   const { data: categories } = useQuery({
     queryKey: ["categories"],
@@ -47,7 +49,7 @@ export default function Shop() {
     queryFn: async () => {
       let query = supabase
         .from("products")
-        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, category_id, categories(name, slug)")
+        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, category_id, variant_attributes, categories(name, slug)")
         .eq("is_active", true)
         .eq("is_online", true);
 
@@ -194,6 +196,15 @@ export default function Shop() {
             {isLoading ? "" : `${shown.length} ${shown.length === 1 ? "piece" : "pieces"}`}
           </p>
 
+          <div className="flex h-10 items-center border border-border" role="group" aria-label="Photo size">
+            <button type="button" aria-label="More pieces per row" aria-pressed={!large} onClick={() => setLarge(false)} className={cn("flex h-full w-10 items-center justify-center", !large ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>
+              <LayoutGrid className="h-4 w-4" />
+            </button>
+            <button type="button" aria-label="Larger photos" aria-pressed={large} onClick={() => setLarge(true)} className={cn("flex h-full w-10 items-center justify-center", large ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>
+              <Square className="h-4 w-4" />
+            </button>
+          </div>
+
           <Select value={sortBy} onValueChange={setSortBy}>
             <SelectTrigger className="h-10 w-[150px] rounded-none font-brand text-[11px] uppercase tracking-[0.16em]">
               <SelectValue placeholder="Sort" />
@@ -213,8 +224,13 @@ export default function Shop() {
             {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => <ProductCardSkeleton key={i} />)}
           </div>
         ) : shown.length > 0 ? (
-          <div className="grid grid-cols-2 gap-x-3 gap-y-8 md:grid-cols-3 md:gap-x-6 lg:grid-cols-4">
-            {shown.map((product) => <ProductCard key={product.id} product={product} />)}
+          <div className={cn("grid gap-x-3 gap-y-8 md:gap-x-6", large ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 lg:gap-x-8" : "grid-cols-2 md:grid-cols-3 lg:grid-cols-4")}>
+            {shown.map((product, i) => (
+              <Fragment key={product.id}>
+                <ProductCard product={product} large={large} />
+                {i === 6 && shown.length > 8 && <HelpTile href={whatsappChatUrl("Hello DreamNest! Could you help me choose? My bed size is: ")} />}
+              </Fragment>
+            ))}
           </div>
         ) : (
           <div className="py-20 text-center">

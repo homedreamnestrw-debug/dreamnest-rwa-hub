@@ -1,5 +1,7 @@
-import { Link } from "react-router-dom";
-import { Heart } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Heart, ShoppingBag } from "lucide-react";
+import { toast } from "sonner";
+import { useCart } from "@/hooks/useCart";
 import { cn, visibleImages } from "@/lib/utils";
 import { PriceTag } from "@/components/product/VariantPicker";
 import { ShareButton } from "@/components/product/WhatsAppActions";
@@ -17,14 +19,20 @@ export interface ProductCardData {
   stock_quantity?: number | null;
   low_stock_threshold?: number | null;
   categories?: { name: string } | null;
+  variant_attributes?: unknown;
 }
 
 export const formatPrice = (price: number) =>
   new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
 
 /** Boutique product card: tall photo, second photo on hover, heart + share, sold-out veil. */
-export function ProductCard({ product, className }: { product: ProductCardData; className?: string }) {
+const hasOptions = (p: ProductCardData) =>
+  !!p.variant_attributes && typeof p.variant_attributes === "object" && Object.keys(p.variant_attributes as object).length > 0;
+
+export function ProductCard({ product, className, large }: { product: ProductCardData; className?: string; large?: boolean }) {
   const { isSaved, toggle } = useWishlist();
+  const { addItem } = useCart();
+  const navigate = useNavigate();
   const imgs = visibleImages(product);
   const saved = isSaved(product.id);
   const soldOut = product.stock_quantity != null && product.stock_quantity <= 0;
@@ -86,6 +94,31 @@ export function ProductCard({ product, className }: { product: ProductCardData; 
           />
         </div>
 
+        {!soldOut && (
+          <button
+            type="button"
+            aria-label={hasOptions(product) ? `Choose options for ${product.name}` : `Add ${product.name} to cart`}
+            onClick={async (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (hasOptions(product)) {
+                navigate(`/product/${product.slug}`);
+                return;
+              }
+              const added = await addItem(
+                { id: product.id, name: product.name, price: product.price, slug: product.slug, images: imgs, stock_quantity: product.stock_quantity ?? 0 },
+                1,
+              );
+              if (added) toast.success(`${product.name} added to your cart`, { action: { label: "View cart", onClick: () => navigate("/cart") } });
+            }}
+            className="absolute bottom-2.5 right-2.5 flex h-9 items-center gap-1.5 rounded-full bg-[#3A2216]/90 px-3 text-[#F7F1E6] shadow-sm backdrop-blur transition hover:bg-[#3A2216]"
+          >
+            <ShoppingBag className="h-4 w-4" />
+            <span className={cn("font-brand text-[10px] uppercase tracking-[0.18em]", large ? "inline" : "hidden md:inline")}>
+              {hasOptions(product) ? "Options" : "Add"}
+            </span>
+          </button>
+        )}
         {soldOut && (
           <div className="absolute inset-x-0 bottom-0 bg-[#2C2C2A]/75 py-1.5 text-center font-brand text-[10px] uppercase tracking-[0.28em] text-white">
             Sold out
@@ -102,7 +135,7 @@ export function ProductCard({ product, className }: { product: ProductCardData; 
         {product.categories?.name && (
           <p className="font-brand text-[10px] uppercase tracking-[0.24em] text-muted-foreground">{product.categories.name}</p>
         )}
-        <h3 className="font-serif text-base leading-snug sm:text-lg group-hover:text-warm-brown transition-colors">{product.name}</h3>
+        <h3 className={cn("font-serif leading-snug group-hover:text-warm-brown transition-colors", large ? "text-xl" : "text-base sm:text-lg")}>{product.name}</h3>
         <PriceTag size="sm" price={product.price} compareAtPrice={product.compare_at_price ?? null} format={formatPrice} />
       </div>
     </Link>
@@ -117,5 +150,22 @@ export function ProductCardSkeleton() {
       <div className="h-4 w-3/4 bg-muted" />
       <div className="h-4 w-1/2 bg-muted" />
     </div>
+  );
+}
+
+/** A quiet "help choosing" tile that sits inside the product grid. */
+export function HelpTile({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex aspect-[4/5] flex-col justify-end gap-3 bg-[#3A2216] p-5 text-[#F7F1E6] sm:p-7"
+    >
+      <p className="font-brand text-[10px] uppercase tracking-[0.3em] text-[#D4AC6A]">Personal shopping</p>
+      <p className="font-serif text-xl leading-tight sm:text-2xl">Not sure which set suits your bed?</p>
+      <p className="text-xs font-light leading-relaxed text-[#F7F1E6]/75 sm:text-sm">Send us your bed size on WhatsApp and we'll suggest the right pieces.</p>
+      <span className="mt-1 border-b border-[#D4AC6A] self-start pb-0.5 font-brand text-[10px] uppercase tracking-[0.22em]">Ask on WhatsApp</span>
+    </a>
   );
 }
