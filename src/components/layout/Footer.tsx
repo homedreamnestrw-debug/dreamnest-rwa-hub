@@ -18,7 +18,7 @@ const TikTokIcon = ({ className }: { className?: string }) => (
 
 const CAPS = "font-brand text-[11px] uppercase tracking-[0.26em]";
 
-function FooterNewsletter({ title, desc }: { title?: string; desc?: string }) {
+function FooterNewsletter({ title }: { title?: string }) {
   const subscribe = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
@@ -31,42 +31,36 @@ function FooterNewsletter({ title, desc }: { title?: string; desc?: string }) {
   const joinWhatsApp = whatsappChatUrl("Hello DreamNest! Please add me to your WhatsApp list for new arrivals and offers.");
 
   return (
-    <div className="grid gap-8 border-b border-primary-foreground/15 pb-12 mb-12 lg:grid-cols-2 lg:items-center lg:gap-16">
+    <div className="max-w-xs space-y-3">
       <div>
-        <p className={`${CAPS} text-[#D4AC6A]`}>The inner circle</p>
-        <h3 className="mt-2 font-serif text-3xl leading-tight">{title ?? "Stay in the Loop"}</h3>
-        <p className="mt-3 text-sm text-primary-foreground/70">
-          {desc ?? "New arrivals, private offers and styling ideas, sent the way you like."}
-        </p>
+        <p className="font-serif text-base">{title ?? "Stay in the Loop"}</p>
+        <p className="text-xs text-primary-foreground/60">New arrivals and private offers.</p>
       </div>
-      <div>
-        <form onSubmit={subscribe} className="flex flex-col gap-3 sm:flex-row">
-          <input
-            name="email"
-            type="email"
-            placeholder="Your email"
-            required
-            aria-label="Your email"
-            className="h-12 flex-1 border border-primary-foreground/25 bg-transparent px-4 text-sm text-primary-foreground placeholder:text-primary-foreground/50 outline-none focus:border-[#D4AC6A]"
-          />
-          <button type="submit" className={`${CAPS} h-12 whitespace-nowrap bg-[#D4AC6A] px-8 font-medium text-[#3A2216] transition-colors hover:bg-[#E2C07F]`}>
-            Join
-          </button>
-        </form>
-        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-          <a
-            href={joinWhatsApp}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`${CAPS} inline-flex items-center gap-2 text-primary-foreground/85 underline-offset-4 hover:underline`}
-          >
-            <WhatsAppGlyph className="h-4 w-4 text-[#25D366]" /> Or join on WhatsApp
-          </a>
-          <span className="text-xs text-primary-foreground/50">
-            You can <Link to="/unsubscribe" className="underline underline-offset-2">unsubscribe</Link> at any time.
-          </span>
-        </div>
-      </div>
+      <form onSubmit={subscribe} className="flex">
+        <input
+          name="email"
+          type="email"
+          placeholder="Your email"
+          required
+          aria-label="Your email"
+          className="h-10 min-w-0 flex-1 border border-r-0 border-primary-foreground/25 bg-transparent px-3 text-sm text-primary-foreground placeholder:text-primary-foreground/45 outline-none focus:border-[#D4AC6A]"
+        />
+        <button type="submit" className={`${CAPS} h-10 whitespace-nowrap bg-[#D4AC6A] px-4 font-medium text-[#3A2216] transition-colors hover:bg-[#E2C07F]`}>
+          Join
+        </button>
+      </form>
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-primary-foreground/55">
+        <a
+          href={joinWhatsApp}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 text-primary-foreground/80 underline-offset-4 hover:underline"
+        >
+          <WhatsAppGlyph className="h-3.5 w-3.5 text-[#25D366]" /> Join on WhatsApp
+        </a>
+        <span>·</span>
+        <Link to="/unsubscribe" className="underline-offset-2 hover:underline">Unsubscribe</Link>
+      </p>
     </div>
   );
 }
@@ -79,11 +73,11 @@ export function Footer() {
   return (
     <footer className="bg-primary text-primary-foreground">
       <div className="container mx-auto px-4 py-16">
-        <FooterNewsletter title={c.newsletter_title} desc={c.newsletter_desc} />
         <div className="grid grid-cols-1 md:grid-cols-4 gap-10">
           {/* Brand */}
           <div className="md:col-span-1 space-y-4">
             <img src={logo} alt="DreamNest" className="h-12 w-auto max-w-full" />
+            <FooterNewsletter title={c.newsletter_title} />
           </div>
 
           {/* Quick Links */}
