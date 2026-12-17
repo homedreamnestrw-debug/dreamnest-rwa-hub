@@ -40,25 +40,48 @@ function getGuestCart(): CartItemData[] {
   }
 }
 
+const GUEST_CART_EVENT = "dreamnest-guest-cart-change";
+
 function setGuestCart(items: CartItemData[]) {
-  localStorage.setItem(GUEST_CART_KEY, JSON.stringify(items));
+  if (items.length) localStorage.setItem(GUEST_CART_KEY, JSON.stringify(items));
+  else localStorage.removeItem(GUEST_CART_KEY);
+  // Every mounted useCart (header badge, product cards, cart page) re-reads the saved cart.
+  window.dispatchEvent(new Event(GUEST_CART_EVENT));
 }
+
+/** Apply a change to the saved guest cart, always starting from the latest saved copy. */
+function updateGuestCart(change: (items: CartItemData[]) => CartItemData[]) {
+  setGuestCart(change(getGuestCart()));
+}
+
+// Many components use useCart at once; only one of them should merge the guest cart at sign-in.
+let mergingForUser: string | null = null;
 
 export function useCart() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [guestItems, setGuestItems] = useState<CartItemData[]>(getGuestCart);
 
-  // Sync guest cart state to localStorage
+  // Keep every mounted copy of the guest cart in step with the saved one
   useEffect(() => {
-    if (!user) setGuestCart(guestItems);
-  }, [guestItems, user]);
+    const sync = () => setGuestItems(getGuestCart());
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === GUEST_CART_KEY) sync();
+    };
+    window.addEventListener(GUEST_CART_EVENT, sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(GUEST_CART_EVENT, sync);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
 
   // When user logs in, merge guest cart into Supabase cart
   useEffect(() => {
     if (!user) return;
     const guest = getGuestCart();
-    if (guest.length === 0) return;
+    if (guest.length === 0 || mergingForUser === user.id) return;
+    mergingForUser = user.id;
 
     (async () => {
       for (const item of guest) {
@@ -84,8 +107,8 @@ export function useCart() {
           });
         }
       }
-      localStorage.removeItem(GUEST_CART_KEY);
-      setGuestItems([]);
+      setGuestCart([]);
+      mergingForUser = null;
       queryClient.invalidateQueries({ queryKey: ["cart"] });
     })();
   }, [user]);
@@ -132,14 +155,14 @@ export function useCart() {
       const stockMax = variant ? (variantStock ?? 0) : product.stock_quantity;
       if (stockMax <= 0) {
         toast.error("This item is out of stock");
-        return;
+        return false;
       }
       const currentInCart = user
         ? (authItems?.find((i) => i.product_id === product.id && (i.variant_id ?? null) === variant_id)?.quantity ?? 0)
-        : (guestItems.find((i) => i.product_id === product.id && (i.variant_id ?? null) === variant_id)?.quantity ?? 0);
+        : (getGuestCart().find((i) => i.product_id === product.id && (i.variant_id ?? null) === variant_id)?.quantity ?? 0);
       if (currentInCart + quantity > stockMax) {
         toast.error(`Only ${stockMax} available (you already have ${currentInCart} in cart)`);
-        return;
+        return false;
       }
       const unit_price = variant?.price_override ?? product.price;
       if (user) {
@@ -151,7 +174,7 @@ export function useCart() {
         }
         queryClient.invalidateQueries({ queryKey: ["cart"] });
       } else {
-        setGuestItems((prev) => {
+        updateGuestCart((prev) => {
           const existing = prev.find((i) => i.product_id === product.id && (i.variant_id ?? null) === variant_id);
           if (existing) {
             return prev.map((i) =>
@@ -174,8 +197,9 @@ export function useCart() {
           ];
         });
       }
+      return true;
     },
-    [user, authItems, guestItems, queryClient]
+    [user, authItems, queryClient]
   );
 
   const updateQuantity = useCallback(
@@ -196,7 +220,7 @@ export function useCart() {
         }
         queryClient.invalidateQueries({ queryKey: ["cart"] });
       } else {
-        setGuestItems((prev) =>
+        updateGuestCart((prev) =>
           quantity <= 0 ? prev.filter((i) => i.id !== itemId) : prev.map((i) => (i.id === itemId ? { ...i, quantity } : i))
         );
       }
@@ -210,7 +234,7 @@ export function useCart() {
         await supabase.from("cart_items").delete().eq("id", itemId);
         queryClient.invalidateQueries({ queryKey: ["cart"] });
       } else {
-        setGuestItems((prev) => prev.filter((i) => i.id !== itemId));
+        updateGuestCart((prev) => prev.filter((i) => i.id !== itemId));
       }
     },
     [user, queryClient]
@@ -221,7 +245,7 @@ export function useCart() {
       await supabase.from("cart_items").delete().eq("user_id", user.id);
       queryClient.invalidateQueries({ queryKey: ["cart"] });
     } else {
-      setGuestItems([]);
+      setGuestCart([]);
     }
   }, [user, queryClient]);
 

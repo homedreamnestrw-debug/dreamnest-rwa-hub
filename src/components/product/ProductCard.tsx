@@ -105,11 +105,11 @@ export function ProductCard({ product, className, large }: { product: ProductCar
                 navigate(`/product/${product.slug}`);
                 return;
               }
-              await addItem(
+              const added = await addItem(
                 { id: product.id, name: product.name, price: product.price, slug: product.slug, images: imgs, stock_quantity: product.stock_quantity ?? 0 },
                 1,
               );
-              toast.success(`${product.name} added to your cart`, { action: { label: "View cart", onClick: () => navigate("/cart") } });
+              if (added) toast.success(`${product.name} added to your cart`, { action: { label: "View cart", onClick: () => navigate("/cart") } });
             }}
             className="absolute bottom-2.5 right-2.5 flex h-9 items-center gap-1.5 rounded-full bg-[#3A2216]/90 px-3 text-[#F7F1E6] shadow-sm backdrop-blur transition hover:bg-[#3A2216]"
           >

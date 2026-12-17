@@ -159,7 +159,7 @@ export default function ProductDetail() {
       toast.error(`Only ${effectiveStock} available in stock`);
       return;
     }
-    await addItem(
+    const added = await addItem(
       {
         id: product.id,
         name: product.name,
@@ -180,7 +180,7 @@ export default function ProductDetail() {
         : null,
       hasVariants ? effectiveStock : undefined,
     );
-    toast.success("Added to cart!");
+    if (added) toast.success("Added to cart!");
   };
 
   const buyNow = async () => {
@@ -197,7 +197,7 @@ export default function ProductDetail() {
       toast.error(`Only ${effectiveStock} available in stock`);
       return;
     }
-    await addItem(
+    const added = await addItem(
       {
         id: product.id,
         name: product.name,
@@ -218,7 +218,7 @@ export default function ProductDetail() {
         : null,
       hasVariants ? effectiveStock : undefined,
     );
-    navigate("/checkout");
+    if (added) navigate("/checkout");
   };
 
   const wishlist = useWishlist();
