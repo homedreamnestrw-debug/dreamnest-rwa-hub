@@ -16,6 +16,8 @@ import { FeaturedProducts } from "@/components/product/FeaturedProducts";
 import { pickLocalizedDescription } from "@/lib/studioLanguage";
 import { visibleImages } from "@/lib/utils";
 import { VariantPicker, PriceTag } from "@/components/product/VariantPicker";
+import { WhatsAppOrderLink, ShareButton } from "@/components/product/WhatsAppActions";
+import { formatRwf, productUrl } from "@/lib/whatsapp";
 
 export default function ProductDetail() {
   const { slug } = useParams<{ slug: string }>();
@@ -434,6 +436,31 @@ export default function ProductDetail() {
             >
               Buy It Now
             </Button>
+
+            <div className="space-y-3 pt-1">
+              <WhatsAppOrderLink
+                kind="product"
+                disabled={effectiveStock <= 0 || (hasVariants && !matchedVariant)}
+                disabledHint={hasVariants && !matchedVariant ? `Please select ${optionNames.join(" & ")} first` : "This item is out of stock"}
+                lines={[{
+                  product_id: product.id,
+                  variant_id: matchedVariant?.id ?? null,
+                  name: product.name,
+                  variant_name: matchedVariant?.variant_name ?? null,
+                  quantity,
+                  unit_price: effectivePrice,
+                  slug: product.slug,
+                }]}
+              />
+              <div className="flex justify-center">
+                <ShareButton
+                  title={product.name}
+                  text={`${product.name} — ${formatRwf(effectivePrice)} at DreamNest`}
+                  url={productUrl(product.slug)}
+                  className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground transition-colors"
+                />
+              </div>
+            </div>
 
             {effectiveStock > 0 && effectiveStock <= product.low_stock_threshold && (
               <p className="text-sm text-destructive">Only {effectiveStock} left in stock</p>

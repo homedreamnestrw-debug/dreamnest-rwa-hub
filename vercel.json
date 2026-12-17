@@ -1,6 +1,23 @@
 {
   "rewrites": [
-    { "source": "/sitemap-dynamic.xml", "destination": "https://mreuawvrjanwcolbathu.supabase.co/functions/v1/sitemap" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/sitemap-dynamic.xml",
+      "destination": "https://mreuawvrjanwcolbathu.supabase.co/functions/v1/sitemap"
+    },
+    {
+      "source": "/product/:slug",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|LinkedInBot|Discordbot|Pinterestbot|SkypeUriPreview).*"
+        }
+      ],
+      "destination": "/api/og-product?slug=:slug"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }

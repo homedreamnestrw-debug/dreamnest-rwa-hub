@@ -10,6 +10,8 @@ import { FeaturedProducts } from "@/components/product/FeaturedProducts";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useMemo } from "react";
+import { WhatsAppOrderLink, ShareButton } from "@/components/product/WhatsAppActions";
+import { SITE_URL, productUrl, type WhatsAppLine } from "@/lib/whatsapp";
 
 export default function Cart() {
   const navigate = useNavigate();
@@ -52,6 +54,16 @@ export default function Cart() {
 
   const subtotal = cartItems.reduce((sum, item) => sum + (item.unit_price ?? item.product?.price ?? 0) * item.quantity, 0);
   const total = subtotal;
+
+  const waLines: WhatsAppLine[] = cartItems.map((i) => ({
+    product_id: i.product?.id ?? i.product_id,
+    variant_id: i.variant_id,
+    name: i.product?.name ?? "Item",
+    variant_name: i.variant?.variant_name ?? null,
+    quantity: i.quantity,
+    unit_price: i.unit_price ?? i.product?.price ?? 0,
+    slug: i.product?.slug ?? null,
+  }));
 
   const hasStockIssue = cartItems.some((i) => {
     const max = stockFor(i);
@@ -149,6 +161,21 @@ export default function Cart() {
               >
                 Proceed to Checkout
               </Button>
+              <WhatsAppOrderLink
+                kind="cart"
+                disabled={hasStockIssue}
+                disabledHint="Please adjust quantities first"
+                lines={waLines}
+              />
+              <div className="flex justify-center">
+                <ShareButton
+                  title="My DreamNest cart"
+                  text={`Which do you think? My DreamNest picks:\n${waLines.map((l) => `• ${l.variant_name ? `${l.name} (${l.variant_name})` : l.name}${l.slug ? ` ${productUrl(l.slug)}` : ""}`).join("\n")}`}
+                  url={`${SITE_URL}/shop`}
+                  label="Send cart to a friend"
+                  className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground transition-colors"
+                />
+              </div>
               <Link to="/shop" className="block text-center text-sm text-muted-foreground hover:underline">
                 Continue Shopping
               </Link>

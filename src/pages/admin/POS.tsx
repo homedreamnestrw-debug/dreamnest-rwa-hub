@@ -101,7 +101,10 @@ export default function POS() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [submitting, setSubmitting] = useState(false);
   const [receiptOrder, setReceiptOrder] = useState<CompletedOrder | null>(null);
-  const [sourcePrompt, setSourcePrompt] = useState<{ id: string; total: number; customerId: string | null } | null>(null);
+  const [sourcePrompt, setSourcePrompt] = useState<{ id: string; total: number; customerId: string | null; source?: string } | null>(null);
+  // WhatsApp order request opened from Admin > WhatsApp Orders (/admin/pos?wa=DN-XXXXXX)
+  const [waRequest, setWaRequest] = useState<{ id: string; ref: string } | null>(null);
+  const waLoadedRef = useRef<string | null>(null);
   const [receiptFormat, setReceiptFormat] = useState<"thermal" | "a4">("thermal");
   const [customerNote, setCustomerNote] = useState("");
   const [selectedLocation, setSelectedLocation] = useState<string>("");
@@ -397,6 +400,35 @@ export default function POS() {
     searchRef.current?.focus();
   }, [stockReady]);
 
+  // Load a WhatsApp request into the cart once stock for the branch is ready.
+  useEffect(() => {
+    const ref = new URLSearchParams(window.location.search).get("wa");
+    if (!ref || !stockReady || !products || waLoadedRef.current === ref) return;
+    waLoadedRef.current = ref;
+    (async () => {
+      const { data, error } = await (supabase.from as any)("whatsapp_order_requests")
+        .select("id, ref, items, status")
+        .eq("ref", ref)
+        .maybeSingle();
+      const url = new URL(window.location.href);
+      url.searchParams.delete("wa");
+      window.history.replaceState(window.history.state, "", url.toString());
+      if (error || !data) { toast.error(`WhatsApp request ${ref} not found`); return; }
+      if (data.status !== "new") toast.info(`${ref} is already ${data.status}`);
+      const missing: string[] = [];
+      for (const item of (data.items ?? []) as { product_id: string; variant_id: string | null; name: string; quantity: number }[]) {
+        const product = products.find((p: any) => p.id === item.product_id);
+        const variant = item.variant_id ? (variantsByProduct.get(item.product_id) ?? []).find((v) => v.id === item.variant_id) ?? null : null;
+        if (!product || (item.variant_id && !variant)) { missing.push(item.name); continue; }
+        addToCart(product, item.quantity, variant);
+      }
+      setWaRequest({ id: data.id, ref: data.ref });
+      setCustomerNote((note) => note || `WhatsApp ${data.ref}`);
+      if (missing.length) toast.warning(`Not available at this branch: ${missing.join(", ")}`);
+      else toast.success(`${data.ref} loaded. Add the customer and payment to finish.`);
+    })();
+  }, [stockReady, products, variantsByProduct, addToCart]);
+
   const productHasVariantSchema = useCallback((product: any): boolean => {
     const attrs = product?.variant_attributes;
     return attrs && typeof attrs === "object" && Object.keys(attrs).length > 0;
@@ -568,7 +600,7 @@ export default function POS() {
   };
 
   const removeFromCart = (key: string) => setCart((prev) => prev.filter((i) => cartKey(i.product_id, i.variant_id) !== key));
-  const clearCart = () => { setCart([]); setCustomerNote(""); setIsCredit(false); setAmountPaid(""); setDiscountType("none"); setDiscountValue(""); setVoucherCode(""); setVoucherData(null); clearCustomer(); searchRef.current?.focus(); };
+  const clearCart = () => { setWaRequest(null); setCart([]); setCustomerNote(""); setIsCredit(false); setAmountPaid(""); setDiscountType("none"); setDiscountValue(""); setVoucherCode(""); setVoucherData(null); clearCustomer(); searchRef.current?.focus(); };
 
   const subtotal = cart.reduce((s, i) => s + i.selling_price * i.quantity, 0);
 
@@ -680,7 +712,14 @@ export default function POS() {
       const order = data?.[0];
       if (!order) throw new Error("Sale confirmation was not returned. Check Orders before retrying.");
 
-      setSourcePrompt({ id: order.id, total: Math.max(0, total), customerId: selectedCustomer?.user_id || null });
+      setSourcePrompt({ id: order.id, total: Math.max(0, total), customerId: selectedCustomer?.user_id || null, source: waRequest ? "whatsapp" : undefined });
+      if (waRequest) {
+        const { error: waError } = await (supabase.from as any)("whatsapp_order_requests")
+          .update({ status: "converted", order_id: order.id, updated_at: new Date().toISOString() })
+          .eq("id", waRequest.id);
+        if (waError) toast.error(`Sale saved, but ${waRequest.ref} was not marked as converted`);
+        setWaRequest(null);
+      }
       setReceiptOrder({
         order_number: order.order_number,
         items: [...cart],
@@ -1528,6 +1567,7 @@ export default function POS() {
         orderId={sourcePrompt?.id ?? null}
         orderTotal={sourcePrompt?.total ?? 0}
         customerId={sourcePrompt?.customerId}
+        initialSource={sourcePrompt?.source ?? null}
       />
     </>
   );

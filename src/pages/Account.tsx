@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { WhatsAppOrderLink, ShareButton } from "@/components/product/WhatsAppActions";
+import { SITE_URL, productUrl, type WhatsAppLine } from "@/lib/whatsapp";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -305,7 +307,28 @@ function WishlistTab({ userId }: { userId: string }) {
     );
   }
 
+  const waLines: WhatsAppLine[] = wishlist
+    .filter((item: any) => item.products)
+    .map((item: any) => ({
+      product_id: item.product_id,
+      name: item.products.name,
+      quantity: 1,
+      unit_price: item.products.price ?? 0,
+      slug: item.products.slug,
+    }));
+
   return (
+    <div className="space-y-6">
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b pb-4">
+      <WhatsAppOrderLink kind="wishlist" lines={waLines} label="ask about these on WhatsApp" className="sm:mx-0" />
+      <ShareButton
+        title="My DreamNest wishlist"
+        text={`My DreamNest wishlist:\n${waLines.map((l) => `• ${l.name} ${l.slug ? productUrl(l.slug) : ""}`).join("\n")}`}
+        url={SITE_URL}
+        label="Share my wishlist"
+        className="inline-flex items-center justify-center gap-1.5 text-xs uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground transition-colors"
+      />
+    </div>
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
       {wishlist.map((item: any) => (
         <div key={item.id} className="group relative">
@@ -330,6 +353,7 @@ function WishlistTab({ userId }: { userId: string }) {
           </Button>
         </div>
       ))}
+    </div>
     </div>
   );
 }
