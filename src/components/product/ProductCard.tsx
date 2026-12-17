@@ -26,8 +26,14 @@ export const formatPrice = (price: number) =>
   new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
 
 /** Boutique product card: tall photo, second photo on hover, heart + share, sold-out veil. */
-const hasOptions = (p: ProductCardData) =>
-  !!p.variant_attributes && typeof p.variant_attributes === "object" && Object.keys(p.variant_attributes as object).length > 0;
+// Matches the product page: an option group counts only if it has values.
+// If a page didn't load variant_attributes, we can't tell, so send shoppers to the product page.
+const hasOptions = (p: ProductCardData) => {
+  if (p.variant_attributes === undefined) return true;
+  const attrs = p.variant_attributes;
+  if (!attrs || typeof attrs !== "object") return false;
+  return Object.values(attrs as Record<string, unknown>).some((v) => Array.isArray(v) && v.length > 0);
+};
 
 export function ProductCard({ product, className, large }: { product: ProductCardData; className?: string; large?: boolean }) {
   const { isSaved, toggle } = useWishlist();
@@ -44,7 +50,7 @@ export function ProductCard({ product, className, large }: { product: ProductCar
 
   return (
     <Link to={`/product/${product.slug}`} className={cn("group block", className)}>
-      <div className="relative aspect-[4/5] overflow-hidden bg-linen">
+      <div className="relative aspect-square overflow-hidden bg-linen">
         {imgs[0] ? (
           <>
             <img
@@ -145,7 +151,7 @@ export function ProductCard({ product, className, large }: { product: ProductCar
 export function ProductCardSkeleton() {
   return (
     <div className="animate-pulse space-y-3">
-      <div className="aspect-[4/5] bg-muted" />
+      <div className="aspect-square bg-muted" />
       <div className="h-3 w-1/3 bg-muted" />
       <div className="h-4 w-3/4 bg-muted" />
       <div className="h-4 w-1/2 bg-muted" />
@@ -160,7 +166,7 @@ export function HelpTile({ href }: { href: string }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="flex aspect-[4/5] flex-col justify-end gap-3 bg-[#3A2216] p-5 text-[#F7F1E6] sm:p-7"
+      className="flex aspect-square flex-col justify-end gap-3 bg-[#3A2216] p-5 text-[#F7F1E6] sm:p-7"
     >
       <p className="font-brand text-[10px] uppercase tracking-[0.3em] text-[#D4AC6A]">Personal shopping</p>
       <p className="font-serif text-xl leading-tight sm:text-2xl">Not sure which set suits your bed?</p>

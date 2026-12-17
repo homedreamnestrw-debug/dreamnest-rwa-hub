@@ -32,7 +32,7 @@ function GuestWishlist() {
     queryFn: async () => {
       const { data } = await supabase
         .from("products")
-        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, categories(name)")
+        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, variant_attributes, categories(name)")
         .in("id", idList)
         .eq("is_active", true)
         .eq("is_online", true);
