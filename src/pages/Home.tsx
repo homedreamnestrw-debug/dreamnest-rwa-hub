@@ -1,7 +1,6 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Instagram, MapPin, MessageCircle, Truck } from "lucide-react";
-import { toast } from "sonner";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { getCategoryImage } from "@/lib/categoryImages";
 import { supabase } from "@/integrations/supabase/client";
@@ -107,18 +106,6 @@ export default function Home() {
   });
 
   const titleLines = (c.hero_title ?? "Sleep,\nbeautifully.").split("\n");
-
-  const subscribe = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const email = (form.elements.namedItem("email") as HTMLInputElement).value;
-    const { error } = await supabase.from("newsletter_subscribers").insert({ email });
-    if (error && error.code !== "23505") toast.error("Could not subscribe. Please try again.");
-    else toast.success("Welcome to the inner circle.");
-    form.reset();
-  };
-
-  const joinWhatsApp = whatsappChatUrl("Hello DreamNest! Please add me to your WhatsApp list for new arrivals and offers.");
 
   return (
     <PublicLayout>
@@ -356,35 +343,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Newsletter + WhatsApp list */}
-      <section className="bg-linen py-16 lg:py-24">
-        <div className="container mx-auto max-w-xl px-4 text-center">
-          <p className={`${EYEBROW} ${GOLD}`}>The inner circle</p>
-          <h2 className="mt-3 font-serif text-3xl lg:text-[2.6rem] leading-tight">{c.newsletter_title ?? "First to know, first to choose"}</h2>
-          <p className="mt-4 text-muted-foreground">{c.newsletter_desc ?? "New arrivals and private offers, sent the way you like."}</p>
-          <form onSubmit={subscribe} className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <input
-              name="email"
-              type="email"
-              placeholder="Your email"
-              required
-              className="h-12 flex-1 border border-foreground/15 bg-background px-4 text-sm outline-none focus:border-foreground/40"
-            />
-            <button type="submit" className={`${BTN} h-12 bg-primary py-0 text-primary-foreground hover:bg-primary/90`}>Join</button>
-          </form>
-          <a
-            href={joinWhatsApp}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-4 inline-flex items-center gap-2 border border-foreground/15 bg-background px-6 py-3 font-brand text-[11px] uppercase tracking-[0.22em] hover:border-foreground/40"
-          >
-            <WhatsAppGlyph className="h-4 w-4 text-[#25D366]" /> Or join on WhatsApp
-          </a>
-          <p className="mt-4 text-xs text-muted-foreground">
-            You can <Link to="/unsubscribe" className="underline underline-offset-2">unsubscribe</Link> at any time.
-          </p>
-        </div>
-      </section>
     </PublicLayout>
   );
 }
