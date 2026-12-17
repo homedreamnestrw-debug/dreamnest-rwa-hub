@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Instagram } from "lucide-react";
+import { ArrowRight, Instagram, MapPin, MessageCircle, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { getCategoryImage } from "@/lib/categoryImages";
@@ -17,7 +17,7 @@ import igBasket from "@/assets/showroom/ig-basket.jpg";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { SEO } from "@/components/SEO";
-import { DEFAULT_SHOP_ADDRESS } from "@/lib/storeAddress";
+import { DEFAULT_SHOP_ADDRESS, mapsSearchUrl } from "@/lib/storeAddress";
 import { visibleImages } from "@/lib/utils";
 import { ProductCard, ProductCardSkeleton, formatPrice, type ProductCardData } from "@/components/product/ProductCard";
 import { WhatsAppGlyph, WhatsAppOrderLink } from "@/components/product/WhatsAppActions";
@@ -25,7 +25,7 @@ import { whatsappChatUrl } from "@/lib/whatsapp";
 import { DEFAULT_INSTAGRAM_URL } from "@/components/VisitShopContent";
 
 const PRODUCT_FIELDS =
-  "id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, categories(name)";
+  "id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, variant_attributes, categories(name)";
 
 const GOLD = "text-[#A9824A]";
 const EYEBROW = "font-brand text-[11px] uppercase tracking-[0.32em]";
@@ -182,17 +182,39 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Trust line */}
-      <div className="border-y bg-background">
-        <div className="container mx-auto flex snap-x gap-8 overflow-x-auto px-4 py-4 [scrollbar-width:none] md:justify-center md:gap-12">
-          {["Delivery across Kigali", "Pay with MoMo or cash", "3-day returns", "Showroom in Kigali"].map((t) => (
-            <span key={t} className={`${EYEBROW} shrink-0 snap-start text-[10px] text-muted-foreground`}>
-              <span className={`mr-2 ${GOLD}`}>—</span>
-              {t}
-            </span>
+      {/* Service promises: practical details, quietly styled */}
+      <section className="border-y bg-background">
+        <div className="container mx-auto grid divide-y px-4 md:grid-cols-3 md:divide-x md:divide-y-0">
+          {[
+            { icon: Truck, title: "Delivery across Kigali", text: "Pay with MoMo or cash. Returns within 3 days of delivery.", link: null },
+            {
+              icon: MapPin,
+              title: "Visit the showroom",
+              text: c.contact_address || DEFAULT_SHOP_ADDRESS,
+              link: { href: mapsSearchUrl(c.contact_address || DEFAULT_SHOP_ADDRESS), label: "Get directions" },
+            },
+            {
+              icon: MessageCircle,
+              title: "Help choosing",
+              text: "Tell us your bed size and style. We'll suggest the right set on WhatsApp.",
+              link: { href: whatsappChatUrl("Hello DreamNest! Could you help me choose? My bed size is: "), label: "Chat with us" },
+            },
+          ].map(({ icon: Icon, title, text, link }) => (
+            <div key={title} className="flex gap-4 py-6 md:px-8 md:first:pl-0 md:last:pr-0">
+              <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[#A9824A]" strokeWidth={1.4} />
+              <div>
+                <h3 className="font-serif text-lg">{title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{text}</p>
+                {link && (
+                  <a href={link.href} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block border-b border-[#A9824A] pb-0.5 font-brand text-[10px] uppercase tracking-[0.22em]">
+                    {link.label}
+                  </a>
+                )}
+              </div>
+            </div>
           ))}
         </div>
-      </div>
+      </section>
 
       {/* Categories */}
       {categories && categories.length > 0 && (
