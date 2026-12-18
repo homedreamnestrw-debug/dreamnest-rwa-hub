@@ -1708,6 +1708,7 @@ export type Database = {
           images: string[] | null
           is_active: boolean
           is_online: boolean
+          key_features: string[]
           low_stock_threshold: number
           name: string
           price: number
@@ -1717,6 +1718,7 @@ export type Database = {
           supplier_invoice: string | null
           tax_enabled: boolean
           updated_at: string
+          whats_included: string[]
           variant_attributes: NonNullable<Json>
         }
         ComputedFields: never
@@ -1736,6 +1738,7 @@ export type Database = {
           images?: string[] | null
           is_active?: boolean
           is_online?: boolean
+          key_features?: string[]
           low_stock_threshold?: number
           name: string
           price?: number
@@ -1745,6 +1748,7 @@ export type Database = {
           supplier_invoice?: string | null
           tax_enabled?: boolean
           updated_at?: string
+          whats_included?: string[]
           variant_attributes?: NonNullable<Json>
         }
         Update: {
@@ -1763,6 +1767,7 @@ export type Database = {
           images?: string[] | null
           is_active?: boolean
           is_online?: boolean
+          key_features?: string[]
           low_stock_threshold?: number
           name?: string
           price?: number
@@ -1772,6 +1777,7 @@ export type Database = {
           supplier_invoice?: string | null
           tax_enabled?: boolean
           updated_at?: string
+          whats_included?: string[]
           variant_attributes?: NonNullable<Json>
         }
         Relationships: [
