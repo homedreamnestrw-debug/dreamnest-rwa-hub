@@ -173,7 +173,7 @@ export default function Home() {
       <section className="border-y bg-background">
         <div className="container mx-auto grid divide-y px-4 md:grid-cols-3 md:divide-x md:divide-y-0">
           {[
-            { icon: Truck, title: "Delivery across Kigali", text: "Pay with MoMo or cash. Returns within 3 days of delivery.", link: null },
+            { icon: Truck, title: "Delivery across Kigali", text: "Pay with MTN MoMo, Airtel Money or cash. Returns within 3 days of delivery.", link: null },
             {
               icon: MapPin,
               title: "Visit the showroom",
