@@ -1,10 +1,14 @@
 import { useEffect, useState, useCallback } from "react";
-import { X } from "lucide-react";
-import { useLocation } from "react-router-dom";
+import { X, ShoppingBag, Instagram, MapPin, Gift } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { VisitShopActions, VisitShopBody, useVisitShopInfo } from "@/components/VisitShopContent";
+import { Button } from "@/components/ui/button";
+import { useVisitShopInfo } from "@/components/VisitShopContent";
+import { useShopEnabled } from "@/hooks/useShopEnabled";
 
-const STORAGE_KEY = "dreamnest-welcome-popup";
+// Bumped from "dreamnest-welcome-popup" when the message changed to the online-shop news,
+// so visitors who closed the old "launching soon" popup see the new one once.
+const STORAGE_KEY = "dreamnest-welcome-popup-v2";
 const SHOW_DELAY_MS = 3000;
 const DISMISS_FOR_DAYS = 7;
 
@@ -12,9 +16,11 @@ export function WelcomePopup() {
   const [isOpen, setIsOpen] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
   const { address, mapsUrl, instagramUrl } = useVisitShopInfo();
+  const { shopEnabled } = useShopEnabled();
+  const instagramHandle = "@" + (instagramUrl.replace(/\/+$/, "").split("/").pop() || "dreamnest_rw");
   const { pathname } = useLocation();
   // Business clients opening their personal catalogue link (or unsubscribing) shouldn't get the shop popup,
-  // and neither should someone already buying an eGift card (the popup's own call to action).
+  // and neither should someone already buying an eGift card.
   const suppressed =
     pathname.startsWith("/c/") ||
     pathname.startsWith("/unsubscribe") ||
@@ -95,18 +101,64 @@ export function WelcomePopup() {
         </button>
 
         <div className="space-y-4">
+          <p className="text-[11px] font-medium uppercase tracking-[0.22em] text-[#A9824A]">
+            New products added every day
+          </p>
           <h2
             id="welcome-popup-title"
             className="font-serif text-2xl sm:text-3xl font-bold text-foreground leading-tight pr-8"
           >
-            Visit our shop today!
+            Our shop is now online
           </h2>
 
-          <VisitShopBody address={address} />
+          <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
+            We are adding our bedding, pillows, throws and home decor to the website, a little more every day.
+            Browse what is already online, and follow us on Instagram{" "}
+            <span className="font-medium text-foreground">{instagramHandle}</span> to see our full range and the
+            newest arrivals.
+          </p>
+          <a
+            href={mapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={close}
+            className="flex items-start gap-3 rounded-xl border border-border bg-muted/40 p-3 sm:p-4 transition-colors hover:bg-muted"
+          >
+            <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#A9824A]" />
+            <span className="text-sm leading-relaxed">
+              <span className="block font-medium text-foreground">Visit our showroom</span>
+              <span className="block text-muted-foreground">{address}</span>
+              <span className="mt-1 block text-xs font-medium uppercase tracking-[0.14em] text-[#A9824A]">
+                Get directions
+              </span>
+            </span>
+          </a>
         </div>
 
-        <VisitShopActions mapsUrl={mapsUrl} instagramUrl={instagramUrl} onAction={close} />
+        <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {shopEnabled ? (
+            <Button asChild className="w-full h-11" onClick={close}>
+              <Link to="/shop">
+                <ShoppingBag className="h-4 w-4" />
+                Shop Online
+              </Link>
+            </Button>
+          ) : (
+            <Button asChild className="w-full h-11" onClick={close}>
+              <Link to="/egift">
+                <Gift className="h-4 w-4" />
+                Buy an eGift Card
+              </Link>
+            </Button>
+          )}
 
+          <Button asChild variant="outline" className="w-full h-11" onClick={close}>
+            <a href={instagramUrl} target="_blank" rel="noopener noreferrer">
+              <Instagram className="h-4 w-4" />
+              Follow on Instagram
+            </a>
+          </Button>
+        </div>
       </div>
     </div>
   );
