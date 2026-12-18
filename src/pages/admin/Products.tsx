@@ -44,6 +44,7 @@ export default function Products() {
   const [locations, setLocations] = useState<StockLocation[]>([]);
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<string>("name_asc");
+  const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [branch, setBranch] = useState<string>("all");
   const [branchQty, setBranchQty] = useState<Record<string, number>>({});
   useEffect(() => {
@@ -367,6 +368,10 @@ export default function Products() {
   const totalStock = Object.values(locationStock).reduce((a, b) => a + (b || 0), 0);
 
   const handleSave = async () => {
+    if (!form.category_id || !categories.some((c) => c.id === form.category_id)) {
+      toast({ title: "Choose a category", description: "Every product needs a category before it can be saved.", variant: "destructive" });
+      return;
+    }
     const slug = form.slug || slugify(form.name);
     const { images, hidden_images, key_features_text, whats_included_text, ...rest } = form;
     const hasVariants = variantRows.length > 0;
@@ -498,8 +503,16 @@ export default function Products() {
 
   const qtyOf = (p: Product) => (branch === "all" ? p.stock_quantity ?? 0 : branchQty[p.id] ?? 0);
 
+  const categoryName = (p: Product) => categories.find((c) => c.id === p.category_id)?.name;
+  const uncategorizedCount = products.filter((p) => !categoryName(p)).length;
+
   const filtered = products
     .filter((p) => p.name.toLowerCase().includes(search.toLowerCase()))
+    .filter((p) => {
+      if (categoryFilter === "all") return true;
+      if (categoryFilter === "none") return !categoryName(p);
+      return p.category_id === categoryFilter;
+    })
     .sort((a, b) => {
       switch (sortBy) {
         case "name_desc": return b.name.localeCompare(a.name);
@@ -781,9 +794,9 @@ export default function Products() {
               />
 
               <div>
-                <Label>Category</Label>
+                <Label>Category <span className="text-destructive">*</span></Label>
                 <Select value={form.category_id} onValueChange={(v) => setForm({ ...form, category_id: v })}>
-                  <SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger>
+                  <SelectTrigger className={!form.category_id ? "border-destructive/60" : undefined}><SelectValue placeholder="Select category" /></SelectTrigger>
                   <SelectContent>{categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
@@ -821,6 +834,14 @@ export default function Products() {
           <Input placeholder="Search products..." value={search} onChange={(e) => setSearch(e.target.value)} className="pl-10" />
         </div>
         <BranchFilter value={branch} onChange={setBranch} />
+        <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+          <SelectTrigger className="w-full sm:w-[200px]"><SelectValue placeholder="Category" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All categories</SelectItem>
+            <SelectItem value="none">Uncategorized only ({uncategorizedCount})</SelectItem>
+            {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Select value={sortBy} onValueChange={setSortBy}>
           <SelectTrigger className="w-full sm:w-[200px]"><SelectValue placeholder="Sort by" /></SelectTrigger>
           <SelectContent>
@@ -853,7 +874,10 @@ export default function Products() {
                     <Badge variant="outline" className="text-[10px] px-1.5 py-0">Variants</Badge>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground truncate">{p.sku || "—"}</p>
+                <p className="text-xs text-muted-foreground truncate">
+                  {p.sku || "—"} ·{" "}
+                  {categoryName(p) ?? <span className="font-medium text-destructive">Uncategorized</span>}
+                </p>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
                   <span className="font-serif">{formatRWF(p.price)}</span>
                   <span className={qtyOf(p) <= p.low_stock_threshold ? "text-destructive font-medium" : "text-muted-foreground"}>
@@ -883,6 +907,7 @@ export default function Products() {
             <TableRow>
               <TableHead>Name</TableHead>
               <TableHead>SKU</TableHead>
+              <TableHead>Category</TableHead>
               <TableHead>Price</TableHead>
               <TableHead>Stock</TableHead>
               <TableHead>Status</TableHead>
@@ -891,9 +916,9 @@ export default function Products() {
           </TableHeader>
           <TableBody>
             {loading ? (
-              <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+              <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
             ) : filtered.length === 0 ? (
-              <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No products found</TableCell></TableRow>
+              <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No products found</TableCell></TableRow>
             ) : filtered.map((p) => (
               <TableRow key={p.id}>
                 <TableCell className="font-medium">
@@ -908,6 +933,13 @@ export default function Products() {
                   </div>
                 </TableCell>
                 <TableCell className="text-muted-foreground">{p.sku || "—"}</TableCell>
+                <TableCell>
+                  {categoryName(p) ? (
+                    <span className="text-muted-foreground">{categoryName(p)}</span>
+                  ) : (
+                    <Badge variant="outline" className="border-destructive/50 text-destructive">Uncategorized</Badge>
+                  )}
+                </TableCell>
                 <TableCell>{formatRWF(p.price)}</TableCell>
                 <TableCell>
                   <span className={qtyOf(p) <= p.low_stock_threshold ? "text-destructive font-medium" : ""}>
