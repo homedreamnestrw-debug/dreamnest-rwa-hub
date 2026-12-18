@@ -6,6 +6,8 @@ export type ProductDetails = {
   description: string;
   key_features: string[];
   whats_included: string[];
+  /** Category name suggested by the AI (photo mode only). */
+  category?: string;
 };
 
 type Section = "title" | "description" | "features" | "included";
@@ -132,4 +134,67 @@ export function textToList(text: string) {
     .split("\n")
     .map((l) => cleanInline(l.replace(BULLET, "")))
     .filter(Boolean);
+}
+
+const STOP_WORDS = new Set(["and", "the", "of", "for", "with", "a", "an", "&", "other", "more", "set", "sets"]);
+
+function stem(word: string) {
+  const w = word.toLowerCase();
+  if (w.length > 4 && w.endsWith("ies")) return w.slice(0, -3) + "y";
+  if (w.length > 4 && /(ses|xes|ches|shes)$/.test(w)) return w.slice(0, -2);
+  if (w.length > 3 && w.endsWith("s") && !w.endsWith("ss")) return w.slice(0, -1);
+  return w;
+}
+
+function words(text: string) {
+  return text
+    .toLowerCase()
+    .split(/[^a-z0-9\u00c0-\u024f]+/)
+    .filter((w) => w && !STOP_WORDS.has(w))
+    .map(stem);
+}
+
+/**
+ * Pick the existing category that the product text clearly points to, or
+ * null when nothing matches or two categories tie. A category word counts
+ * when a product word starts with it ("bath" matches "bathroom"); words in
+ * the title count three times as much as words in the description.
+ */
+export function guessCategory(
+  details: Pick<ProductDetails, "title" | "description" | "key_features" | "whats_included">,
+  categories: Array<{ id: string; name: string }>,
+): string | null {
+  const titleWords = words(details.title);
+  const bodyWords = words(
+    [details.description, ...details.whats_included, ...details.key_features].join(" "),
+  );
+  const hits = (catWord: string, list: string[]) =>
+    list.some((w) => w === catWord || (catWord.length >= 4 && w.startsWith(catWord)));
+
+  let best: { id: string; score: number } | null = null;
+  let tie = false;
+  for (const c of categories) {
+    const catWords = words(c.name);
+    if (catWords.length === 0) continue;
+    let score = 0;
+    for (const cw of catWords) {
+      if (hits(cw, titleWords)) score += 3;
+      else if (hits(cw, bodyWords)) score += 1;
+    }
+    if (score === 0) continue;
+    if (!best || score > best.score) {
+      best = { id: c.id, score };
+      tie = false;
+    } else if (score === best.score) {
+      tie = true;
+    }
+  }
+  return best && !tie ? best.id : null;
+}
+
+/** Match a category name the AI returned to one of ours (case and spacing ignored). */
+export function matchCategoryName(name: string | null | undefined, categories: Array<{ id: string; name: string }>) {
+  const n = (name ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!n) return null;
+  return categories.find((c) => c.name.trim().toLowerCase().replace(/\s+/g, " ") === n)?.id ?? null;
 }

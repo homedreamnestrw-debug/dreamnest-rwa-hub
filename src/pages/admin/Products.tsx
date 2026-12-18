@@ -19,7 +19,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
 import { ProductImageUpload } from "@/components/admin/ProductImageUpload";
 import { ProductAutoFill } from "@/components/admin/ProductAutoFill";
-import { listToText, textToList, type ProductDetails } from "@/lib/productDetails";
+import { guessCategory, listToText, matchCategoryName, textToList, type ProductDetails } from "@/lib/productDetails";
 import { loadExistingSkus, nextSku } from "@/lib/sku";
 import { slugify } from "@/lib/csv";
 import { percentOff, regularPrice, applyPercentOff } from "@/lib/discount";
@@ -229,17 +229,32 @@ export default function Products() {
   const [autoFillOpen, setAutoFillOpen] = useState(false);
   // The two list columns come from a migration; until it is applied, leave
   // them out of saves so products can still be created and edited.
-  const detailListsReady = products.length === 0 || products.some((p) => "key_features" in p);
+  const [detailListsReady, setDetailListsReady] = useState(false);
+  useEffect(() => {
+    // Ask for the columns directly: an empty catalogue proves nothing.
+    supabase
+      .from("products")
+      .select("key_features")
+      .limit(1)
+      .then(({ error }) => setDetailListsReady(!error));
+  }, []);
 
-  const applyAutoFill = (d: ProductDetails) => {
+  /** Fills the form; returns the category name it pre-selected, if any. */
+  const applyAutoFill = (d: ProductDetails): string | null => {
+    // Only choose a category when none is set, so an existing choice is kept.
+    const categoryId = form.category_id
+      ? null
+      : matchCategoryName(d.category, categories) ?? guessCategory(d, categories);
     setForm((f) => ({
       ...f,
       name: d.title || f.name,
       description: d.description || f.description,
       key_features_text: d.key_features.length ? listToText(d.key_features) : f.key_features_text,
       whats_included_text: d.whats_included.length ? listToText(d.whats_included) : f.whats_included_text,
+      category_id: f.category_id || categoryId || "",
     }));
     if (d.description) setDescLang("en");
+    return categoryId ? categories.find((c) => c.id === categoryId)?.name ?? null : null;
   };
 
   // Admin edits "regular price" + "% off"; stored as price + compare_at_price.
@@ -572,6 +587,7 @@ export default function Products() {
                 productImages={form.images}
                 productName={form.name}
                 category={categories.find((c) => c.id === form.category_id)?.name}
+                categoryNames={categories.map((c) => c.name)}
                 onApply={applyAutoFill}
               />
               <div>

@@ -61,3 +61,32 @@ describe("helpers", () => {
     expect(textToList("* one\n\n- two\nthree ")).toEqual(["one", "two", "three"]);
   });
 });
+
+import { guessCategory, matchCategoryName } from "./productDetails";
+
+const CATS = [
+  { id: "bed", name: "Bedding" },
+  { id: "bath", name: "Bath & Body" },
+  { id: "decor", name: "Home Decor" },
+  { id: "pillows", name: "Pillows" },
+  { id: "throws", name: "Throws & Cushions" },
+  { id: "storage", name: "Storage & Organization" },
+];
+
+describe("guessCategory", () => {
+  it("picks bath for the bathroom set", () => {
+    expect(guessCategory(parseProductDetails(GOOGLE), CATS)).toBe("bath");
+  });
+  it("prefers the title over the description", () => {
+    const d = { title: "Velvet Throw Cushion", description: "Lovely on bedding or a sofa", key_features: [], whats_included: [] };
+    expect(guessCategory(d, CATS)).toBe("throws");
+  });
+  it("returns null when nothing is clear", () => {
+    const d = { title: "Gift card", description: "", key_features: [], whats_included: [] };
+    expect(guessCategory(d, CATS)).toBeNull();
+  });
+  it("matches an AI category name", () => {
+    expect(matchCategoryName(" bath &  body ", CATS)).toBe("bath");
+    expect(matchCategoryName("Kitchen", CATS)).toBeNull();
+  });
+});
