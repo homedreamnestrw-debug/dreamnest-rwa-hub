@@ -18,6 +18,7 @@ import { FeaturedProducts } from "@/components/product/FeaturedProducts";
 import { pickLocalizedDescription } from "@/lib/studioLanguage";
 import { visibleImages } from "@/lib/utils";
 import { VariantPicker, PriceTag } from "@/components/product/VariantPicker";
+import { ProductDetailSections } from "@/components/product/ProductDetailSections";
 import { WhatsAppOrderLink, ShareButton } from "@/components/product/WhatsAppActions";
 import { formatRwf, productUrl } from "@/lib/whatsapp";
 
@@ -45,6 +46,21 @@ export default function ProductDetail() {
       return data;
     },
     enabled: !!slug,
+  });
+
+  // Fetched on its own so the page still works if these columns are missing.
+  const { data: detailLists } = useQuery({
+    queryKey: ["product-detail-lists", product?.id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("products")
+        .select("key_features, whats_included")
+        .eq("id", product!.id)
+        .maybeSingle();
+      if (error) return null;
+      return data;
+    },
+    enabled: !!product?.id,
   });
 
   const { data: reviews } = useQuery({
@@ -410,8 +426,13 @@ export default function ProductDetail() {
             <PriceTag price={effectivePrice} compareAtPrice={effectiveCompareAt} format={formatPrice} />
 
             {localizedDescription && (
-              <p className="text-muted-foreground leading-relaxed">{localizedDescription}</p>
+              <p className="text-muted-foreground leading-relaxed whitespace-pre-line">{localizedDescription}</p>
             )}
+
+            <ProductDetailSections
+              whatsIncluded={detailLists?.whats_included}
+              keyFeatures={detailLists?.key_features}
+            />
 
             {hasVariants && (
               <VariantPicker

@@ -12,12 +12,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { ProductThumb } from "@/components/ui/product-thumb";
-import { Plus, Pencil, Trash2, Search, Sparkles, Loader2, Languages, Wand2, Scissors, Type, X, Package, History } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Sparkles, Loader2, Languages, Wand2, Scissors, Type, ClipboardPaste, X, Package, History } from "lucide-react";
 import { ProductHistoryDrawer } from "@/components/admin/ProductHistoryDrawer";
 import { BranchFilter } from "@/components/admin/BranchFilter";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
 import { ProductImageUpload } from "@/components/admin/ProductImageUpload";
+import { ProductAutoFill } from "@/components/admin/ProductAutoFill";
+import { listToText, textToList, type ProductDetails } from "@/lib/productDetails";
 import { loadExistingSkus, nextSku } from "@/lib/sku";
 import { slugify } from "@/lib/csv";
 import { percentOff, regularPrice, applyPercentOff } from "@/lib/discount";
@@ -218,7 +220,25 @@ export default function Products() {
     images: [] as string[],
     hidden_images: [] as string[],
     ai_attributes: {} as Record<string, string>,
+    // One item per line; saved as the key_features / whats_included lists.
+    key_features_text: "",
+    whats_included_text: "",
   });
+  const [autoFillOpen, setAutoFillOpen] = useState(false);
+  // The two list columns come from a migration; until it is applied, leave
+  // them out of saves so products can still be created and edited.
+  const detailListsReady = products.length === 0 || products.some((p) => "key_features" in p);
+
+  const applyAutoFill = (d: ProductDetails) => {
+    setForm((f) => ({
+      ...f,
+      name: d.title || f.name,
+      description: d.description || f.description,
+      key_features_text: d.key_features.length ? listToText(d.key_features) : f.key_features_text,
+      whats_included_text: d.whats_included.length ? listToText(d.whats_included) : f.whats_included_text,
+    }));
+    if (d.description) setDescLang("en");
+  };
 
   // Admin edits "regular price" + "% off"; stored as price + compare_at_price.
   const productRegular = regularPrice(form.price, form.compare_at_price) ?? 0;
@@ -254,7 +274,7 @@ export default function Products() {
   useEffect(() => { fetchData(); }, []);
 
   const resetForm = () => {
-    setForm({ name: "", slug: "", description: "", description_fr: "", description_rw: "", price: 0, compare_at_price: null, cost_price: 0, sku: "", low_stock_threshold: 5, category_id: "", tax_enabled: true, is_active: true, is_online: false, country_of_origin: "", supplier_invoice: "", featured: false, images: [], hidden_images: [], ai_attributes: {} });
+    setForm({ name: "", slug: "", description: "", description_fr: "", description_rw: "", price: 0, compare_at_price: null, cost_price: 0, sku: "", low_stock_threshold: 5, category_id: "", tax_enabled: true, is_active: true, is_online: false, country_of_origin: "", supplier_invoice: "", featured: false, images: [], hidden_images: [], ai_attributes: {}, key_features_text: "", whats_included_text: "" });
     setLocationStock({});
     setOptionsSchema({ ...DEFAULT_OPTIONS });
     setVariantRows([]);
@@ -284,6 +304,8 @@ export default function Products() {
       images: p.images || [],
       hidden_images: ((p as any).hidden_images ?? []) as string[],
       ai_attributes: ((p as any).ai_attributes ?? {}) as Record<string, string>,
+      key_features_text: listToText((p as any).key_features),
+      whats_included_text: listToText((p as any).whats_included),
     });
     // Load per-location stock
     const { data } = await supabase
@@ -346,7 +368,7 @@ export default function Products() {
 
   const handleSave = async () => {
     const slug = form.slug || slugify(form.name);
-    const { images, hidden_images, ...rest } = form;
+    const { images, hidden_images, key_features_text, whats_included_text, ...rest } = form;
     const hasVariants = variantRows.length > 0;
     // Keep hidden_images in sync with current images (drop any that no longer exist)
     const cleanedHidden = (hidden_images || []).filter((u) => images.includes(u));
@@ -371,6 +393,16 @@ export default function Products() {
       supplier_invoice: form.supplier_invoice.trim() || null,
       compare_at_price: form.compare_at_price || null,
     };
+    if (detailListsReady) {
+      payload.key_features = textToList(key_features_text);
+      payload.whats_included = textToList(whats_included_text);
+    } else if (key_features_text.trim() || whats_included_text.trim()) {
+      toast({
+        title: "Key Features / What's Included not saved",
+        description: "The database update for these sections has not been applied yet.",
+        variant: "destructive",
+      });
+    }
     if (editing) { delete payload.is_active; delete payload.is_online; }
 
     let productId: string;
@@ -496,6 +528,22 @@ export default function Products() {
               <DialogTitle>{editing ? "Edit Product" : "New Product"}</DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
+              <div className="flex flex-col gap-2 rounded-md border border-dashed p-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-muted-foreground">
+                  Paste a product write-up or let the AI read a photo to fill the name, description and sections.
+                </p>
+                <Button type="button" size="sm" variant="secondary" className="shrink-0" onClick={() => setAutoFillOpen(true)}>
+                  <ClipboardPaste className="h-3.5 w-3.5 mr-1.5" /> Auto-fill
+                </Button>
+              </div>
+              <ProductAutoFill
+                open={autoFillOpen}
+                onOpenChange={setAutoFillOpen}
+                productImages={form.images}
+                productName={form.name}
+                category={categories.find((c) => c.id === form.category_id)?.name}
+                onApply={applyAutoFill}
+              />
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <Label>Name</Label>
@@ -552,6 +600,32 @@ export default function Products() {
                     <Textarea rows={5} value={form.description_rw} onChange={(e) => setForm({ ...form, description_rw: e.target.value })} placeholder="Incamake mu Kinyarwanda" />
                   </TabsContent>
                 </Tabs>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <Label>What's Included</Label>
+                  <Textarea
+                    rows={5}
+                    className="mt-1.5 text-sm"
+                    value={form.whats_included_text}
+                    onChange={(e) => setForm({ ...form, whats_included_text: e.target.value })}
+                    placeholder={"One item per line, e.g.\nSoap Dispenser: Chrome pump for liquid soap"}
+                  />
+                </div>
+                <div>
+                  <Label>Key Features</Label>
+                  <Textarea
+                    rows={5}
+                    className="mt-1.5 text-sm"
+                    value={form.key_features_text}
+                    onChange={(e) => setForm({ ...form, key_features_text: e.target.value })}
+                    placeholder={"One feature per line, e.g.\nDurable Construction: Thick, weighty glass"}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground sm:col-span-2">
+                  Shown on the product page under the description. Text before a colon shows in bold. Leave empty to hide a section.
+                </p>
               </div>
 
               <div className="rounded-md border p-3 space-y-2">

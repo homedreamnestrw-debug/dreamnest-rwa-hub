@@ -123,6 +123,62 @@ ${product.price ? `Price: ${product.price} RWF` : ""}${attrsBlock}`;
   return { system, user };
 }
 
+const IMAGE_DETAILS_INSTRUCTIONS = `Look at the product photo and write the shop listing for it, like a premium home store would.
+Return ONLY a JSON object with exactly these keys:
+{
+  "title": "short product name, 3-8 words, no brand names you cannot see",
+  "description": "2-4 warm, aspirational sentences about what it is and why it is lovely at home",
+  "whats_included": ["Item Name: what it is or does", ...],
+  "key_features": ["Feature Name: one sentence", ...]
+}
+Rules: describe only what you can see or safely infer (do not invent sizes, thread counts, brands or materials you cannot tell). "whats_included" lists each separate piece in a set; for a single item use one entry. Give 3-5 "key_features". Plain text only inside the strings, no markdown. Never use the word handcrafted.`;
+
+function parseJsonObject(text: string) {
+  const cleaned = text.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "").trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  const obj = JSON.parse(start >= 0 && end > start ? cleaned.slice(start, end + 1) : cleaned);
+  const list = (v: unknown) =>
+    Array.isArray(v) ? v.map((x) => String(x ?? "").trim()).filter(Boolean).slice(0, 12) : [];
+  return {
+    title: String(obj?.title ?? "").trim(),
+    description: String(obj?.description ?? "").trim(),
+    whats_included: list(obj?.whats_included),
+    key_features: list(obj?.key_features),
+  };
+}
+
+async function callAIWithImage(apiKey: string, system: string, user: string, image: string) {
+  const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      messages: [
+        { role: "system", content: system },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: user },
+            { type: "image_url", image_url: { url: image } },
+          ],
+        },
+      ],
+    }),
+  });
+  if (!r.ok) {
+    const t = await r.text();
+    const err: any = new Error(`AI ${r.status}: ${t}`);
+    err.status = r.status;
+    throw err;
+  }
+  const data = await r.json();
+  return ((data?.choices?.[0]?.message?.content ?? "") as string).trim();
+}
+
 async function callAI(apiKey: string, system: string, user: string) {
   const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
     method: "POST",
@@ -198,8 +254,10 @@ Deno.serve(async (req) => {
       language,
       languages,
       text: inputText,
+      image,
     } = body as {
-      mode: "caption" | "description" | "polish" | "shorten" | "name";
+      mode: "caption" | "description" | "polish" | "shorten" | "name" | "details_from_image";
+      image?: string;
       product?: any;
       captionType?: string;
       salePct?: number;
@@ -209,7 +267,7 @@ Deno.serve(async (req) => {
       text?: string;
     };
 
-    const VALID_MODES = ["caption", "description", "polish", "shorten", "name"];
+    const VALID_MODES = ["caption", "description", "polish", "shorten", "name", "details_from_image"];
     if (!mode || !VALID_MODES.includes(mode)) {
       return new Response(JSON.stringify({ error: "Invalid mode" }), {
         status: 400,
@@ -230,6 +288,63 @@ Deno.serve(async (req) => {
     }
 
     const brandName = brand || "DreamNest";
+
+    // Photo -> title, description, what's included, key features (English).
+    if (mode === "details_from_image") {
+      const isDataUrl = typeof image === "string" && /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(image);
+      const isHttps = typeof image === "string" && /^https:\/\//i.test(image);
+      if (!isDataUrl && !isHttps) {
+        return new Response(JSON.stringify({ error: "image (data URL or https URL) is required" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      if (image!.length > 8_000_000) {
+        return new Response(JSON.stringify({ error: "Image is too large" }), {
+          status: 413,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const hints = [
+        product?.name ? `Current name (may be a placeholder): ${product.name}` : "",
+        product?.category ? `Category: ${product.category}` : "",
+        inputText?.trim() ? `Notes from the shop owner: ${inputText.trim().slice(0, 1000)}` : "",
+      ].filter(Boolean).join("\n");
+      try {
+        const raw = await callAIWithImage(
+          apiKey,
+          SYSTEM_PROMPTS.en(brandName),
+          `${IMAGE_DETAILS_INSTRUCTIONS}${hints ? `\n\n${hints}` : ""}`,
+          image!,
+        );
+        let details;
+        try {
+          details = parseJsonObject(raw);
+        } catch {
+          console.error("details_from_image: unparseable reply", raw.slice(0, 500));
+          return new Response(JSON.stringify({ error: "The AI reply could not be read. Please try again." }), {
+            status: 502,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        return new Response(JSON.stringify({ details }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      } catch (e: any) {
+        console.error("AI gateway error:", e?.status, e?.message);
+        const status = e?.status === 429 || e?.status === 402 ? e.status : 502;
+        const msg =
+          e?.status === 429
+            ? "Rate limit reached, please try again shortly."
+            : e?.status === 402
+              ? "AI credits exhausted. Add funds in Lovable workspace settings."
+              : e?.message || "AI error";
+        return new Response(JSON.stringify({ error: msg }), {
+          status,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
     const validLangs: Lang[] = ["en", "fr", "rw"];
 
     // Batch mode: generate all requested languages in parallel
