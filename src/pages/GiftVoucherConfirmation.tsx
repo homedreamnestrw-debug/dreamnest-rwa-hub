@@ -53,7 +53,7 @@ export default function GiftVoucherConfirmation() {
           <CheckCircle className="h-16 w-16 mx-auto mb-4 text-green-500" />
           <h1 className="text-3xl font-serif mb-2">Thank you for your order!</h1>
           <p className="text-muted-foreground mb-4">
-            Your eGift card has been created. We'll activate it as soon as your MoMo payment is confirmed.
+            Your eGift card has been created. We'll activate it as soon as your Mobile Money payment is confirmed.
           </p>
           <p className="text-sm text-muted-foreground mb-6">
             Once it's active you can view and download it on this page.

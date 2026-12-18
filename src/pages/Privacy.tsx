@@ -35,7 +35,7 @@ const sections: LegalSection[] = [
         </li>
         <li>
           <strong>Payment details:</strong> for Mobile Money we record the payment reference and amount so we can
-          confirm your order. We do not collect or store your MoMo PIN or card numbers.
+          confirm your order. We do not collect or store your Mobile Money PIN or card numbers.
         </li>
         <li>
           <strong>Messages and reviews:</strong> anything you send us through the contact form, email or WhatsApp,

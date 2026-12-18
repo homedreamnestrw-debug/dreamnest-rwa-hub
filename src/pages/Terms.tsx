@@ -60,7 +60,7 @@ const sections: LegalSection[] = [
         </p>
         <ul>
           <li>
-            <strong>Mobile Money (MoMo):</strong> pay using the instructions shown at checkout. We check each payment
+            <strong>Mobile Money (MTN MoMo or Airtel Money):</strong> pay our eKash pay code using the instructions shown at checkout. We check each payment
             and then confirm your order.
           </li>
           <li>

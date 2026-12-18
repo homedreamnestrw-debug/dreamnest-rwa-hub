@@ -14,6 +14,7 @@ import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { ComingSoon } from "@/components/layout/ComingSoon";
 import { cn } from "@/lib/utils";
 import bedroom from "@/assets/voucher-bedroom.jpg";
+import { PayCodeInstructions } from "@/components/storefront/PayCodeInstructions";
 
 const PRESET_AMOUNTS = [100000, 150000, 300000];
 const MIN_AMOUNT = 1000;
@@ -439,31 +440,22 @@ export default function GiftVouchers() {
                   </Button>
                 </Step>
 
-                <Step {...stepProps(4)} title="Payment" summary="MTN Mobile Money">
+                <Step {...stepProps(4)} title="Payment" summary="Mobile Money (eKash)">
                   <div className="flex items-center gap-3 rounded-xl border-2 border-[#C17A5A] bg-[#C17A5A]/5 p-4">
                     <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FFCC00] text-[#173B33]">
                       <Smartphone className="h-5 w-5" />
                     </span>
                     <div>
-                      <div className="font-medium">MTN Mobile Money</div>
-                      <div className="text-xs text-muted-foreground">Pay from your phone in a few seconds</div>
+                      <div className="font-medium">Mobile Money</div>
+                      <div className="text-xs text-muted-foreground">MTN MoMo or Airtel Money, pay from your phone in seconds</div>
                     </div>
                     <Check className="ml-auto h-5 w-5 text-[#C17A5A]" />
                   </div>
-                  <ol className="mt-4 space-y-2 rounded-xl bg-muted/60 p-4 text-sm">
-                    <li>
-                      <span className="font-medium">1.</span> Dial{" "}
-                      <span className="rounded bg-background px-1.5 py-0.5 font-mono font-semibold">*182*8*1*2067310#</span>
-                    </li>
-                    <li>
-                      <span className="font-medium">2.</span> Pay {formatPrice(amount)} to merchant{" "}
-                      <span className="font-semibold">DREAMNEST</span>
-                    </li>
-                    <li>
-                      <span className="font-medium">3.</span> Tap the button below. We'll activate the eGift card as soon as
-                      we see your payment.
-                    </li>
-                  </ol>
+                  <PayCodeInstructions
+                    className="mt-4 rounded-xl bg-muted/60 p-4"
+                    amount={formatPrice(amount)}
+                    afterPay="Then tap the button below. We'll activate the eGift card as soon as we see your payment."
+                  />
                   <Button type="submit" className="mt-5 w-full" size="lg" disabled={submitting || amount < MIN_AMOUNT}>
                     {submitting ? (
                       <>
