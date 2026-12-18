@@ -45,6 +45,7 @@ export default function Products() {
   const [search, setSearch] = useState("");
   const [sortBy, setSortBy] = useState<string>("name_asc");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
   const [branch, setBranch] = useState<string>("all");
   const [branchQty, setBranchQty] = useState<Record<string, number>>({});
   useEffect(() => {
@@ -505,6 +506,13 @@ export default function Products() {
 
   const categoryName = (p: Product) => categories.find((c) => c.id === p.category_id)?.name;
   const uncategorizedCount = products.filter((p) => !categoryName(p)).length;
+  const isOnline = (p: Product) => !!(p as any).is_online;
+  const statusCounts = {
+    online: products.filter(isOnline).length,
+    offline: products.filter((p) => !isOnline(p)).length,
+    active: products.filter((p) => p.is_active).length,
+    inactive: products.filter((p) => !p.is_active).length,
+  };
 
   const filtered = products
     .filter((p) => p.name.toLowerCase().includes(search.toLowerCase()))
@@ -512,6 +520,15 @@ export default function Products() {
       if (categoryFilter === "all") return true;
       if (categoryFilter === "none") return !categoryName(p);
       return p.category_id === categoryFilter;
+    })
+    .filter((p) => {
+      switch (statusFilter) {
+        case "online": return isOnline(p);
+        case "offline": return !isOnline(p);
+        case "active": return p.is_active;
+        case "inactive": return !p.is_active;
+        default: return true;
+      }
     })
     .sort((a, b) => {
       switch (sortBy) {
@@ -840,6 +857,16 @@ export default function Products() {
             <SelectItem value="all">All categories</SelectItem>
             <SelectItem value="none">Uncategorized only ({uncategorizedCount})</SelectItem>
             {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="w-full sm:w-[200px]"><SelectValue placeholder="Status" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All statuses</SelectItem>
+            <SelectItem value="online">Online only ({statusCounts.online})</SelectItem>
+            <SelectItem value="offline">Offline only ({statusCounts.offline})</SelectItem>
+            <SelectItem value="active">Active only ({statusCounts.active})</SelectItem>
+            <SelectItem value="inactive">Inactive only ({statusCounts.inactive})</SelectItem>
           </SelectContent>
         </Select>
         <Select value={sortBy} onValueChange={setSortBy}>
