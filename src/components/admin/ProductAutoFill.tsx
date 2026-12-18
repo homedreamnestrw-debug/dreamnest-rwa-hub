@@ -40,10 +40,13 @@ type Props = {
   productImages: string[];
   productName?: string;
   category?: string;
-  onApply: (details: ProductDetails) => void;
+  /** Existing category names the AI may choose from. */
+  categoryNames?: string[];
+  /** Returns the category name it pre-selected, if any. */
+  onApply: (details: ProductDetails) => string | null;
 };
 
-export function ProductAutoFill({ open, onOpenChange, productImages, productName, category, onApply }: Props) {
+export function ProductAutoFill({ open, onOpenChange, productImages, productName, category, categoryNames, onApply }: Props) {
   const [tab, setTab] = useState<"paste" | "photo">("paste");
   const [pasted, setPasted] = useState("");
   const [notes, setNotes] = useState("");
@@ -66,8 +69,11 @@ export function ProductAutoFill({ open, onOpenChange, productImages, productName
       toast({ title: "Nothing found to fill", description: "Check the text or try another photo.", variant: "destructive" });
       return;
     }
-    onApply(d);
-    toast({ title: "Product details filled", description: `Filled ${filled.join(", ")}. Check them before saving.` });
+    const pickedCategory = onApply(d);
+    toast({
+      title: "Product details filled",
+      description: `Filled ${filled.join(", ")}.${pickedCategory ? ` Category set to ${pickedCategory}.` : ""} Check them before saving.`,
+    });
     onOpenChange(false);
     setPasted("");
     setNotes("");
@@ -97,6 +103,7 @@ export function ProductAutoFill({ open, onOpenChange, productImages, productName
           mode: "details_from_image",
           image,
           text: notes,
+          categories: categoryNames ?? [],
           product: { name: productName || undefined, category: category || undefined },
         },
       });

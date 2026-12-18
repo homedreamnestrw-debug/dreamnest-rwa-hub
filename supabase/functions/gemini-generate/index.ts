@@ -145,6 +145,7 @@ function parseJsonObject(text: string) {
     description: String(obj?.description ?? "").trim(),
     whats_included: list(obj?.whats_included),
     key_features: list(obj?.key_features),
+    category: String(obj?.category ?? "").trim(),
   };
 }
 
@@ -255,7 +256,9 @@ Deno.serve(async (req) => {
       languages,
       text: inputText,
       image,
+      categories,
     } = body as {
+      categories?: string[];
       mode: "caption" | "description" | "polish" | "shorten" | "name" | "details_from_image";
       image?: string;
       product?: any;
@@ -310,11 +313,17 @@ Deno.serve(async (req) => {
         product?.category ? `Category: ${product.category}` : "",
         inputText?.trim() ? `Notes from the shop owner: ${inputText.trim().slice(0, 1000)}` : "",
       ].filter(Boolean).join("\n");
+      const categoryNames = Array.isArray(categories)
+        ? categories.map((c) => String(c ?? "").trim().slice(0, 80)).filter(Boolean).slice(0, 100)
+        : [];
+      const categoryBlock = categoryNames.length
+        ? `\n\nAlso add the key "category": copy exactly one name from this list when the photo clearly belongs there, otherwise "". Categories: ${JSON.stringify(categoryNames)}`
+        : "";
       try {
         const raw = await callAIWithImage(
           apiKey,
           SYSTEM_PROMPTS.en(brandName),
-          `${IMAGE_DETAILS_INSTRUCTIONS}${hints ? `\n\n${hints}` : ""}`,
+          `${IMAGE_DETAILS_INSTRUCTIONS}${categoryBlock}${hints ? `\n\n${hints}` : ""}`,
           image!,
         );
         let details;
