@@ -425,15 +425,6 @@ export default function ProductDetail() {
 
             <PriceTag price={effectivePrice} compareAtPrice={effectiveCompareAt} format={formatPrice} />
 
-            {localizedDescription && (
-              <p className="text-muted-foreground leading-relaxed whitespace-pre-line">{localizedDescription}</p>
-            )}
-
-            <ProductDetailSections
-              whatsIncluded={detailLists?.whats_included}
-              keyFeatures={detailLists?.key_features}
-            />
-
             {hasVariants && (
               <VariantPicker
                 optionNames={optionNames}
@@ -511,6 +502,21 @@ export default function ProductDetail() {
             {effectiveStock > 0 && effectiveStock <= product.low_stock_threshold && (
               <p className="text-sm text-destructive">Only {effectiveStock} left in stock</p>
             )}
+
+            {/* Description and detail lists sit below the buy options, so long
+                descriptions never push the options and buttons out of view. */}
+            {(localizedDescription || detailLists?.whats_included?.length || detailLists?.key_features?.length) ? (
+              <div className="space-y-6 border-t border-foreground/10 pt-6">
+                {localizedDescription && (
+                  <p className="text-muted-foreground leading-relaxed whitespace-pre-line">{localizedDescription}</p>
+                )}
+
+                <ProductDetailSections
+                  whatsIncluded={detailLists?.whats_included}
+                  keyFeatures={detailLists?.key_features}
+                />
+              </div>
+            ) : null}
 
             {(matchedVariant?.sku || product.sku) && (
               <p className="text-xs text-muted-foreground">SKU: {matchedVariant?.sku || product.sku}</p>
