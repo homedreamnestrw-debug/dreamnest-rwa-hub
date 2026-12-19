@@ -164,17 +164,21 @@ export function BrandLockup({ emblem, emblemH, inks, tone = "light", ruleTo, x =
 
 // Gold ribbon from the original poster: thick at the left edge, a fine line across the
 // middle, swelling again at the right. `y` is the ribbon's centre line.
+// Both edges share the same height, thickness, flat angle and colour, so posts placed side by
+// side (an Instagram carousel or profile grid) join into one continuous ribbon.
+const WAVE_EDGE_TOP = -0.012;
+const WAVE_EDGE_BOTTOM = 0.011;
 export function GoldWave({ w, h, y, inks }: { w: number; h: number; y: number; inks: Inks }) {
   return <Shape fillLinearGradientStartPoint={{ x: 0, y: 0 }} fillLinearGradientEndPoint={{ x: w, y: 0 }}
-    fillLinearGradientColorStops={[0, inks.goldMid, 0.3, inks.goldLight, 0.6, inks.goldMid, 1, inks.goldLight]}
+    fillLinearGradientColorStops={[0, inks.goldMid, 0.3, inks.goldLight, 0.6, inks.goldMid, 0.85, inks.goldLight, 1, inks.goldMid]}
     sceneFunc={(ctx, shape) => {
       const at = (f: number) => y + h * f;
-      ctx.beginPath(); ctx.moveTo(-10, at(-0.013));
-      ctx.bezierCurveTo(w * 0.14, at(-0.02), w * 0.3, at(0.008), w * 0.5, at(0.018));
-      ctx.bezierCurveTo(w * 0.7, at(0.026), w * 0.86, at(-0.002), w + 10, at(-0.008));
-      ctx.lineTo(w + 10, at(0.02));
-      ctx.bezierCurveTo(w * 0.86, at(0.024), w * 0.7, at(0.028), w * 0.5, at(0.0215));
-      ctx.bezierCurveTo(w * 0.3, at(0.015), w * 0.14, at(0.002), -10, at(0.01));
+      ctx.beginPath(); ctx.moveTo(-10, at(WAVE_EDGE_TOP));
+      ctx.bezierCurveTo(w * 0.14, at(WAVE_EDGE_TOP), w * 0.3, at(0.008), w * 0.5, at(0.018));
+      ctx.bezierCurveTo(w * 0.7, at(0.026), w * 0.86, at(WAVE_EDGE_TOP), w + 10, at(WAVE_EDGE_TOP));
+      ctx.lineTo(w + 10, at(WAVE_EDGE_BOTTOM));
+      ctx.bezierCurveTo(w * 0.86, at(WAVE_EDGE_BOTTOM), w * 0.7, at(0.028), w * 0.5, at(0.0215));
+      ctx.bezierCurveTo(w * 0.3, at(0.015), w * 0.14, at(WAVE_EDGE_BOTTOM), -10, at(WAVE_EDGE_BOTTOM));
       ctx.closePath(); ctx.fillStrokeShape(shape);
     }} />;
 }
