@@ -74,7 +74,7 @@ export default function Messages() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-serif font-semibold">Messages</h1>
+        <h1 className="font-serif text-2xl font-semibold">Messages</h1>
         <div className="relative w-64">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input

@@ -502,7 +502,7 @@ export default function Checkout() {
                       <div className="flex justify-between text-green-600"><span>Voucher Discount</span><span>-{formatPrice(voucherDiscount)}</span></div>
                     )}
                     <Separator />
-                    <div className="flex justify-between font-medium text-base"><span>Total</span><span className="font-serif">{formatPrice(total)}</span></div>
+                    <div className="flex justify-between font-medium text-base"><span>Total</span><span className="font-brand font-medium">{formatPrice(total)}</span></div>
                   </div>
                   <Button type="submit" className="w-full" size="lg" disabled={submitting}>
                     {submitting ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Placing Order...</>) : (`Place Order — ${formatPrice(total)}`)}

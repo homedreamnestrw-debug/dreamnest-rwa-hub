@@ -21,7 +21,7 @@ export function KpiCard({ label, value, sub, delta, invertDelta, onClick }: Prop
     <Card onClick={onClick} className={cn(onClick && "cursor-pointer transition-colors hover:border-primary")}>
       <CardContent className="p-4 space-y-1">
         <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
-        <p className="text-2xl font-semibold font-serif">{value}</p>
+        <p className="text-2xl font-semibold tabular-nums">{value}</p>
         <div className="flex items-center justify-between text-xs">
           <span className="text-muted-foreground">{sub ?? ""}</span>
           {hasDelta && (

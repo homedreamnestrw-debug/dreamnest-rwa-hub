@@ -263,7 +263,7 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
               <Separator />
               <div className="flex justify-between font-medium text-base">
                 <span>Total</span>
-                <span className="font-serif">{formatRWF(order.total)}</span>
+                <span className="tabular-nums">{formatRWF(order.total)}</span>
               </div>
             </div>
 

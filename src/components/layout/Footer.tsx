@@ -83,7 +83,7 @@ export function Footer() {
           {/* Quick Links */}
           <div className="space-y-4">
             <h4 className="font-serif text-lg">Quick Links</h4>
-            <div className="flex flex-col gap-2 text-sm text-primary-foreground/70">
+            <div className="flex flex-col gap-2 font-brand text-sm text-primary-foreground/70">
               <Link to="/shop" className="hover:text-primary-foreground transition-colors">Shop All</Link>
               <Link to="/about" className="hover:text-primary-foreground transition-colors">About Us</Link>
               <Link to="/contact" className="hover:text-primary-foreground transition-colors">Contact</Link>
@@ -93,7 +93,7 @@ export function Footer() {
           {/* Customer Service */}
           <div className="space-y-4">
             <h4 className="font-serif text-lg">Customer Care</h4>
-            <div className="flex flex-col gap-2 text-sm text-primary-foreground/70">
+            <div className="flex flex-col gap-2 font-brand text-sm text-primary-foreground/70">
               <Link to={accountHref} className="hover:text-primary-foreground transition-colors">My Account</Link>
               <Link to={accountHref} className="hover:text-primary-foreground transition-colors">Track Orders</Link>
               <Link to="/terms#returns" className="hover:text-primary-foreground transition-colors">Returns & Exchanges</Link>
@@ -103,7 +103,7 @@ export function Footer() {
           {/* Contact */}
           <div className="space-y-4">
             <h4 className="font-serif text-lg">Get in Touch</h4>
-            <div className="flex flex-col gap-2 text-sm text-primary-foreground/70">
+            <div className="flex flex-col gap-2 font-brand text-sm text-primary-foreground/70">
               <span>{c.contact_address || DEFAULT_SHOP_ADDRESS}</span>
               <span>{c.contact_phone ?? "+250 788 000 000"}</span>
               <span>{c.contact_email ?? "sales@dreamnestrw.com"}</span>

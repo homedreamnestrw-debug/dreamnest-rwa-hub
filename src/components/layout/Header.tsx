@@ -67,7 +67,7 @@ export function Header() {
               <div className="hidden md:flex items-center gap-2">
                 {(isAdmin || isStaff) && (
                   <Link to="/admin">
-                    <Button variant="outline" size="sm">Dashboard</Button>
+                    <Button variant="outline" size="sm" className="font-brand font-normal uppercase tracking-[0.18em] text-[12px]">Dashboard</Button>
                   </Link>
                 )}
                 <Link to="/account">
@@ -108,12 +108,12 @@ export function Header() {
             {vouchersEnabled && <Link to="/egift" className="block py-2 font-brand text-[13px] uppercase tracking-[0.18em]" onClick={() => setMobileOpen(false)}>eGift Cards</Link>}
             {user ? (
               <>
-                <Link to="/account" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>My Account</Link>
-                {(isAdmin || isStaff) && <Link to="/admin" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>Dashboard</Link>}
-                <button className="block py-2 text-sm font-medium text-destructive" onClick={() => { signOut(); setMobileOpen(false); }}>Sign Out</button>
+                <Link to="/account" className="block py-2 font-brand text-[13px] uppercase tracking-[0.18em]" onClick={() => setMobileOpen(false)}>My Account</Link>
+                {(isAdmin || isStaff) && <Link to="/admin" className="block py-2 font-brand text-[13px] uppercase tracking-[0.18em]" onClick={() => setMobileOpen(false)}>Dashboard</Link>}
+                <button className="block py-2 font-brand text-[13px] uppercase tracking-[0.18em] text-destructive" onClick={() => { signOut(); setMobileOpen(false); }}>Sign Out</button>
               </>
             ) : (
-              <Link to="/auth/login" className="block py-2 text-sm font-medium" onClick={() => setMobileOpen(false)}>Sign In</Link>
+              <Link to="/auth/login" className="block py-2 font-brand text-[13px] uppercase tracking-[0.18em]" onClick={() => setMobileOpen(false)}>Sign In</Link>
             )}
           </div>
         )}

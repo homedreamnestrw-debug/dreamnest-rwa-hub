@@ -74,7 +74,7 @@ export function BottomNav() {
                 to={to}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-full flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors",
+                  "flex h-full flex-col items-center justify-center gap-1 font-brand text-[11px] font-normal tracking-wide transition-colors",
                   active ? "text-primary" : "text-muted-foreground hover:text-foreground",
                 )}
               >

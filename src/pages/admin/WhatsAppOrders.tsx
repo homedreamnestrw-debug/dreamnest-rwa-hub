@@ -75,7 +75,7 @@ export default function WhatsAppOrders() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-serif">WhatsApp Orders</h1>
+        <h1 className="font-serif text-2xl font-semibold">WhatsApp Orders</h1>
         <p className="text-sm text-muted-foreground">
           Requests customers sent from the website to WhatsApp. Find the reference they quote (e.g. DN-K7Q2MX), then open it in the POS to finish the sale.
         </p>

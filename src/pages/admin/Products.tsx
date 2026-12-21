@@ -922,7 +922,7 @@ export default function Products() {
                   {categoryName(p) ?? <span className="font-medium text-destructive">Uncategorized</span>}
                 </p>
                 <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-                  <span className="font-serif">{formatRWF(p.price)}</span>
+                  <span className="tabular-nums">{formatRWF(p.price)}</span>
                   <span className={qtyOf(p) <= p.low_stock_threshold ? "text-destructive font-medium" : "text-muted-foreground"}>
                     Stock: {qtyOf(p)}
                   </span>
