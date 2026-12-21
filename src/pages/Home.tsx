@@ -47,8 +47,35 @@ function SectionHead({ eyebrow, title, link }: { eyebrow: string; title: string;
   );
 }
 
+/**
+ * Splits the hero title into lines. Words between *stars* get the gold
+ * italic accent on their own line ("Comfort meets *effortless elegance*").
+ * Without stars, the last word is the accent, like "Sleep, beautifully."
+ */
+function heroTitleLines(raw: string): { text: string; accent: boolean }[] {
+  const title = raw.trim();
+  const starred = title.match(/^(.*?)\*(.+?)\*(.*)$/s);
+  if (starred) {
+    const [, before, accent, after] = starred;
+    return [
+      ...before.split("\n").map((t) => t.trim()).filter(Boolean).map((text) => ({ text, accent: false })),
+      { text: (accent + after).trim(), accent: true },
+    ];
+  }
+  const lines = title.split("\n").map((t) => t.trim()).filter(Boolean);
+  if (lines.length > 1) {
+    return lines.map((text, i) => ({ text, accent: i === lines.length - 1 }));
+  }
+  const words = title.split(/\s+/);
+  if (words.length < 2) return [{ text: title, accent: false }];
+  return [
+    { text: words.slice(0, -1).join(" "), accent: false },
+    { text: words[words.length - 1], accent: true },
+  ];
+}
+
 export default function Home() {
-  const { content: c } = useWebsiteContent();
+  const { content: c, isLoading: contentLoading } = useWebsiteContent();
   const { shopEnabled, vouchersEnabled } = useShopEnabled();
   const instagramUrl = c.social_instagram || DEFAULT_INSTAGRAM_URL;
   const instagramHandle = "@" + (instagramUrl.replace(/\/+$/, "").split("/").pop() || "dreamnest_rw");
@@ -105,7 +132,7 @@ export default function Home() {
     },
   });
 
-  const titleLines = (c.hero_title ?? "Sleep,\nbeautifully.").split("\n");
+  const titleLines = heroTitleLines(c.hero_title ?? "Sleep, *beautifully.*");
 
   return (
     <PublicLayout>
@@ -134,12 +161,14 @@ export default function Home() {
           />
         </div>
         <div className="order-2 flex items-center bg-background md:order-1">
-          <div className="mx-auto w-full max-w-xl px-6 py-12 animate-fade-in md:px-12 lg:px-16">
+          <div
+            className={`mx-auto w-full max-w-xl px-6 py-12 md:px-12 lg:px-16 ${contentLoading ? "invisible" : "animate-fade-in"}`}
+          >
             <p className={`${EYEBROW} ${GOLD}`}>{c.hero_subtitle ?? "Beddings · Literie · Home Décor"}</p>
             <h1 className="mt-5 font-serif text-5xl leading-[1.02] text-foreground sm:text-6xl lg:text-7xl">
               {titleLines.map((line, i) => (
-                <span key={i} className={i > 0 && i === titleLines.length - 1 ? `block italic ${GOLD}` : "block"}>
-                  {line}
+                <span key={i} className={line.accent ? `block italic ${GOLD}` : "block"}>
+                  {line.text}
                 </span>
               ))}
             </h1>

@@ -399,6 +399,9 @@ export default function Settings() {
             <CardContent className="space-y-4">
               {contentField("hero_subtitle", "Subtitle")}
               {contentField("hero_title", "Title")}
+              <p className="-mt-2 text-xs text-muted-foreground">
+                Put stars around the words to show in gold italics, e.g. Comfort meets *effortless elegance*. Without stars, the last word is gold.
+              </p>
               {contentField("hero_description", "Description", true)}
             </CardContent>
           </Card>
