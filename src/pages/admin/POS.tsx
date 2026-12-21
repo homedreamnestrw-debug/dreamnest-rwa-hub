@@ -1025,7 +1025,7 @@ export default function POS() {
                         </div>
                         <p className="font-medium text-sm leading-snug line-clamp-2 break-words">{product.name}</p>
                         <div className="flex flex-wrap items-center justify-between gap-1 mt-1">
-                          <span className="font-serif text-sm">{formatPrice(product.price)}</span>
+                          <span className="text-sm font-medium tabular-nums">{formatPrice(product.price)}</span>
                           <Badge variant={availableStock <= 0 ? "destructive" : availableStock <= 5 ? "secondary" : "outline"} className="text-xs">
                             {availableStock}
                           </Badge>
@@ -1309,7 +1309,7 @@ export default function POS() {
                               <div className="flex justify-between text-green-600"><span>Voucher</span><span>-{formatPrice(voucherDiscount)}</span></div>
                             )}
                             <Separator />
-                            <div className="flex justify-between pt-1 text-lg font-medium"><span>Total</span><span className="font-serif">{formatPrice(Math.max(0, total))}</span></div>
+                            <div className="flex justify-between pt-1 text-lg font-medium"><span>Total</span><span className="tabular-nums">{formatPrice(Math.max(0, total))}</span></div>
                           </div>
 
                           <Button className="h-12 w-full text-base" onClick={handleCheckout} disabled={submitting || !stockReady || (isCredit && !creditEligible)} variant={isCredit ? "secondary" : "default"}>
@@ -1531,7 +1531,7 @@ export default function POS() {
                     <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>{formatPrice(receiptOrder.subtotal)}</span></div>
                     {receiptOrder.discount_amount > 0 && <div className="flex justify-between text-red-600"><span>Discount</span><span>-{formatPrice(receiptOrder.discount_amount)}</span></div>}
                     {receiptOrder.tax > 0 && <div className="flex justify-between"><span className="text-muted-foreground">VAT</span><span>{formatPrice(receiptOrder.tax)}</span></div>}
-                    <div className="flex justify-between font-medium text-base pt-1"><span>Total</span><span className="font-serif">{formatPrice(receiptOrder.total)}</span></div>
+                    <div className="flex justify-between font-medium text-base pt-1"><span>Total</span><span className="tabular-nums">{formatPrice(receiptOrder.total)}</span></div>
                     {receiptOrder.amount_paid != null && receiptOrder.amount_paid > 0 && <div className="flex justify-between text-green-600 font-medium"><span>Amount Paid</span><span>{formatPrice(receiptOrder.amount_paid)}</span></div>}
                     {(receiptOrder.payment_status === "unpaid" || receiptOrder.payment_status === "partial") && <div className="flex justify-between text-destructive font-medium"><span>Balance Due</span><span>{formatPrice(receiptOrder.total - (receiptOrder.amount_paid || 0))}</span></div>}
                   </div>

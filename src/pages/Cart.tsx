@@ -129,7 +129,7 @@ export default function Cart() {
                     ) : null}
                   </div>
                   <div className="flex flex-col items-end justify-between">
-                    <p className="font-serif">{formatPrice((item.unit_price ?? item.product?.price ?? 0) * item.quantity)}</p>
+                    <p className="font-brand font-medium">{formatPrice((item.unit_price ?? item.product?.price ?? 0) * item.quantity)}</p>
                     <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => { removeItem(item.id); toast.success("Item removed"); }}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -145,7 +145,7 @@ export default function Cart() {
                 <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>{formatPrice(subtotal)}</span></div>
                 <p className="text-xs text-muted-foreground">Prices are VAT inclusive.</p>
                 <div className="border-t pt-2 flex justify-between font-medium text-base">
-                  <span>Total</span><span className="font-serif">{formatPrice(total)}</span>
+                  <span>Total</span><span className="font-brand font-medium">{formatPrice(total)}</span>
                 </div>
               </div>
               {hasStockIssue && (

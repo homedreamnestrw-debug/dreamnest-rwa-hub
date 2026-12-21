@@ -476,7 +476,7 @@ export default function GiftVouchers() {
                   <div className="rounded-2xl border bg-card p-5">
                     <div className="flex items-baseline justify-between">
                       <span className="text-sm text-muted-foreground">Total</span>
-                      <span className="font-serif text-2xl">{formatPrice(amount)}</span>
+                      <span className="font-brand font-medium text-2xl">{formatPrice(amount)}</span>
                     </div>
                     <ul className="mt-4 space-y-2.5 text-sm text-muted-foreground">
                       <li className="flex gap-2.5"><Clock className="h-4 w-4 shrink-0 text-[#C17A5A]" /> Valid for 1 year</li>

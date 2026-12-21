@@ -176,7 +176,7 @@ export default function Orders() {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium">#{o.order_number}</span>
-              <span className="font-serif">{formatRWF(o.total)}</span>
+              <span className="tabular-nums">{formatRWF(o.total)}</span>
             </div>
             <p className="mt-0.5 text-sm text-muted-foreground break-words">
               {getCustomerDisplay(o)}

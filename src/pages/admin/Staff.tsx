@@ -137,7 +137,7 @@ export default function Staff() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-serif">Staff Management</h1>
+          <h1 className="font-serif text-2xl font-semibold">Staff Management</h1>
           <p className="text-muted-foreground">Manage staff members and their roles</p>
         </div>
         <Dialog open={addOpen} onOpenChange={setAddOpen}>

@@ -170,7 +170,7 @@ export function ProductCard({ product, className, large }: { product: ProductCar
         </h3>
         <div className="mt-auto space-y-1.5">
           <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className={cn("font-semibold text-[#2C2C2A]", large ? "text-base" : "text-[13px] sm:text-sm")}>
+            <span className={cn("font-brand font-medium text-[#2C2C2A]", large ? "text-base" : "text-[13px] sm:text-sm")}>
               {formatRwfPrice(product.price)}
             </span>
             {pct > 0 && (

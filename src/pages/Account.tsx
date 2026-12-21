@@ -40,7 +40,7 @@ export default function Account() {
   return (
     <PublicLayout>
       <div className="container mx-auto px-4 py-10">
-        <h1 className="text-3xl font-serif mb-8">My Account</h1>
+        <h1 className="font-serif text-3xl mb-8">My Account</h1>
         <Tabs key={location.pathname} defaultValue={location.pathname === "/wishlist" ? "wishlist" : "orders"} className="space-y-6">
           <TabsList>
             <TabsTrigger value="orders" className="gap-2">
@@ -125,7 +125,7 @@ function OrdersTab({ userId }: { userId: string }) {
                   {format(new Date(order.created_at), "MMM d, yyyy 'at' h:mm a")}
                 </p>
               </div>
-              <p className="font-serif text-lg">{formatPrice(order.total)}</p>
+              <p className="font-brand font-medium text-lg">{formatPrice(order.total)}</p>
             </div>
           </CardContent>
         </Card>
@@ -343,7 +343,7 @@ function WishlistTab({ userId }: { userId: string }) {
               )}
             </div>
             <h3 className="font-medium group-hover:text-soft-gold transition-colors">{item.products?.name}</h3>
-            <p className="font-serif">{formatPrice(item.products?.price ?? 0)}</p>
+            <p className="font-brand font-medium">{formatPrice(item.products?.price ?? 0)}</p>
           </Link>
           <Button
             variant="ghost"
