@@ -166,7 +166,7 @@ export default function Terms() {
   const seoTitle = "Terms & Conditions | DreamNest";
   const seoDescription =
     "The terms for shopping with DreamNest Ltd in Kigali, Rwanda: orders, payment, delivery, returns and eGift cards.";
-  const canonical = "https://dreamnestrw.com/terms";
+  const canonical = "https://www.dreamnestrw.com/terms";
   const title = c.terms_title?.trim() || "Terms & Conditions";
 
   // Text written in Admin > Settings > Website Content replaces the built-in terms.

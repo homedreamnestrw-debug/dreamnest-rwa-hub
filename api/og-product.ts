@@ -5,7 +5,7 @@
 // Shoppers in a browser never reach this function (in-app browsers such as
 // Instagram's are not matched), so the page has no redirect.
 
-const SITE = "https://dreamnestrw.com";
+const SITE = "https://www.dreamnestrw.com";
 // Public (publishable) values, the same ones shipped in the website bundle.
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL || "https://mreuawvrjanwcolbathu.supabase.co";
 const SUPABASE_KEY = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1yZXVhd3ZyamFud2NvbGJhdGh1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU2Njk5ODcsImV4cCI6MjA5MTI0NTk4N30.grwdXAyaTc-uY-vAUpIJ8y2L3clk0CxZQZbO4Do5GEI";

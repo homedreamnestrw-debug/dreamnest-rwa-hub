@@ -179,7 +179,7 @@ export default function Privacy() {
   const seoTitle = "Privacy Policy | DreamNest";
   const seoDescription =
     "How DreamNest Ltd collects, uses and protects your personal information when you shop or sign in at dreamnestrw.com.";
-  const canonical = "https://dreamnestrw.com/privacy";
+  const canonical = "https://www.dreamnestrw.com/privacy";
   const title = c.privacy_title?.trim() || "Privacy Policy";
 
   // Text written in Admin > Settings > Website Content replaces the built-in policy.

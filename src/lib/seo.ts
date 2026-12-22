@@ -1,5 +1,5 @@
-/** The one web address search engines should use for every page. */
-export const SEO_SITE_URL = "https://dreamnestrw.com";
+/** The one web address search engines should use. The address without "www" forwards here (set in Vercel). */
+export const SEO_SITE_URL = "https://www.dreamnestrw.com";
 
 /**
  * The official address of a page for search engines. The same page can be opened
