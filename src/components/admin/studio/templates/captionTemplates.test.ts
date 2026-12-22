@@ -40,7 +40,7 @@ describe("full product caption", () => {
   it("says where in Kigali City Tower the shop is, only for that building", () => {
     const line = (address: string) => generateCaption({ ...input, address }).split("\n").find((l) => l.startsWith("📍"));
     expect(line("Kigali City Tower, KN 81 St, Kigali, Rwanda")).toBe(
-      "📍 Visit us: Kigali City Tower, KN 81 St, Kigali, Rwanda. Ground floor, near Mandi Restaurant",
+      "📍 Visit us: Kigali City Tower, KN 81 St, Kigali, Rwanda. Ground floor, near The House of Mandi restaurant",
     );
     expect(line("KG 1 Avenue 31, Kigali")).toBe("📍 Visit us: KG 1 Avenue 31, Kigali");
   });

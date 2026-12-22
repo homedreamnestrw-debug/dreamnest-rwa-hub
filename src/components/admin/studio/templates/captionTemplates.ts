@@ -137,9 +137,9 @@ const FULL_LABELS: Record<
 
 /** How to find the shop inside the building. Only for captions; posters and the website keep the plain address. */
 const LANDMARK: Record<StudioLanguage, string> = {
-  en: "Ground floor, near Mandi Restaurant",
-  fr: "Rez-de-chaussée, près du restaurant Mandi",
-  rw: "Hasi (ground floor), hafi ya Mandi Restaurant",
+  en: "Ground floor, near The House of Mandi restaurant",
+  fr: "Rez-de-chaussée, près du restaurant The House of Mandi",
+  rw: "Hasi (ground floor), hafi ya restaurant The House of Mandi",
 };
 
 /** The landmark is left out if the address in Settings moves to another building. */
