@@ -101,7 +101,7 @@ export default function Shop() {
     : "Shop Premium Bedding & Home Decor in Kigali, Rwanda | DreamNest";
   const seoDesc = currentCategoryName
     ? `${categoryDescription ? `${categoryDescription.replace(/[.\s]+$/, "")}. ` : ""}Shop ${currentCategoryName} in Kigali at DreamNest. Same-day delivery in Kigali, upcountry by arrangement.`
-    : "Shop DreamNest in Kigali: 100% cotton bedsheets, duvet sets, memory foam pillows, towels, storage boxes and home decor. Same-day delivery in Kigali.";
+    : "Shop DreamNest in Kigali: 100% cotton bedsheets and towels, duvet sets, memory foam pillows, storage boxes and home decor. Same-day delivery in Kigali.";
   const seoKeywords = "bedding Kigali, premium bedding Rwanda, home decor Rwanda, home decor Kigali, bedroom sets Kigali, pillows Kigali, storage box Kigali";
 
   const clearAll = () => {
