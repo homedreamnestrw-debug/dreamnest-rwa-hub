@@ -135,11 +135,24 @@ const FULL_LABELS: Record<
   },
 };
 
+/** How to find the shop inside the building. Only for captions; posters and the website keep the plain address. */
+const LANDMARK: Record<StudioLanguage, string> = {
+  en: "Ground floor, near The House of Mandi restaurant",
+  fr: "Rez-de-chaussée, près du restaurant The House of Mandi",
+  rw: "Hasi (ground floor), hafi ya restaurant The House of Mandi",
+};
+
+/** The landmark is left out if the address in Settings moves to another building. */
+function captionAddress(address: string, lang: StudioLanguage): string {
+  if (!/kigali city tower/i.test(address) || /mandi/i.test(address)) return address;
+  return `${address.trim().replace(/[.,\s]+$/, "")}. ${LANDMARK[lang]}`;
+}
+
 /** Address, how to order, website and hashtags: always our own facts, never written by the AI. */
 function fullFooter(input: CaptionInput): string {
   const l = FULL_LABELS[input.language ?? "en"];
   return [
-    ...(input.address ? [`📍 ${l.visit}: ${input.address}`] : []),
+    ...(input.address ? [`📍 ${l.visit}: ${captionAddress(input.address, input.language ?? "en")}`] : []),
     `🚚 ${l.delivery}`,
     `📩 ${l.order}${input.phone ? `: ${input.phone}` : ""}`,
     `🛒 ${l.site}: ${CAPTION_WEBSITE}`,
