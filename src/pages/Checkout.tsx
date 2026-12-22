@@ -1,7 +1,7 @@
 import { escapeHtml } from "@/lib/escapeHtml";
 import { formatRwfPrice } from "@/lib/money";
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -13,25 +13,41 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Loader2, CreditCard, Smartphone, Banknote, Gift, X, Package, MapPin } from "lucide-react";
+import { AlertTriangle, Loader2, Smartphone, Banknote, Gift, X, Package, MapPin, Truck, User as UserIcon, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { Database } from "@/integrations/supabase/types";
 import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { ComingSoon } from "@/components/layout/ComingSoon";
 import { FeaturedProducts } from "@/components/product/FeaturedProducts";
 import { PayCodeInstructions } from "@/components/storefront/PayCodeInstructions";
+import { CheckoutSection } from "@/components/storefront/CheckoutSection";
+import { useCartAvailability } from "@/hooks/useCartAvailability";
+import { cartSubtotal, hasProblem, lineProblem, mustRemove, productIdOf } from "@/lib/cartAvailability";
+import { PAY_USSD } from "@/lib/payment";
+import { cn } from "@/lib/utils";
 
 type PaymentMethod = Database["public"]["Enums"]["payment_method"];
+
+type DetailField = "full_name" | "phone" | "email" | "shipping_address" | "shipping_city";
 
 export default function Checkout() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { cartItems, isLoading, clearCart } = useCart();
+  const { cartItems, isLoading, clearCart, removeItem, updateQuantity } = useCart();
+  // The saved cart can be days old: compare every line with the shop as it is now.
+  const { lines, isChecking, recheck } = useCartAvailability(cartItems);
   const { shopEnabled, isLoading: shopLoading } = useShopEnabled();
   const [submitting, setSubmitting] = useState(false);
+  // Every section starts closed; a missing detail opens the one it belongs to.
+  const [openSections, setOpenSections] = useState<string[]>([]);
+  const [errors, setErrors] = useState<Partial<Record<DetailField, string>>>({});
+  const [focusField, setFocusField] = useState<DetailField | null>(null);
+  // Emptying the cart after a successful order must not bounce the shopper to /cart.
+  const orderPlaced = useRef(false);
   const [voucherCode, setVoucherCode] = useState("");
   const [voucherData, setVoucherData] = useState<{ id: string; code: string; balance: number; expires_at: string } | null>(null);
   const [voucherLoading, setVoucherLoading] = useState(false);
@@ -49,31 +65,37 @@ export default function Checkout() {
     save_info: true,
   });
 
-  // Pre-fill from profile if logged in
-  useQuery({
-    queryKey: ["profile", user?.id],
+  const { data: profile } = useQuery({
+    queryKey: ["checkout-profile", user?.id],
     queryFn: async () => {
       const { data } = await supabase
         .from("profiles")
-        .select("*")
+        .select("full_name, phone, shipping_address, city")
         .eq("user_id", user!.id)
         .maybeSingle();
-      if (data) {
-        setForm((prev) => ({
-          ...prev,
-          full_name: data.full_name || "",
-          phone: data.phone || "",
-          shipping_address: data.shipping_address || "",
-          shipping_city: data.city || "Kigali",
-        }));
-      }
-      if (user?.email) {
-        setForm((prev) => ({ ...prev, email: user.email! }));
-      }
       return data;
     },
     enabled: !!user,
   });
+
+  // Pre-fill from the profile, never over something the shopper already typed.
+  useEffect(() => {
+    if (!user) return;
+    setForm((prev) => ({
+      ...prev,
+      email: prev.email || user.email || "",
+      full_name: prev.full_name || profile?.full_name || "",
+      phone: prev.phone || profile?.phone || "",
+      shipping_address: prev.shipping_address || profile?.shipping_address || "",
+      shipping_city: prev.shipping_city && prev.shipping_city !== "Kigali" ? prev.shipping_city : profile?.city || "Kigali",
+    }));
+  }, [user, profile]);
+
+  useEffect(() => {
+    if (!focusField) return;
+    document.getElementById(focusField)?.focus();
+    setFocusField(null);
+  }, [focusField]);
 
   const { data: settings } = useQuery({
     queryKey: ["business-settings-public"],
@@ -88,12 +110,37 @@ export default function Checkout() {
   // Online orders: VAT is included in product price (no extra VAT charged at checkout)
   const vatRate = settings?.vat_percentage ? Number(settings.vat_percentage) / 100 : 0.18;
 
-  const subtotal = cartItems.reduce((sum, item) => sum + (item.unit_price ?? item.product?.price ?? 0) * item.quantity, 0);
+  const subtotal = cartSubtotal(lines);
   // Shown as an estimate only: place_online_order re-prices everything on the server.
   const deliveryFee = form.delivery_method === "ship" ? Number(settings?.delivery_fee ?? 0) : 0;
   const voucherDiscount = voucherData ? Math.min(voucherData.balance, subtotal + deliveryFee) : 0;
   const total = subtotal + deliveryFee - voucherDiscount;
   const isFullyPaidByVoucher = voucherDiscount > 0 && total <= 0;
+
+  const problemLines = lines.filter(hasProblem);
+  const removableLines = lines.filter(mustRemove);
+
+  const setField = (field: DetailField, value: string) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    setErrors((prev) => ({ ...prev, [field]: undefined }));
+  };
+
+  const findErrors = () => {
+    const found: Partial<Record<DetailField, string>> = {};
+    if (!form.full_name.trim()) found.full_name = "Enter your full name";
+    if (!form.phone.trim()) found.phone = "Enter your phone number";
+    if (!user && !/^\S+@\S+\.\S+$/.test(form.email.trim())) found.email = "Enter a valid email address";
+    if (form.delivery_method === "ship") {
+      if (!form.shipping_address.trim()) found.shipping_address = "Enter your shipping address";
+      if (!form.shipping_city.trim()) found.shipping_city = "Enter your city";
+    }
+    return found;
+  };
+
+  const removeUnavailable = async () => {
+    for (const line of removableLines) await removeItem(line.item.id);
+    toast.success(removableLines.length === 1 ? "Item removed" : "Items removed");
+  };
 
   const applyVoucher = async () => {
     if (!voucherCode.trim()) return;
@@ -131,12 +178,19 @@ export default function Checkout() {
     e.preventDefault();
     if (cartItems.length === 0) return;
 
-    if (!form.full_name || !form.phone) {
-      toast.error("Please fill in all required fields");
+    if (isChecking) return;
+    if (problemLines.length > 0) {
+      toast.error("Some items can't be ordered. Please remove or adjust them first.");
       return;
     }
-    if (form.delivery_method === "ship" && !form.shipping_address) {
-      toast.error("Please enter your shipping address");
+
+    const found = findErrors();
+    setErrors(found);
+    const firstMissing = (Object.keys(found) as DetailField[])[0];
+    if (firstMissing) {
+      setOpenSections((open) => (open.includes("details") ? open : [...open, "details"]));
+      setFocusField(firstMissing);
+      toast.error(found[firstMissing]);
       return;
     }
 
@@ -159,7 +213,7 @@ export default function Checkout() {
           guest_phone: form.phone,
         },
         p_items: cartItems.map((item) => ({
-          product_id: item.product?.id ?? item.product_id,
+          product_id: productIdOf(item),
           variant_id: item.variant_id,
           quantity: item.quantity,
         })),
@@ -187,11 +241,12 @@ export default function Checkout() {
         await supabase.from("newsletter_subscribers").insert({ email: optInEmail }).then(() => {}, () => {});
       }
 
+      orderPlaced.current = true;
       await clearCart();
 
       // Build item summary for emails
-      const itemsList = cartItems
-        .map((item) => `${escapeHtml(item.product?.name)} × ${item.quantity} — ${formatPrice((item.unit_price ?? item.product?.price ?? 0) * item.quantity)}`)
+      const itemsList = lines
+        .map(({ item, unitPrice }) => `${escapeHtml(item.product?.name)}${item.variant?.variant_name ? ` (${escapeHtml(item.variant.variant_name)})` : ""} × ${item.quantity} — ${formatPrice(unitPrice * item.quantity)}`)
         .join("<br/>");
 
       const customerEmail = user ? (user.email || form.email) : form.email;
@@ -251,9 +306,14 @@ export default function Checkout() {
         }
       }
 
-      navigate(`/order-confirmation/${order.order_number}`);
+      navigate(`/order-confirmation/${order.order_number}`, {
+        replace: true,
+        state: { paymentMethod: order.payment_method, total: order.total },
+      });
     } catch (err: any) {
       toast.error(err.message || "Failed to place order");
+      // The server may have refused an item that changed a moment ago.
+      recheck();
     } finally {
       setSubmitting(false);
     }
@@ -270,24 +330,85 @@ export default function Checkout() {
   }
 
   if (cartItems.length === 0) {
-    navigate("/cart");
-    return null;
+    return orderPlaced.current ? null : <Navigate to="/cart" replace />;
   }
+
+  const isShip = form.delivery_method === "ship";
+  const detailsDone = Object.keys(findErrors()).length === 0;
+  const hasErrors = Object.values(errors).some(Boolean);
+  const detailsSummary = detailsDone
+    ? [form.full_name, form.phone, isShip && `${form.shipping_address}, ${form.shipping_city}`].filter(Boolean).join(" · ")
+    : `Add your name, phone${user ? "" : ", email"}${isShip ? " and delivery address" : ""}`;
+
+  const renderField = (field: DetailField, label: string, props: React.ComponentProps<typeof Input> = {}) => (
+    <div className="space-y-2">
+      <Label htmlFor={field}>{label} *</Label>
+      <Input
+        id={field}
+        value={form[field]}
+        onChange={(e) => setField(field, e.target.value)}
+        aria-required
+        aria-invalid={!!errors[field]}
+        aria-describedby={errors[field] ? `${field}-error` : undefined}
+        className={cn(errors[field] && "border-destructive")}
+        {...props}
+      />
+      {errors[field] && <p id={`${field}-error`} className="text-xs text-destructive">{errors[field]}</p>}
+    </div>
+  );
 
   return (
     <PublicLayout>
-      <div className="container mx-auto px-4 py-10">
-        <h1 className="text-3xl font-serif mb-8">Checkout</h1>
+      <div className="container mx-auto px-4 py-8 sm:py-10">
+        <h1 className="mb-1 font-serif text-3xl">Checkout</h1>
+        <p className="mb-6 text-sm text-muted-foreground sm:mb-8">Tap a section to open or change it.</p>
 
-        <form onSubmit={handleSubmit}>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
-            <div className="lg:col-span-2 space-y-8">
-              {/* Delivery method */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="font-serif text-xl">Delivery method</CardTitle>
-                </CardHeader>
-                <CardContent>
+        <form onSubmit={handleSubmit} noValidate>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-10">
+            <div className="space-y-4 lg:col-span-2">
+              {problemLines.length > 0 && (
+                <div role="alert" className="rounded-lg border border-destructive/50 bg-destructive/5 p-4 sm:p-5">
+                  <p className="flex items-center gap-2 font-medium text-destructive">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    {problemLines.length === 1 ? "One item needs your attention" : `${problemLines.length} items need your attention`}
+                  </p>
+                  <ul className="mt-3 space-y-3 text-sm">
+                    {problemLines.map((line) => (
+                      <li key={line.item.id} className="flex items-center justify-between gap-3">
+                        <span className="min-w-0">
+                          <span className="font-medium">{line.item.product?.name ?? "An item in your cart"}</span>
+                          {line.item.variant?.variant_name && <span className="text-muted-foreground"> ({line.item.variant.variant_name})</span>}
+                          <span className="block text-muted-foreground">{lineProblem(line)}</span>
+                        </span>
+                        {line.status === "too_many" && (
+                          <Button type="button" variant="outline" size="sm" onClick={() => updateQuantity(line.item.id, line.maxStock, line.maxStock)}>
+                            Change to {line.maxStock}
+                          </Button>
+                        )}
+                        {line.status === "needs_option" && line.item.product?.slug && (
+                          <Button asChild variant="outline" size="sm">
+                            <Link to={`/product/${line.item.product.slug}`}>Choose option</Link>
+                          </Button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {removableLines.length > 0 && (
+                    <Button type="button" size="sm" className="mt-4" onClick={removeUnavailable}>
+                      {removableLines.length === 1 ? "Remove it and continue" : "Remove them and continue"}
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              <Accordion type="multiple" value={openSections} onValueChange={setOpenSections} className="space-y-4">
+                <CheckoutSection
+                  value="delivery"
+                  title="Delivery method"
+                  icon={Truck}
+                  state="done"
+                  summary={isShip ? "Ship to your address" : "Pick up at our store"}
+                >
                   <div className="grid grid-cols-2 gap-3">
                     {([
                       { value: "ship", label: "Ship", icon: <Package className="h-4 w-4" /> },
@@ -298,10 +419,12 @@ export default function Checkout() {
                         <button
                           key={opt.value}
                           type="button"
+                          aria-pressed={selected}
                           onClick={() => setForm({ ...form, delivery_method: opt.value })}
-                          className={`flex items-center justify-center gap-2 p-4 rounded-lg border-2 transition-colors ${
-                            selected ? "border-primary bg-background" : "border-border bg-muted/40 hover:border-primary/50"
-                          }`}
+                          className={cn(
+                            "flex items-center justify-center gap-2 rounded-lg border-2 p-4 text-base transition-colors",
+                            selected ? "border-primary bg-primary/5" : "border-border hover:border-primary/50",
+                          )}
                         >
                           {opt.icon}
                           <span className="font-medium">{opt.label}</span>
@@ -309,204 +432,223 @@ export default function Checkout() {
                       );
                     })}
                   </div>
-                  {form.delivery_method === "pickup" && (
-                    <p className="mt-3 text-xs text-muted-foreground">
+                  {!isShip && (
+                    <p className="mt-3 text-sm text-muted-foreground">
                       You'll pick up your order at our DreamNest store. We'll contact you when it's ready.
                     </p>
                   )}
-                </CardContent>
-              </Card>
+                </CheckoutSection>
 
-              {/* Contact & Shipping */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="font-serif text-xl">
-                    {form.delivery_method === "pickup" ? "Your Information" : (user ? "Shipping Information" : "Your Information")}
-                  </CardTitle>
-                  {!user && (
-                    <p className="text-sm text-muted-foreground">
-                      No account needed! We'll use this info to process your order.
-                    </p>
-                  )}
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="full_name">Full Name *</Label>
-                      <Input id="full_name" required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
+                <CheckoutSection
+                  value="details"
+                  title={isShip ? "Your details and address" : "Your details"}
+                  icon={UserIcon}
+                  state={hasErrors ? "error" : detailsDone ? "done" : "todo"}
+                  summary={detailsSummary}
+                >
+                  <div className="space-y-4">
+                    {!user && (
+                      <p className="text-sm text-muted-foreground">
+                        No account needed! We'll use this info to process your order.
+                      </p>
+                    )}
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      {renderField("full_name", "Full Name", { autoComplete: "name" })}
+                      {renderField("phone", "Phone", { type: "tel", autoComplete: "tel", placeholder: "+250 7XX XXX XXX" })}
                     </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="phone">Phone *</Label>
-                      <Input id="phone" required placeholder="+250 7XX XXX XXX" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-                    </div>
-                  </div>
-                  {!user && (
-                    <div className="space-y-2">
-                      <Label htmlFor="email">Email *</Label>
-                      <Input id="email" type="email" required placeholder="your@email.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
-                    </div>
-                  )}
-                  <div className="flex items-start gap-2 pt-1">
-                    <Checkbox
-                      id="marketing_opt_in"
-                      checked={form.marketing_opt_in}
-                      onCheckedChange={(c) => setForm({ ...form, marketing_opt_in: !!c })}
-                    />
-                    <Label htmlFor="marketing_opt_in" className="text-sm font-normal cursor-pointer leading-tight">
-                      Email me with news and offers
-                    </Label>
-                  </div>
-
-                  {form.delivery_method === "ship" && (
-                    <>
-                      <div className="space-y-2 pt-2">
-                        <Label htmlFor="address">Shipping Address *</Label>
-                        <Input id="address" required value={form.shipping_address} onChange={(e) => setForm({ ...form, shipping_address: e.target.value })} />
+                    {!user && renderField("email", "Email", { type: "email", autoComplete: "email", placeholder: "your@email.com" })}
+                    {isShip && (
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-[2fr_1fr]">
+                        {renderField("shipping_address", "Shipping Address", { autoComplete: "street-address" })}
+                        {renderField("shipping_city", "City", { autoComplete: "address-level2" })}
                       </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="city">City *</Label>
-                        <Input id="city" required value={form.shipping_city} onChange={(e) => setForm({ ...form, shipping_city: e.target.value })} />
-                      </div>
-                      <div className="flex items-start gap-2 pt-1">
-                        <Checkbox
-                          id="save_info"
-                          checked={form.save_info}
-                          onCheckedChange={(c) => setForm({ ...form, save_info: !!c })}
-                        />
-                        <Label htmlFor="save_info" className="text-sm font-normal cursor-pointer leading-tight">
-                          Save this information for next time
+                    )}
+                    <div className="space-y-2">
+                      <Label htmlFor="notes">Order Notes (optional)</Label>
+                      <Textarea id="notes" placeholder="Special delivery instructions..." value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                    </div>
+                    <div className="space-y-3 pt-1">
+                      {isShip && (
+                        <div className="flex items-start gap-2">
+                          <Checkbox id="save_info" checked={form.save_info} onCheckedChange={(c) => setForm({ ...form, save_info: !!c })} />
+                          <Label htmlFor="save_info" className="cursor-pointer text-sm font-normal leading-tight">
+                            Save this information for next time
+                          </Label>
+                        </div>
+                      )}
+                      <div className="flex items-start gap-2">
+                        <Checkbox id="marketing_opt_in" checked={form.marketing_opt_in} onCheckedChange={(c) => setForm({ ...form, marketing_opt_in: !!c })} />
+                        <Label htmlFor="marketing_opt_in" className="cursor-pointer text-sm font-normal leading-tight">
+                          Email me with news and offers
                         </Label>
                       </div>
-                    </>
-                  )}
-                  <div className="space-y-2">
-                    <Label htmlFor="notes">Order Notes (optional)</Label>
-                    <Textarea id="notes" placeholder="Special delivery instructions..." value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+                    </div>
                   </div>
-                </CardContent>
-              </Card>
+                </CheckoutSection>
 
-              {/* Payment */}
-              {isFullyPaidByVoucher ? (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="font-serif text-xl">Payment Method</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="flex items-center gap-3 p-4 rounded-lg border border-primary bg-primary/5">
+                <CheckoutSection
+                  value="payment"
+                  title="Payment method"
+                  icon={Wallet}
+                  state="done"
+                  summary={
+                    isFullyPaidByVoucher
+                      ? "Paid by eGift Card"
+                      : form.payment_method === "cash"
+                        ? "Cash on Delivery"
+                        : `Mobile Money · dial ${PAY_USSD}`
+                  }
+                >
+                  {isFullyPaidByVoucher ? (
+                    <div className="flex items-center gap-3 rounded-lg border border-primary bg-primary/5 p-4">
                       <Gift className="h-5 w-5 text-primary" />
                       <div>
                         <span className="font-medium">Paid by eGift Card</span>
                         <p className="text-sm text-muted-foreground">Your eGift card covers the full order amount</p>
                       </div>
                     </div>
-                  </CardContent>
-                </Card>
-              ) : (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="font-serif text-xl">Payment Method</CardTitle>
-                  </CardHeader>
-                  <CardContent>
+                  ) : (
                     <RadioGroup
                       value={form.payment_method}
                       onValueChange={(val) => setForm({ ...form, payment_method: val as PaymentMethod })}
-                      className="space-y-3"
+                      className="space-y-1"
                     >
                       {paymentMethods.map((pm) => {
                         const isSelected = form.payment_method === pm.value;
                         return (
-                          <div key={pm.value}>
-                            <label
-                              className={`flex items-center gap-3 p-4 rounded-lg border cursor-pointer transition-colors ${
-                                isSelected ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"
-                              }`}
-                            >
+                          <div
+                            key={pm.value}
+                            className={cn(
+                              "rounded-lg border transition-colors",
+                              isSelected ? "border-primary bg-primary/5" : "border-border hover:border-primary/50",
+                            )}
+                          >
+                            <label className="flex cursor-pointer items-center gap-3 p-4">
                               <RadioGroupItem value={pm.value} />
                               {pm.icon}
                               <span className="font-medium">{pm.label}</span>
                             </label>
-                            {isSelected && pm.value === "mtn_momo" && (
-                              <div className="mt-2 ml-4 p-3 rounded-md bg-muted/50 border border-border">
-                                <PayCodeInstructions
-                                  amount={formatPrice(total)}
-                                  afterPay="Then place your order. We'll confirm it once payment is received."
-                                />
-                              </div>
-                            )}
-                            {isSelected && pm.value === "cash" && (
-                              <div className="mt-2 ml-4 p-3 rounded-md bg-muted/50 border border-border text-xs text-muted-foreground">
-                                Pay in cash when your order is delivered.
+                            {isSelected && (
+                              <div className="border-t border-primary/15 px-4 py-4">
+                                {pm.value === "mtn_momo" ? (
+                                  <PayCodeInstructions
+                                    amount={formatPrice(total)}
+                                    afterPay="Then place your order. We'll confirm it once payment is received."
+                                  />
+                                ) : (
+                                  <p className="text-sm text-muted-foreground">Pay in cash when your order is delivered.</p>
+                                )}
                               </div>
                             )}
                           </div>
                         );
                       })}
                     </RadioGroup>
-                  </CardContent>
-                </Card>
-              )}
+                  )}
+                </CheckoutSection>
+              </Accordion>
             </div>
 
             {/* Summary */}
             <div>
-              <Card className="sticky top-6">
-                <CardHeader>
+              <Card className="lg:sticky lg:top-28">
+                <CardHeader className="p-4 pb-3 sm:p-6 sm:pb-4">
                   <CardTitle className="font-serif text-xl">Order Summary</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  {cartItems.map((item) => (
-                    <div key={item.id} className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">{item.product?.name} × {item.quantity}</span>
-                      <span>{formatPrice((item.unit_price ?? item.product?.price ?? 0) * item.quantity)}</span>
-                    </div>
-                  ))}
+                <CardContent className="space-y-4 p-4 pt-0 sm:p-6 sm:pt-0">
+                  <ul className="space-y-3">
+                    {lines.map((line) => {
+                      const { item, unitPrice } = line;
+                      const blocked = mustRemove(line);
+                      return (
+                        <li key={item.id} className="flex items-center gap-3 text-sm">
+                          <div className={cn("h-12 w-12 shrink-0 overflow-hidden rounded-md bg-muted", blocked && "opacity-50")}>
+                            {item.product?.images?.[0] && <img src={item.product.images[0]} alt="" className="h-full w-full object-cover" />}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className={cn("font-brand", blocked && "text-muted-foreground line-through")}>
+                              {item.product?.name ?? "Unavailable item"}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {item.variant?.variant_name && `${item.variant.variant_name} · `}Qty {item.quantity}
+                            </p>
+                          </div>
+                          {blocked ? (
+                            <span className="text-xs text-destructive">Not available</span>
+                          ) : (
+                            <span className="whitespace-nowrap font-brand">{formatPrice(unitPrice * item.quantity)}</span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
                   <Separator />
-                  {/* Voucher Code */}
-                  <div className="space-y-2">
-                    <Label className="text-sm font-medium flex items-center gap-1">
-                      <Gift className="h-3.5 w-3.5" /> eGift Card
-                    </Label>
-                    {voucherData ? (
-                      <div className="flex items-center justify-between p-2 rounded-md bg-primary/5 border border-primary/20">
-                        <div className="text-sm">
-                          <span className="font-mono font-bold">{voucherData.code}</span>
-                          <Badge variant="secondary" className="ml-2 text-xs">-{formatPrice(voucherDiscount)}</Badge>
-                        </div>
-                        <Button type="button" variant="ghost" size="sm" onClick={removeVoucher}>
-                          <X className="h-4 w-4" />
-                        </Button>
+                  {/* eGift card */}
+                  {voucherData ? (
+                    <div className="flex items-center justify-between rounded-md border border-primary/20 bg-primary/5 p-2">
+                      <div className="text-sm">
+                        <Gift className="mr-1.5 inline h-3.5 w-3.5" />
+                        <span className="font-mono font-bold">{voucherData.code}</span>
+                        <Badge variant="secondary" className="ml-2 text-xs">-{formatPrice(voucherDiscount)}</Badge>
                       </div>
-                    ) : (
-                      <div className="flex gap-2">
-                        <Input
-                          placeholder="Enter eGift card code"
-                          value={voucherCode}
-                          onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
-                          className="font-mono text-sm"
-                        />
-                        <Button type="button" variant="outline" size="sm" onClick={applyVoucher} disabled={voucherLoading}>
-                          {voucherLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
-                        </Button>
-                      </div>
-                    )}
-                  </div>
+                      <Button type="button" variant="ghost" size="sm" onClick={removeVoucher} aria-label="Remove eGift card">
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  ) : (
+                    <Accordion type="single" collapsible>
+                      <AccordionItem value="egift" className="border-b-0">
+                        <AccordionTrigger className="py-0 font-sans text-sm hover:no-underline">
+                          <span className="flex items-center gap-1.5">
+                            <Gift className="!rotate-0 h-3.5 w-3.5" /> Have an eGift Card?
+                          </span>
+                        </AccordionTrigger>
+                        <AccordionContent className="flex gap-2 px-1 pb-1 pt-3">
+                          <Input
+                            aria-label="eGift card code"
+                            placeholder="Enter eGift card code"
+                            value={voucherCode}
+                            onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
+                            onKeyDown={(e) => {
+                              // Enter applies the code; it must not place the order.
+                              if (e.key !== "Enter") return;
+                              e.preventDefault();
+                              applyVoucher();
+                            }}
+                            className="text-sm"
+                          />
+                          <Button type="button" variant="outline" className="h-10" onClick={applyVoucher} disabled={voucherLoading}>
+                            {voucherLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
+                          </Button>
+                        </AccordionContent>
+                      </AccordionItem>
+                    </Accordion>
+                  )}
                   <Separator />
                   <div className="space-y-2 text-sm">
-                    <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>{formatPrice(subtotal)}</span></div>
-                    <p className="text-xs text-muted-foreground">Prices are VAT inclusive.</p>
-                    {form.delivery_method === "ship" && deliveryFee > 0 && (
-                      <div className="flex justify-between"><span className="text-muted-foreground">Delivery</span><span>{formatPrice(deliveryFee)}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span className="font-brand">{formatPrice(subtotal)}</span></div>
+                    {isShip && deliveryFee > 0 && (
+                      <div className="flex justify-between"><span className="text-muted-foreground">Delivery</span><span className="font-brand">{formatPrice(deliveryFee)}</span></div>
                     )}
                     {voucherDiscount > 0 && (
-                      <div className="flex justify-between text-green-600"><span>Voucher Discount</span><span>-{formatPrice(voucherDiscount)}</span></div>
+                      <div className="flex justify-between text-green-700"><span>eGift card</span><span className="font-brand">-{formatPrice(voucherDiscount)}</span></div>
                     )}
                     <Separator />
-                    <div className="flex justify-between font-medium text-base"><span>Total</span><span className="font-brand font-medium">{formatPrice(total)}</span></div>
+                    <div className="flex items-baseline justify-between text-base font-medium"><span>Total</span><span className="font-brand text-lg font-medium">{formatPrice(total)}</span></div>
+                    <p className="text-xs text-muted-foreground">Prices are VAT inclusive.</p>
                   </div>
-                  <Button type="submit" className="w-full" size="lg" disabled={submitting}>
-                    {submitting ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Placing Order...</>) : (`Place Order — ${formatPrice(total)}`)}
+                  <Button type="submit" className="w-full" size="lg" disabled={submitting || isChecking || problemLines.length > 0}>
+                    {submitting ? (
+                      <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Placing Order...</>
+                    ) : isChecking ? (
+                      <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Checking availability...</>
+                    ) : (
+                      "Place Order"
+                    )}
                   </Button>
+                  {problemLines.length > 0 && (
+                    <p className="text-center text-xs text-destructive">Remove or adjust the unavailable items to place your order.</p>
+                  )}
                 </CardContent>
               </Card>
             </div>
