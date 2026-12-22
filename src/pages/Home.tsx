@@ -21,6 +21,7 @@ import { visibleImages } from "@/lib/utils";
 import { ProductCard, ProductCardSkeleton, productPriceRange, type ProductCardData } from "@/components/product/ProductCard";
 import { WhatsAppGlyph, WhatsAppOrderLink } from "@/components/product/WhatsAppActions";
 import { whatsappChatUrl } from "@/lib/whatsapp";
+import { WHATSAPP_NUMBER } from "@/components/layout/WhatsAppButton";
 import { formatPriceRange } from "@/lib/priceRange";
 import { DEFAULT_INSTAGRAM_URL } from "@/components/VisitShopContent";
 
@@ -138,14 +139,19 @@ export default function Home() {
   return (
     <PublicLayout>
       <SEO
-        title="DreamNest — Premium Bedding & Home Decor in Kigali, Rwanda"
-        description="Premium bedding Kigali — shop bedroom sets, pillows, storage boxes and home decor in Rwanda. Curated linens delivered across Kigali."
-        keywords="bedding Kigali, premium bedding Rwanda, home decor Rwanda, home decor Kigali, bedroom sets Kigali, pillows Kigali, storage box Kigali"
+        title="DreamNest Kigali — Bedding, Pillows, Towels & Home Decor"
+        description="100% cotton bedsheets, duvet sets, memory foam pillows, towels and home decor in Kigali, Rwanda. Visit our showroom, shop online or order on WhatsApp."
+        keywords="cotton bedsheets Kigali, memory foam pillows Kigali, towels Kigali, bedding Kigali, premium bedding Rwanda, home decor Rwanda, home decor Kigali, bedroom sets Kigali, pillows Kigali, storage box Kigali"
         jsonLd={{
           "@context": "https://schema.org",
-          "@type": "Organization",
+          "@type": "HomeGoodsStore",
           name: "DreamNest",
+          legalName: "DreamNest Ltd",
+          description: "Bedding and home decor store in Kigali, Rwanda, offering 100% cotton bedsheets, duvet sets, memory foam pillows, towels, throws, cushions and storage boxes.",
           url: "https://www.dreamnestrw.com",
+          image: "https://www.dreamnestrw.com/og-image.jpg",
+          telephone: c.contact_phone || `+${WHATSAPP_NUMBER}`,
+          sameAs: [instagramUrl],
           address: { "@type": "PostalAddress", streetAddress: c.contact_address || DEFAULT_SHOP_ADDRESS, addressLocality: "Kigali", addressCountry: "RW" },
         }}
       />
@@ -266,6 +272,17 @@ export default function Home() {
           </div>
         </section>
       )}
+
+      {/* What we sell, in plain words: Google quotes page text like this */}
+      <section className={categories?.length ? "pb-16 lg:pb-24" : "py-16 lg:py-24"}>
+        <div className="container mx-auto max-w-3xl px-4 text-center">
+          <h2 className="font-serif text-2xl leading-tight lg:text-3xl">Bedding, pillows and towels in Kigali</h2>
+          <p className="mt-4 font-light leading-relaxed text-foreground/75">
+            DreamNest offers 100% cotton bedsheets, duvet sets, memory foam pillows, towels, throws, cushions, storage boxes
+            and home décor. See and feel them in our Kigali showroom, shop online, or ask us on WhatsApp for your bed size.
+          </p>
+        </div>
+      </section>
 
       {/* Bestsellers */}
       {shopEnabled && (
