@@ -54,7 +54,7 @@ export default function About() {
     <PublicLayout>
       <SEO
         title="About DreamNest — Premium Bedding Rwanda, Kigali"
-        description="DreamNest is a bedding and home decor store in Kigali, Rwanda, with 100% cotton bedsheets, duvet sets, memory foam pillows, towels and storage boxes."
+        description="DreamNest is a bedding and home decor store in Kigali, Rwanda, with 100% cotton bedsheets and towels, duvet sets and memory foam pillows for homes, hotels and Airbnbs."
         keywords="premium bedding Rwanda, bedding Kigali, home decor Kigali, home decor Rwanda, bedroom sets Kigali, DreamNest about"
       />
 
