@@ -34,7 +34,7 @@ describe("luxury poster price", () => {
 });
 
 describe("poster photo layout", () => {
-  it.each([[1080, 1080], [1080, 1920], [800, 800], [1200, 630]])(
+  it.each([[1080, 1080], [1080, 1440], [1080, 1920], [800, 800], [1200, 630]])(
     "keeps the photo frame centred, above the gold wave and clear of the header at %sx%s", (w, h) => {
       for (const description of [true, false]) for (const features of [true, false]) {
         const layout = luxuryFrameLayout(w, h, description, features);

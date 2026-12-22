@@ -64,16 +64,18 @@ export const FONT_OPTIONS: { key: FontKey; label: string; weight: number; group?
   { key: "editorial", label: "Editorial Minimal", weight: 400 },
 ];
 
-export type PlatformFormat = "ig_post" | "ig_story" | "whatsapp" | "fb_post";
+export type PlatformFormat = "ig_grid" | "ig_post" | "ig_story" | "whatsapp" | "fb_post";
 
 export const FORMATS: Record<
   PlatformFormat,
-  { w: number; h: number; label: string }
+  { w: number; h: number; label: string; short: string }
 > = {
-  ig_post: { w: 1080, h: 1080, label: "Instagram Post" },
-  ig_story: { w: 1080, h: 1920, label: "IG Story / TikTok" },
-  whatsapp: { w: 800, h: 800, label: "WhatsApp Catalogue" },
-  fb_post: { w: 1200, h: 630, label: "Facebook Post" },
+  // 3:4 is the shape of Instagram's profile grid tiles, so the whole poster shows there and in the feed.
+  ig_grid: { w: 1080, h: 1440, label: "Instagram Post 3:4 (full in profile grid)", short: "IG 3:4" },
+  ig_post: { w: 1080, h: 1080, label: "Instagram Square (grid crops the sides)", short: "IG Square" },
+  ig_story: { w: 1080, h: 1920, label: "IG Story / TikTok", short: "Story" },
+  whatsapp: { w: 800, h: 800, label: "WhatsApp Catalogue", short: "WhatsApp" },
+  fb_post: { w: 1200, h: 630, label: "Facebook Post", short: "Facebook" },
 };
 
 export type StyleVariant =
