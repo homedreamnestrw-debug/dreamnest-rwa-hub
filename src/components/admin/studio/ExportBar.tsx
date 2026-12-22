@@ -65,7 +65,7 @@ export function ExportBar({ stageRef, filenameBase, caption, onLogged }: Props) 
   };
 
   const shareWhatsApp = () => {
-    const text = caption ? `${caption}\n${SITE_URL}` : SITE_URL;
+    const text = !caption ? SITE_URL : caption.includes(SITE_URL) ? caption : `${caption}\n${SITE_URL}`;
     const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
     window.open(url, "_blank", "noopener,noreferrer");
     onLogged?.();

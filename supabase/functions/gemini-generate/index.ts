@@ -21,15 +21,39 @@ const SYSTEM_PROMPTS: Record<Lang, (brand: string) => string> = {
 };
 
 const HASHTAG_HINTS: Record<Lang, string> = {
-  en: "Use English hashtags. Mix in: #DreamNest #LuxuryBedding #HomeDecor #KigaliDecor #RwandaHome",
-  fr: "Utilise des hashtags français. Inclure : #DreamNest #LiterieRwanda #DecorMaisonKigali #MaisonRwanda #LiterieDeQualite #KigaliDecor",
-  rw: "Koresha hashtags z'Ikinyarwanda. Hashyiremo: #DreamNest #Amashukameza #Uburiribwiza #KigaliDecor #RwandaHome #Icyumbacyiza",
+  en: "Use English hashtags that fit the product. Choose from: #DreamNest #KigaliRwanda #BeddingRwanda #HomeDecorKigali #BedroomDecor",
+  fr: "Utilise des hashtags français adaptés au produit. Choisis parmi : #DreamNest #KigaliRwanda #LiterieRwanda #DecorMaisonKigali #MaisonRwanda",
+  rw: "Koresha hashtags z'Ikinyarwanda. Hitamo muri izi: #DreamNest #KigaliRwanda #Amashukameza #Uburiribwiza #Icyumbacyiza",
 };
 
 const CAPTION_INSTRUCTIONS: Record<Lang, string> = {
-  en: `Write ONE caption (max 4 short lines + 5–8 hashtags). Include the price. Return ONLY the caption text — no preamble, no quotes.`,
-  fr: `Rédige UNE légende (max 4 lignes courtes + 5–8 hashtags). Inclure le prix. Retourne UNIQUEMENT le texte de la légende — sans préambule, sans guillemets.`,
-  rw: `Andika INSANGANYAMATSIKO IMWE (binyuranye n'imirongo 4 migufi + hashtags 5–8). Shyiramo igiciro. Subiza GUSA umwandiko w'insanganyamatsiko — nta mvugiro, nta tugemu.`,
+  en: `Write ONE caption (max 4 short lines + exactly 5 hashtags, never more). Include the price. Return ONLY the caption text — no preamble, no quotes.`,
+  fr: `Rédige UNE légende (max 4 lignes courtes + exactement 5 hashtags, jamais plus). Inclure le prix. Retourne UNIQUEMENT le texte de la légende — sans préambule, sans guillemets.`,
+  rw: `Andika INSANGANYAMATSIKO IMWE (binyuranye n'imirongo 4 migufi + hashtags 5 gusa, ntizirenge). Shyiramo igiciro. Subiza GUSA umwandiko w'insanganyamatsiko — nta mvugiro, nta tugemu.`,
+};
+
+const LANGUAGE_NAMES: Record<Lang, string> = { en: "English", fr: "French", rw: "Kinyarwanda" };
+
+// The Studio adds the address, order lines, website and hashtags itself, so the AI must not.
+const fullCaptionPrompt = (lang: Lang, product: any) => {
+  const list = (items: unknown) =>
+    Array.isArray(items) && items.length ? items.map((i) => `- ${String(i)}`).join("\n") : "(none)";
+  return `Write the top part of an Instagram caption in ${LANGUAGE_NAMES[lang]}, in this order, with a blank line between parts:
+1. The product name with one fitting emoji.
+2. A summary of the description, 2 short sentences.
+3. A "What's included" heading with up to 5 short bullet lines starting with "•".
+4. A "Key features" heading with up to 5 short bullet lines starting with "✔️".
+Translate the headings and the content into ${LANGUAGE_NAMES[lang]}. Leave out part 3 or 4 when its list is "(none)".
+Use only the facts below: never invent materials, sizes, prices or offers. If they say "100% cotton", keep those words.
+Do NOT write hashtags, a price, an address, a phone number, a website or how to order.
+Return ONLY the caption text, no markdown, no preamble, under 1200 characters.
+
+Product: ${product.name}
+Description: ${product.description || "(none)"}
+What's included:
+${list(product.whats_included)}
+Key features:
+${list(product.key_features)}`;
 };
 
 const DESCRIPTION_INSTRUCTIONS: Record<Lang, string> = {
@@ -70,6 +94,7 @@ function buildPrompt(opts: {
 
   if (mode === "caption") {
     const type = captionType || "general";
+    if (type === "full") return { system, user: fullCaptionPrompt(lang, product) };
     const pct = salePct ?? 10;
     const user = `${CAPTION_INSTRUCTIONS[lang]}
 ${HASHTAG_HINTS[lang]}
