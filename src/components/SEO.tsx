@@ -1,4 +1,6 @@
 import { Helmet } from "react-helmet-async";
+import { useLocation } from "react-router-dom";
+import { canonicalUrl, SEO_SITE_URL } from "@/lib/seo";
 
 interface SEOProps {
   title: string;
@@ -12,11 +14,10 @@ interface SEOProps {
   noindex?: boolean;
 }
 
-const SITE_URL = "https://dreamnestrw.com";
-
 export function SEO({ title, description, canonical, image, type = "website", jsonLd, keywords, noindex }: SEOProps) {
-  const url = canonical ?? (typeof window !== "undefined" ? window.location.href : SITE_URL);
-  const img = image ?? `${SITE_URL}/og-image.jpg`;
+  const { pathname, search } = useLocation();
+  const url = canonical ?? canonicalUrl(pathname, search);
+  const img = image ?? `${SEO_SITE_URL}/og-image.jpg`;
   const truncDesc = description.length > 160 ? description.slice(0, 157) + "..." : description;
   const truncTitle = title.length > 60 ? title.slice(0, 57) + "..." : title;
 

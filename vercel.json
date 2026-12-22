@@ -1,8 +1,12 @@
 {
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
       "source": "/sitemap-dynamic.xml",
-      "destination": "https://mreuawvrjanwcolbathu.supabase.co/functions/v1/sitemap"
+      "destination": "/api/sitemap"
     },
     {
       "source": "/product/:slug",

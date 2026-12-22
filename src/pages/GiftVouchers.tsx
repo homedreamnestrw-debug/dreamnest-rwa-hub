@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { Check, ChevronDown, Clock, Loader2, Mail, ShieldCheck, Smartphone, Sparkles, Store } from "lucide-react";
 import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { ComingSoon } from "@/components/layout/ComingSoon";
+import { SEO } from "@/components/SEO";
 import { cn } from "@/lib/utils";
 import bedroom from "@/assets/voucher-bedroom.jpg";
 import { PayCodeInstructions } from "@/components/storefront/PayCodeInstructions";
@@ -288,6 +289,10 @@ export default function GiftVouchers() {
 
   return (
     <PublicLayout>
+      <SEO
+        title="eGift Cards — DreamNest Kigali, Rwanda"
+        description="Send a DreamNest eGift card for bedding and home decor in Kigali. Choose the amount, add a personal message and send it to someone you love."
+      />
       <div className="bg-gradient-to-b from-[#F5F0E8] to-background">
         <div className="container mx-auto px-4 pb-14 pt-10 md:pt-14">
           <div className="mx-auto mb-10 max-w-xl text-center">
