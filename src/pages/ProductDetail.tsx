@@ -293,7 +293,7 @@ export default function ProductDetail() {
   const categoryName = product.categories?.name ?? "home decor";
   const seoDesc = localizedDescription
     ? localizedDescription.replace(/<[^>]*>/g, "").slice(0, 160)
-    : `Buy ${product.name} at DreamNest — premium bedding Kigali, ${categoryName} in Rwanda. Quality home decor delivered across Kigali.`;
+    : `Buy ${product.name} at DreamNest — premium bedding Kigali, ${categoryName} in Rwanda. Same-day delivery in Kigali.`;
   const seoKeywords = `${product.name}, ${categoryName} Kigali, bedding Kigali, premium bedding Rwanda, home decor Rwanda, DreamNest`;
   const jsonLd = {
     "@context": "https://schema.org/",
