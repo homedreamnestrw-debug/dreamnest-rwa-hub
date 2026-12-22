@@ -21,18 +21,16 @@ export function luxuryFrameLayout(w: number, h: number, description: boolean, fe
   const titleY = headerY + emblemH + h * 0.01;
   const titleH = h * 0.058;
   const frameY = titleY + titleH + h * 0.01;
-  // Footer pieces keep their square-post size on a 3:4 post (no bigger footer); stories keep scaling with height.
-  const footUnit = h > w * 1.5 ? h : unit;
-  const waveY = h - footUnit * 0.128;
+  const waveY = h * 0.872;
   const featureH = features ? h * 0.085 : 0;
   const descriptionH = description ? h * 0.06 : 0;
   const frameBottom = waveY - h * 0.028 - featureH - descriptionH;
-  const barY = h - footUnit * 0.095;
-  const barH = footUnit * 0.08;
+  const barY = h * 0.905;
+  const barH = h * 0.08;
   const barW = w - pad * 2;
   return {
     unit, pad, headerY, emblemX, emblemW, emblemH, dividerX, brandX,
-    titleX: pad + unit * 0.06, titleY, titleH, waveY, footUnit,
+    titleX: pad + unit * 0.06, titleY, titleH, waveY,
     frame: { x: pad, y: frameY, w: w - pad * 2, h: frameBottom - frameY },
     descriptionY: frameBottom + h * 0.004, descriptionH,
     featureY: frameBottom + descriptionH + h * 0.006, featureH,

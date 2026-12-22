@@ -173,7 +173,7 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
       })}
     </Group>}
 
-    <GoldWave w={w} h={L.footUnit} y={L.waveY} inks={inks} />
+    <GoldWave w={w} h={h} y={L.waveY} inks={inks} />
 
     {/* Bottom bar: price | address | phone and website. */}
     <Group {...position("actionBar", bar.x, bar.y)} {...drag("actionBar")}>

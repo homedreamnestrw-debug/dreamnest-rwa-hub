@@ -60,7 +60,7 @@ export default function CreativeStudio() {
   const [product, setProduct] = useState<ProductData | null>(null);
   const [mainImageUrl, setMainImageUrl] = useState<string | null>(null);
   const [style, setStyle] = useState<StyleVariant>("emerald_silk");
-  const [format, setFormat] = useState<PlatformFormat>("ig_grid");
+  const [format, setFormat] = useState<PlatformFormat>("ig_post");
   const [styleValue, setStyleValue] = useState<StyleControlsValue>({
     font: "maison",
     color: "terracotta",
