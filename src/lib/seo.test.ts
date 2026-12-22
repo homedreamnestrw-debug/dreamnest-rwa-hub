@@ -17,15 +17,20 @@ describe("canonicalUrl", () => {
 });
 
 describe("buildSitemap", () => {
-  const xml = buildSitemap(
-    [{ slug: "Egyptian Cotton Set 1", updated_at: "2026-06-10T08:00:00Z" }, { slug: "towel", updated_at: null }],
-    [{ slug: "bath-body" }],
-  );
+  const xml = buildSitemap([
+    { slug: "Egyptian Cotton Set 1", updated_at: "2026-06-10T08:00:00Z", categories: { slug: "bedding", is_active: false } },
+    { slug: "towel", updated_at: null, categories: { slug: "bath-body", is_active: true } },
+    { slug: "robe", updated_at: null, categories: { slug: "bath-body", is_active: true } },
+    { slug: "tray", updated_at: null, categories: null },
+  ]);
   it("lists pages, categories and products with valid addresses", () => {
     expect(xml).toContain("<loc>https://www.dreamnestrw.com/shop</loc>");
     expect(xml).toContain("<loc>https://www.dreamnestrw.com/shop?category=bath-body</loc>");
     expect(xml).toContain("<loc>https://www.dreamnestrw.com/product/Egyptian%20Cotton%20Set%201</loc><lastmod>2026-06-10</lastmod>");
     expect(xml).toContain("<loc>https://www.dreamnestrw.com/product/towel</loc></url>");
+  });
+  it("lists each active category with online products once", () => {
+    expect(xml.match(/category=/g)).toHaveLength(1);
   });
   it("leaves out pages robots.txt blocks", () => {
     expect(xml).not.toMatch(/\/(cart|auth|checkout|account|admin)/);

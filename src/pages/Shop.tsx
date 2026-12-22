@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Search, SlidersHorizontal, X, LayoutGrid, Square } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,6 +11,7 @@ import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { ComingSoon } from "@/components/layout/ComingSoon";
 import { SEO } from "@/components/SEO";
 import { cn } from "@/lib/utils";
+import { canonicalUrl } from "@/lib/seo";
 import { ProductCard, ProductCardSkeleton, HelpTile, productPriceRange, type ProductCardData } from "@/components/product/ProductCard";
 import { whatsappChatUrl } from "@/lib/whatsapp";
 
@@ -44,7 +45,7 @@ export default function Shop() {
     },
   });
 
-  const { data: products, isLoading } = useQuery({
+  const { data: products, isLoading, isError } = useQuery({
     queryKey: ["products", categorySlug, search, sortBy],
     queryFn: async () => {
       let query = supabase
@@ -63,7 +64,8 @@ export default function Shop() {
       if (sortBy === "newest") query = query.order("created_at", { ascending: false });
       else if (sortBy === "name") query = query.order("name");
 
-      const { data } = await query;
+      const { data, error } = await query;
+      if (error) throw error;
       const rows = (data ?? []) as (ProductCardData & { category_id: string })[];
       // Sorted here, not in the query: the price may come from the product's options.
       if (sortBy === "price_asc") rows.sort((a, b) => productPriceRange(a).min - productPriceRange(b).min);
@@ -88,12 +90,17 @@ export default function Shop() {
 
   if (!shopLoading && !shopEnabled) return <ComingSoon />;
 
-  const currentCategoryName = categorySlug ? categories?.find((c: any) => c.slug === categorySlug)?.name : null;
+  const currentCategory: any = categorySlug ? categories?.find((c: any) => c.slug === categorySlug) : null;
+  const currentCategoryName: string | null = currentCategory?.name ?? null;
+  // Written in Admin > Stock > Categories; shown on the page and used as the Google description.
+  const categoryDescription: string = currentCategory?.description?.trim() ?? "";
+  // Nothing online in this category yet (not a search, filter or failed request).
+  const emptyCategory = !!currentCategory && !search && !filtersActive && !isLoading && !isError && products?.length === 0;
   const seoTitle = currentCategoryName
     ? `${currentCategoryName} in Kigali — Shop DreamNest Rwanda`
     : "Shop Premium Bedding & Home Decor in Kigali, Rwanda | DreamNest";
   const seoDesc = currentCategoryName
-    ? `Browse ${currentCategoryName} in Kigali — premium bedding Rwanda trusts. Bedroom sets, pillows, storage boxes and home decor delivered across Rwanda.`
+    ? `${categoryDescription ? `${categoryDescription.replace(/[.\s]+$/, "")}. ` : ""}Shop ${currentCategoryName} in Kigali at DreamNest, delivered across Rwanda.`
     : "Shop bedding Kigali — premium bedding Rwanda, bedroom sets Kigali, pillows, storage boxes and home decor delivered across Rwanda.";
   const seoKeywords = "bedding Kigali, premium bedding Rwanda, home decor Rwanda, home decor Kigali, bedroom sets Kigali, pillows Kigali, storage box Kigali";
 
@@ -136,32 +143,39 @@ export default function Shop() {
 
   return (
     <PublicLayout>
-      <SEO title={seoTitle} description={seoDesc} keywords={seoKeywords} />
+      <SEO
+        title={seoTitle}
+        description={seoDesc}
+        keywords={seoKeywords}
+        // A category that doesn't exist shows the whole shop, so it counts as the shop page.
+        canonical={categorySlug && categories && !currentCategory ? canonicalUrl("/shop") : undefined}
+        noindex={emptyCategory}
+      />
 
       {/* Title */}
       <div className="container mx-auto px-4 pt-6 pb-5 sm:pt-10 lg:pt-14">
         <p className="font-brand text-[11px] uppercase tracking-[0.32em] text-[#A9824A]">The collection</p>
         <h1 className="mt-2 font-serif text-3xl sm:text-4xl lg:text-5xl">{currentCategoryName ?? "Shop all"}</h1>
-        <p className="mt-3 hidden max-w-2xl text-muted-foreground sm:block">
-          Premium bedding and home décor, chosen for Kigali homes. Delivered across Rwanda, or ready to see in our showroom.
+        <p className={cn("mt-3 max-w-2xl text-muted-foreground", !categoryDescription && "hidden sm:block")}>
+          {categoryDescription || "Premium bedding and home décor, chosen for Kigali homes. Delivered across Rwanda, or ready to see in our showroom."}
         </p>
       </div>
 
       {/* Sticky category chips */}
       <div className="sticky top-20 z-30 border-y bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:top-24">
         <div className="container mx-auto flex gap-2 overflow-x-auto px-4 py-3 [scrollbar-width:none]">
-          <button type="button" onClick={() => setSearchParams({})} className={cn(CHIP, !categorySlug ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:border-foreground/40")}>
+          {/* Real links, so Google can follow them to each category */}
+          <Link to="/shop" className={cn(CHIP, !categorySlug ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:border-foreground/40")}>
             All
-          </button>
+          </Link>
           {categories?.map((cat: any) => (
-            <button
+            <Link
               key={cat.id}
-              type="button"
-              onClick={() => setSearchParams({ category: cat.slug })}
+              to={`/shop?category=${encodeURIComponent(cat.slug)}`}
               className={cn(CHIP, categorySlug === cat.slug ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:border-foreground/40")}
             >
               {cat.name}
-            </button>
+            </Link>
           ))}
         </div>
       </div>
@@ -240,9 +254,9 @@ export default function Shop() {
           </div>
         ) : (
           <div className="py-20 text-center">
-            <p className="font-serif text-2xl text-muted-foreground">Nothing found</p>
+            <p className="font-serif text-2xl text-muted-foreground">{emptyCategory ? "New pieces are coming soon" : "Nothing found"}</p>
             <button type="button" onClick={clearAll} className="mt-5 border border-foreground px-6 py-3 font-brand text-[11px] uppercase tracking-[0.22em]">
-              Clear filters
+              {emptyCategory ? "See the whole shop" : "Clear filters"}
             </button>
           </div>
         )}
