@@ -35,14 +35,16 @@ export default function ProductDetail() {
 
   if (!shopLoading && !shopEnabled) return <ComingSoon />;
 
-  const { data: product, isLoading } = useQuery({
+  const { data: product, isLoading, isError } = useQuery({
     queryKey: ["product", slug],
     queryFn: async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("products")
         .select("id, name, slug, description, price, compare_at_price, sku, images, hidden_images, stock_quantity, low_stock_threshold, category_id, tax_enabled, is_active, is_online, featured, variant_attributes, created_at, updated_at, categories(name, slug)")
         .eq("slug", slug!)
         .maybeSingle();
+      // A failed request is not a missing product: retry instead of saying "not found".
+      if (error) throw error;
       if (data && (!(data as any).is_active || !(data as any).is_online)) return null;
       return data;
     },
@@ -271,8 +273,11 @@ export default function ProductDetail() {
   if (!product) {
     return (
       <PublicLayout>
+        {/* Only a product that is really gone may be dropped from Google. */}
+        {!isError && <SEO title="Product not found | DreamNest" description="This product is no longer available." noindex />}
         <div className="container mx-auto px-4 py-20 text-center">
-          <h1 className="text-3xl font-serif mb-4">Product Not Found</h1>
+          <h1 className="text-3xl font-serif mb-4">{isError ? "This product could not be loaded" : "Product Not Found"}</h1>
+          {isError && <p className="mb-4 text-muted-foreground">Please check your connection and refresh the page.</p>}
           <Link to="/shop"><Button variant="outline">Back to Shop</Button></Link>
         </div>
       </PublicLayout>

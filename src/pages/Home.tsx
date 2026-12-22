@@ -145,7 +145,7 @@ export default function Home() {
           "@context": "https://schema.org",
           "@type": "Organization",
           name: "DreamNest",
-          url: "https://dreamnestrw.com",
+          url: "https://www.dreamnestrw.com",
           address: { "@type": "PostalAddress", streetAddress: c.contact_address || DEFAULT_SHOP_ADDRESS, addressLocality: "Kigali", addressCountry: "RW" },
         }}
       />

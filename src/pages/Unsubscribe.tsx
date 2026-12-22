@@ -54,7 +54,7 @@ export default function Unsubscribe() {
 
   return (
     <PublicLayout>
-      <SEO title="Unsubscribe | DreamNest" description="Stop receiving DreamNest news and offers by email." canonical="https://dreamnestrw.com/unsubscribe" />
+      <SEO title="Unsubscribe | DreamNest" description="Stop receiving DreamNest news and offers by email." canonical="https://www.dreamnestrw.com/unsubscribe" />
       <section className="container mx-auto px-4 py-16 max-w-md">
         <h1 className="font-serif text-3xl font-semibold mb-4">Unsubscribe</h1>
         {done ? (
