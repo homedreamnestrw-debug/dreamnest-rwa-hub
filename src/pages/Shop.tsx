@@ -100,8 +100,8 @@ export default function Shop() {
     ? `${currentCategoryName} in Kigali — Shop DreamNest Rwanda`
     : "Shop Premium Bedding & Home Decor in Kigali, Rwanda | DreamNest";
   const seoDesc = currentCategoryName
-    ? `${categoryDescription ? `${categoryDescription.replace(/[.\s]+$/, "")}. ` : ""}Shop ${currentCategoryName} in Kigali at DreamNest, delivered across Rwanda.`
-    : "Shop DreamNest in Kigali: 100% cotton bedsheets, duvet sets, memory foam pillows, towels, storage boxes and home decor, delivered across Rwanda.";
+    ? `${categoryDescription ? `${categoryDescription.replace(/[.\s]+$/, "")}. ` : ""}Shop ${currentCategoryName} in Kigali at DreamNest. Same-day delivery in Kigali, upcountry by arrangement.`
+    : "Shop DreamNest in Kigali: 100% cotton bedsheets, duvet sets, memory foam pillows, towels, storage boxes and home decor. Same-day delivery in Kigali.";
   const seoKeywords = "bedding Kigali, premium bedding Rwanda, home decor Rwanda, home decor Kigali, bedroom sets Kigali, pillows Kigali, storage box Kigali";
 
   const clearAll = () => {
@@ -157,7 +157,7 @@ export default function Shop() {
         <p className="font-brand text-[11px] uppercase tracking-[0.32em] text-[#A9824A]">The collection</p>
         <h1 className="mt-2 font-serif text-3xl sm:text-4xl lg:text-5xl">{currentCategoryName ?? "Shop all"}</h1>
         <p className={cn("mt-3 max-w-2xl text-muted-foreground", !categoryDescription && "hidden sm:block")}>
-          {categoryDescription || "Premium bedding and home décor, chosen for Kigali homes. Delivered across Rwanda, or ready to see in our showroom."}
+          {categoryDescription || "Premium bedding and home décor, chosen for Kigali homes. Same-day delivery in Kigali, upcountry by arrangement, or see it in our showroom."}
         </p>
       </div>
 

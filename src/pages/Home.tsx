@@ -140,14 +140,14 @@ export default function Home() {
     <PublicLayout>
       <SEO
         title="DreamNest Kigali — Bedding, Pillows, Towels & Home Decor"
-        description="100% cotton bedsheets, duvet sets, memory foam pillows, towels and home decor in Kigali, Rwanda. Visit our showroom, shop online or order on WhatsApp."
+        description="100% cotton bedsheets, duvet sets, memory foam pillows, towels and home decor in Kigali. Same-day delivery in Kigali, and upcountry by arrangement."
         keywords="cotton bedsheets Kigali, memory foam pillows Kigali, towels Kigali, bedding Kigali, premium bedding Rwanda, home decor Rwanda, home decor Kigali, bedroom sets Kigali, pillows Kigali, storage box Kigali"
         jsonLd={{
           "@context": "https://schema.org",
           "@type": "HomeGoodsStore",
           name: "DreamNest",
           legalName: "DreamNest Ltd",
-          description: "Bedding and home decor store in Kigali, Rwanda, offering 100% cotton bedsheets, duvet sets, memory foam pillows, towels, throws, cushions and storage boxes.",
+          description: "Bedding and home decor store in Kigali, Rwanda, offering 100% cotton bedsheets, duvet sets, memory foam pillows, towels, throws, cushions and storage boxes. Same-day delivery in Kigali and delivery upcountry by arrangement.",
           url: "https://www.dreamnestrw.com",
           image: "https://www.dreamnestrw.com/og-image.jpg",
           telephone: c.contact_phone || `+${WHATSAPP_NUMBER}`,
@@ -209,7 +209,7 @@ export default function Home() {
       <section className="border-y bg-background">
         <div className="container mx-auto grid divide-y px-4 md:grid-cols-3 md:divide-x md:divide-y-0">
           {[
-            { icon: Truck, title: "Delivery across Kigali", text: "Pay with MTN MoMo, Airtel Money or cash. Returns within 3 days of delivery.", link: null },
+            { icon: Truck, title: "Same-day delivery in Kigali", text: "Upcountry delivery by arrangement. Pay with MTN MoMo, Airtel Money or cash. Returns within 3 days of delivery.", link: null },
             {
               icon: MapPin,
               title: "Visit the showroom",
@@ -279,7 +279,8 @@ export default function Home() {
           <h2 className="font-serif text-2xl leading-tight lg:text-3xl">Bedding, pillows and towels in Kigali</h2>
           <p className="mt-4 font-light leading-relaxed text-foreground/75">
             DreamNest offers 100% cotton bedsheets, duvet sets, memory foam pillows, towels, throws, cushions, storage boxes
-            and home décor. See and feel them in our Kigali showroom, shop online, or ask us on WhatsApp for your bed size.
+            and home décor. See and feel them in our Kigali showroom, shop online, or ask us on
+            WhatsApp for your bed size. We deliver the same day in Kigali, and upcountry by arrangement.
           </p>
         </div>
       </section>
