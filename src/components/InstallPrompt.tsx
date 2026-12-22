@@ -42,7 +42,8 @@ export function InstallPrompt() {
   const [visible, setVisible] = useState(false);
   const [iosMode, setIosMode] = useState(false);
 
-  const suppressed = location.pathname.startsWith("/admin");
+  // It would cover the checkout sections, and the pay code after ordering.
+  const suppressed = ["/admin", "/checkout", "/order-confirmation"].some((p) => location.pathname.startsWith(p));
 
   useEffect(() => {
     if (isStandalone() || recentlyDismissed()) return;

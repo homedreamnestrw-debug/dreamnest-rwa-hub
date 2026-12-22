@@ -203,12 +203,14 @@ export function useCart() {
   );
 
   const updateQuantity = useCallback(
-    async (itemId: string, quantity: number) => {
+    /** `max` is the live stock when the caller knows it; the saved count can be old. */
+    async (itemId: string, quantity: number, max?: number) => {
       const currentItem = user
         ? authItems?.find((i) => i.id === itemId)
         : guestItems.find((i) => i.id === itemId);
-      const stockMax = currentItem?.product?.stock_quantity ?? 0;
-      if (quantity > 0 && quantity > stockMax) {
+      const stockMax = max ?? currentItem?.product?.stock_quantity ?? 0;
+      const isIncrease = quantity > (currentItem?.quantity ?? 0);
+      if (isIncrease && quantity > stockMax) {
         toast.error(`Only ${stockMax} available in stock`);
         return;
       }
