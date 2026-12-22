@@ -14,7 +14,7 @@ export function FeaturedProducts({ excludeId, title = "You May Also Like", limit
     queryFn: async () => {
       const { data } = await supabase
         .from("products")
-        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, variant_attributes, created_at")
+        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, variant_attributes, product_variants(price_override, is_active), created_at")
         .eq("is_active", true)
         .eq("is_online", true)
         .eq("featured", true)

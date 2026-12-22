@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { formatPriceRange } from "@/lib/priceRange";
 
 type Variant = {
   attributes?: Record<string, string> | null;
@@ -176,6 +177,8 @@ export function discountPercent(price: number, compareAtPrice?: number | null): 
 
 interface PriceTagProps {
   price: number;
+  /** Highest price, when the options still open have different prices. Shows a range. */
+  maxPrice?: number;
   /** Price before discount. The discount badge only shows when this is higher than price. */
   compareAtPrice?: number | null;
   format: (n: number) => string;
@@ -184,13 +187,14 @@ interface PriceTagProps {
   className?: string;
 }
 
-export function PriceTag({ price, compareAtPrice, format, size = "lg", className }: PriceTagProps) {
-  const pct = discountPercent(price, compareAtPrice);
+export function PriceTag({ price, maxPrice, compareAtPrice, format, size = "lg", className }: PriceTagProps) {
+  const isRange = maxPrice != null && maxPrice > price;
+  const pct = isRange ? 0 : discountPercent(price, compareAtPrice);
   const lg = size === "lg";
 
   return (
     <div className={cn("flex flex-wrap items-baseline", lg ? "gap-x-3 gap-y-1" : "gap-x-2", className)}>
-      <p className={cn("font-brand font-medium", lg ? "text-3xl" : "text-lg")}>{format(price)}</p>
+      <p className={cn("font-brand font-medium", lg ? "text-3xl" : "text-lg")}>{isRange ? formatPriceRange({ min: price, max: maxPrice }) : format(price)}</p>
       {pct > 0 && (
         <>
           <p className={cn("text-muted-foreground line-through", lg ? "text-lg" : "text-xs")}>{format(compareAtPrice!)}</p>

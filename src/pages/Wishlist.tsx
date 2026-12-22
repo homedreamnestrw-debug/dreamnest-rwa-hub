@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useWishlist } from "@/hooks/useWishlist";
 import { PublicLayout } from "@/components/layout/PublicLayout";
-import { ProductCard, type ProductCardData } from "@/components/product/ProductCard";
+import { ProductCard, productPriceRange, type ProductCardData } from "@/components/product/ProductCard";
 import { ShareButton, WhatsAppOrderLink } from "@/components/product/WhatsAppActions";
 import { SITE_URL, productUrl, type WhatsAppLine } from "@/lib/whatsapp";
 import Account from "./Account";
@@ -32,7 +32,7 @@ function GuestWishlist() {
     queryFn: async () => {
       const { data } = await supabase
         .from("products")
-        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, variant_attributes, created_at, categories(name)")
+        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, variant_attributes, product_variants(price_override, is_active), created_at, categories(name)")
         .in("id", idList)
         .eq("is_active", true)
         .eq("is_online", true);
@@ -42,7 +42,7 @@ function GuestWishlist() {
   });
 
   const items = products ?? [];
-  const lines: WhatsAppLine[] = items.map((p) => ({ product_id: p.id, name: p.name, quantity: 1, unit_price: p.price, slug: p.slug }));
+  const lines: WhatsAppLine[] = items.map((p) => ({ product_id: p.id, name: p.name, quantity: 1, unit_price: productPriceRange(p).min, max_price: productPriceRange(p).max, slug: p.slug }));
 
   return (
     <PublicLayout>
