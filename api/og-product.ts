@@ -23,6 +23,18 @@ interface ProductRow {
   description: string | null;
   images: string[] | null;
   hidden_images: string[] | null;
+  variant_attributes: Record<string, unknown> | null;
+  product_variants: { price_override: number | null; is_active: boolean | null }[] | null;
+}
+
+/** Lowest and highest price across the options, as on the product page (src/lib/priceRange.ts). */
+function priceRange(p: ProductRow): { min: number; max: number } {
+  const hasOptions = Object.values(p.variant_attributes ?? {}).some((v) => Array.isArray(v) && v.length > 0);
+  const prices = (hasOptions ? p.product_variants ?? [] : [])
+    .filter((v) => v.is_active !== false)
+    .map((v) => Number(v.price_override ?? p.price))
+    .filter((n) => n > 0);
+  return prices.length ? { min: Math.min(...prices), max: Math.max(...prices) } : { min: p.price, max: p.price };
 }
 
 function page(opts: { title: string; description: string; image: string; url: string; price?: number }) {
@@ -63,7 +75,7 @@ export async function GET(request: Request): Promise<Response> {
   let html = page(fallback);
   try {
     const api =
-      `${SUPABASE_URL}/rest/v1/products?select=name,slug,price,compare_at_price,description,images,hidden_images` +
+      `${SUPABASE_URL}/rest/v1/products?select=name,slug,price,compare_at_price,description,images,hidden_images,variant_attributes,product_variants(price_override,is_active)` +
       `&slug=eq.${encodeURIComponent(slug)}&is_active=eq.true&is_online=eq.true&limit=1`;
     const res = await fetch(api, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } });
     if (res.ok) {
@@ -72,15 +84,17 @@ export async function GET(request: Request): Promise<Response> {
       if (p) {
         const hidden = new Set(p.hidden_images ?? []);
         const image = (p.images ?? []).find((u) => !hidden.has(u)) || fallback.image;
-        const onSale = p.compare_at_price != null && p.compare_at_price > p.price;
-        const priceText = onSale ? `${rwf(p.price)} (was ${rwf(p.compare_at_price!)})` : rwf(p.price);
+        const { min, max } = priceRange(p);
+        const shown = max > min ? `${rwf(min)} – ${Math.round(max).toLocaleString("en-US")}` : rwf(min);
+        const onSale = min === p.price && max === p.price && p.compare_at_price != null && p.compare_at_price > p.price;
+        const priceText = onSale ? `${rwf(p.price)} (was ${rwf(p.compare_at_price!)})` : shown;
         const blurb = (p.description || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
         html = page({
-          title: `${p.name} · ${rwf(p.price)}`,
+          title: `${p.name} · ${shown}`,
           description: [priceText, blurb || "Premium bedding & home décor · Delivery across Kigali"].join(" · "),
           image,
           url,
-          price: p.price,
+          price: min,
         });
       }
     }

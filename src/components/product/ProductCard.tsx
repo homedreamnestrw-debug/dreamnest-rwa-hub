@@ -5,9 +5,10 @@ import { useCart } from "@/hooks/useCart";
 import { cn, visibleImages } from "@/lib/utils";
 import { discountPercent } from "@/components/product/VariantPicker";
 import { formatRwfPrice } from "@/lib/money";
+import { formatPriceRange, priceRange, type PricedVariant, type PriceRange } from "@/lib/priceRange";
 import { ShareButton } from "@/components/product/WhatsAppActions";
 import { useWishlist } from "@/hooks/useWishlist";
-import { formatRwf, productUrl } from "@/lib/whatsapp";
+import { productUrl } from "@/lib/whatsapp";
 
 export interface ProductCardData {
   id: string;
@@ -21,15 +22,14 @@ export interface ProductCardData {
   low_stock_threshold?: number | null;
   categories?: { name: string } | null;
   variant_attributes?: unknown;
+  /** Prices of the options, so the card can show a price range. */
+  product_variants?: PricedVariant[] | null;
   created_at?: string | null;
 }
 
 /** Products added in the last 30 days get a "New" tag. */
 const NEW_FOR_DAYS = 30;
 
-export const formatPrice = formatRwfPrice;
-
-/** Boutique product card: tall photo, second photo on hover, heart + share, sold-out veil. */
 // Matches the product page: an option group counts only if it has values.
 // If a page didn't load variant_attributes, we can't tell, so send shoppers to the product page.
 const hasOptions = (p: ProductCardData) => {
@@ -39,6 +39,11 @@ const hasOptions = (p: ProductCardData) => {
   return Object.values(attrs as Record<string, unknown>).some((v) => Array.isArray(v) && v.length > 0);
 };
 
+/** What the product sells for: a range when its options have different prices. */
+export const productPriceRange = (p: ProductCardData): PriceRange =>
+  priceRange(p.price, hasOptions(p) ? p.product_variants : null);
+
+/** Boutique product card: tall photo, second photo on hover, heart + share, sold-out veil. */
 export function ProductCard({ product, className, large }: { product: ProductCardData; className?: string; large?: boolean }) {
   const { isSaved, toggle } = useWishlist();
   const { addItem } = useCart();
@@ -54,6 +59,9 @@ export function ProductCard({ product, className, large }: { product: ProductCar
   const isNew =
     !!product.created_at && Date.now() - new Date(product.created_at).getTime() < NEW_FOR_DAYS * 24 * 60 * 60 * 1000;
   const pct = discountPercent(product.price, product.compare_at_price ?? null);
+  const range = productPriceRange(product);
+  // The "was" price belongs to the product's own price, so it only sits next to that.
+  const showWasPrice = pct > 0 && range.min === product.price && range.max === product.price;
 
   return (
     <Link
@@ -106,7 +114,7 @@ export function ProductCard({ product, className, large }: { product: ProductCar
           <ShareButton
             iconOnly
             title={product.name}
-            text={`${product.name} — ${formatRwf(product.price)} at DreamNest`}
+            text={`${product.name} — ${formatPriceRange(range)} at DreamNest`}
             url={productUrl(product.slug)}
             label={`Share ${product.name}`}
             className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-[#2C2C2A] shadow-sm backdrop-blur transition hover:bg-white"
@@ -171,9 +179,9 @@ export function ProductCard({ product, className, large }: { product: ProductCar
         <div className="mt-auto space-y-1.5">
           <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className={cn("font-brand font-medium text-[#2C2C2A]", large ? "text-base" : "text-[13px] sm:text-sm")}>
-              {formatRwfPrice(product.price)}
+              {formatPriceRange(range)}
             </span>
-            {pct > 0 && (
+            {showWasPrice && (
               <span className="text-xs text-muted-foreground line-through">{formatRwfPrice(product.compare_at_price!)}</span>
             )}
           </p>

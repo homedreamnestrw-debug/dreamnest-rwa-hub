@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { formatRwfPrice } from "@/lib/money";
+import { formatPriceRange } from "@/lib/priceRange";
+import { productPriceRange } from "@/components/product/ProductCard";
 import { WhatsAppOrderLink, ShareButton } from "@/components/product/WhatsAppActions";
 import { SITE_URL, productUrl, type WhatsAppLine } from "@/lib/whatsapp";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -273,7 +275,7 @@ function WishlistTab({ userId }: { userId: string }) {
     queryFn: async () => {
       const { data } = await supabase
         .from("wishlist_items")
-        .select("*, products(name, price, slug, images)")
+        .select("*, products(name, price, slug, images, variant_attributes, product_variants(price_override, is_active))")
         .eq("user_id", userId)
         .order("created_at", { ascending: false });
       return data ?? [];
@@ -290,9 +292,6 @@ function WishlistTab({ userId }: { userId: string }) {
       toast.success("Removed from wishlist");
     },
   });
-
-  const formatPrice = (price: number) =>
-    formatRwfPrice(price);
 
   if (isLoading) return <div className="py-12 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>;
 
@@ -315,7 +314,8 @@ function WishlistTab({ userId }: { userId: string }) {
       product_id: item.product_id,
       name: item.products.name,
       quantity: 1,
-      unit_price: item.products.price ?? 0,
+      unit_price: productPriceRange(item.products).min,
+      max_price: productPriceRange(item.products).max,
       slug: item.products.slug,
     }));
 
@@ -343,7 +343,7 @@ function WishlistTab({ userId }: { userId: string }) {
               )}
             </div>
             <h3 className="font-medium group-hover:text-soft-gold transition-colors">{item.products?.name}</h3>
-            <p className="font-brand font-medium">{formatPrice(item.products?.price ?? 0)}</p>
+            <p className="font-brand font-medium">{item.products && formatPriceRange(productPriceRange(item.products))}</p>
           </Link>
           <Button
             variant="ghost"

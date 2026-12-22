@@ -12,6 +12,8 @@ export interface WhatsAppLine {
   variant_name?: string | null;
   quantity: number;
   unit_price: number;
+  /** Highest price when no option is chosen yet; the message then says "from". */
+  max_price?: number;
   slug?: string | null;
 }
 
@@ -30,12 +32,13 @@ export const productUrl = (slug: string) => `${SITE_URL}/product/${slug}`;
 
 export function buildOrderMessage(lines: WhatsAppLine[], ref: string, kind: WhatsAppRequestKind): string {
   const intro = kind === "wishlist" ? "Hello DreamNest! I'm interested in these pieces:" : "Hello DreamNest! I'd like to order:";
+  const isFrom = (l: WhatsAppLine) => l.max_price != null && l.max_price > l.unit_price;
   const body = lines.map((l) => {
     const label = l.variant_name ? `${l.name} (${l.variant_name})` : l.name;
-    return `• ${label} ×${l.quantity} — ${formatRwf(l.unit_price * l.quantity)}`;
+    return `• ${label} ×${l.quantity} — ${isFrom(l) ? "from " : ""}${formatRwf(l.unit_price * l.quantity)}`;
   });
   const subtotal = lines.reduce((s, l) => s + l.unit_price * l.quantity, 0);
-  const parts = [intro, "", ...body, "", `Subtotal: ${formatRwf(subtotal)}`, "Delivery: please confirm", `Ref: ${ref}`];
+  const parts = [intro, "", ...body, "", `Subtotal: ${lines.some(isFrom) ? "from " : ""}${formatRwf(subtotal)}`, "Delivery: please confirm", `Ref: ${ref}`];
   if (lines.length === 1 && lines[0].slug) parts.push("", productUrl(lines[0].slug));
   return parts.join("\n");
 }

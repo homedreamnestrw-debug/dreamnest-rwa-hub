@@ -1,5 +1,6 @@
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { formatRwfPrice } from "@/lib/money";
+import { formatPriceRange, priceRange, variantsMatching } from "@/lib/priceRange";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { PublicLayout } from "@/components/layout/PublicLayout";
@@ -20,7 +21,7 @@ import { visibleImages } from "@/lib/utils";
 import { VariantPicker, PriceTag } from "@/components/product/VariantPicker";
 import { ProductDetailSections } from "@/components/product/ProductDetailSections";
 import { WhatsAppOrderLink, ShareButton } from "@/components/product/WhatsAppActions";
-import { formatRwf, productUrl } from "@/lib/whatsapp";
+import { productUrl } from "@/lib/whatsapp";
 
 export default function ProductDetail() {
   const { slug } = useParams<{ slug: string }>();
@@ -77,7 +78,7 @@ export default function ProductDetail() {
     enabled: !!product?.id,
   });
 
-  const { data: variants } = useQuery({
+  const { data: variants, isLoading: variantsLoading } = useQuery({
     queryKey: ["variants", product?.id],
     queryFn: async () => {
       // Read through an RPC: guests can't read variant stock columns directly.
@@ -147,13 +148,21 @@ export default function ProductDetail() {
     setOverrideImage(null);
   }, [product?.id]);
 
-  const effectivePrice = matchedVariant?.price_override ?? product?.price ?? 0;
+  // Until every option is picked, show the prices still possible: the full range
+  // at first, narrowing as the customer picks (e.g. one price once a size is chosen).
+  const openVariants = hasVariants && !matchedVariant ? variantsMatching(variants!, selectedOptions) : [];
+  const shownVariants = matchedVariant ? [matchedVariant] : openVariants.length > 0 ? openVariants : hasVariants ? variants! : [];
+  const shownRange = priceRange(product?.price ?? 0, shownVariants);
+  const fullRange = priceRange(product?.price ?? 0, hasVariants ? variants : null);
+  const effectivePrice = shownRange.min;
   // A variant's own "was" price wins. A variant with its own selling price but no
   // "was" price is not on sale, so the product's "was" price only applies when
   // the variant sells at the product price.
-  const effectiveCompareAt: number | null = matchedVariant
-    ? ((matchedVariant as any).compare_at_price ??
-        (matchedVariant.price_override == null ? (product as any)?.compare_at_price ?? null : null))
+  const compareAtOf = (v: any): number | null =>
+    v.compare_at_price ?? (v.price_override == null ? (product as any)?.compare_at_price ?? null : null);
+  // Before the choice is complete, only show a "was" price every open option shares.
+  const effectiveCompareAt: number | null = hasVariants
+    ? (shownVariants.every((v) => compareAtOf(v) === compareAtOf(shownVariants[0])) ? compareAtOf(shownVariants[0]) : null)
     : (product as any)?.compare_at_price ?? null;
   const effectiveStock = hasVariants
     ? (matchedVariant?.stock_quantity ?? 0)
@@ -290,9 +299,10 @@ export default function ProductDetail() {
     sku: product.sku ?? undefined,
     category: product.categories?.name,
     offers: {
-      "@type": "Offer",
+      ...(fullRange.max > fullRange.min
+        ? { "@type": "AggregateOffer", lowPrice: fullRange.min, highPrice: fullRange.max, offerCount: variants!.length }
+        : { "@type": "Offer", price: fullRange.min }),
       priceCurrency: "RWF",
-      price: product.price,
       availability: product.stock_quantity > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
     },
     ...(avgRating && reviews && reviews.length > 0
@@ -423,7 +433,11 @@ export default function ProductDetail() {
               </div>
             )}
 
-            <PriceTag price={effectivePrice} compareAtPrice={effectiveCompareAt} format={formatPrice} />
+            {optionNames.length > 0 && variantsLoading ? (
+              <div className="h-9 w-48 animate-pulse rounded bg-muted" aria-hidden="true" />
+            ) : (
+              <PriceTag price={shownRange.min} maxPrice={shownRange.max} compareAtPrice={effectiveCompareAt} format={formatPrice} />
+            )}
 
             {hasVariants && (
               <VariantPicker
@@ -492,7 +506,7 @@ export default function ProductDetail() {
               <div className="flex justify-center">
                 <ShareButton
                   title={product.name}
-                  text={`${product.name} — ${formatRwf(effectivePrice)} at DreamNest`}
+                  text={`${product.name} — ${formatPriceRange(shownRange)} at DreamNest`}
                   url={productUrl(product.slug)}
                   className="inline-flex items-center gap-1.5 text-xs uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground transition-colors"
                 />

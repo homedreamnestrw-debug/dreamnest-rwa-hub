@@ -18,13 +18,14 @@ import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { SEO } from "@/components/SEO";
 import { DEFAULT_SHOP_ADDRESS, mapsSearchUrl } from "@/lib/storeAddress";
 import { visibleImages } from "@/lib/utils";
-import { ProductCard, ProductCardSkeleton, formatPrice, type ProductCardData } from "@/components/product/ProductCard";
+import { ProductCard, ProductCardSkeleton, productPriceRange, type ProductCardData } from "@/components/product/ProductCard";
 import { WhatsAppGlyph, WhatsAppOrderLink } from "@/components/product/WhatsAppActions";
 import { whatsappChatUrl } from "@/lib/whatsapp";
+import { formatPriceRange } from "@/lib/priceRange";
 import { DEFAULT_INSTAGRAM_URL } from "@/components/VisitShopContent";
 
 const PRODUCT_FIELDS =
-  "id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, variant_attributes, created_at, categories(name)";
+  "id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, variant_attributes, product_variants(price_override, is_active), created_at, categories(name)";
 
 const GOLD = "text-[#A9824A]";
 const EYEBROW = "font-brand text-[11px] uppercase tracking-[0.32em]";
@@ -304,7 +305,7 @@ export default function Home() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-serif text-lg group-hover:text-warm-brown">{p.name}</p>
-                          <p className="text-sm text-muted-foreground">{formatPrice(p.price)}</p>
+                          <p className="text-sm text-muted-foreground">{formatPriceRange(productPriceRange(p))}</p>
                         </div>
                         <ArrowRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-1" />
                       </Link>
@@ -318,7 +319,7 @@ export default function Home() {
                   kind="cart"
                   label="ask about this look"
                   className="mx-0"
-                  lines={lookProducts.map((p) => ({ product_id: p.id, name: p.name, quantity: 1, unit_price: p.price, slug: p.slug }))}
+                  lines={lookProducts.map((p) => ({ product_id: p.id, name: p.name, quantity: 1, unit_price: productPriceRange(p).min, max_price: productPriceRange(p).max, slug: p.slug }))}
                 />
               </div>
             </div>

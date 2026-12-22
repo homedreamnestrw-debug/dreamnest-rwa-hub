@@ -11,7 +11,7 @@ import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { ComingSoon } from "@/components/layout/ComingSoon";
 import { SEO } from "@/components/SEO";
 import { cn } from "@/lib/utils";
-import { ProductCard, ProductCardSkeleton, HelpTile, type ProductCardData } from "@/components/product/ProductCard";
+import { ProductCard, ProductCardSkeleton, HelpTile, productPriceRange, type ProductCardData } from "@/components/product/ProductCard";
 import { whatsappChatUrl } from "@/lib/whatsapp";
 
 const PRICE_BANDS = [
@@ -49,7 +49,7 @@ export default function Shop() {
     queryFn: async () => {
       let query = supabase
         .from("products")
-        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, category_id, variant_attributes, created_at, categories(name, slug)")
+        .select("id, name, slug, price, compare_at_price, images, hidden_images, stock_quantity, low_stock_threshold, category_id, variant_attributes, product_variants(price_override, is_active), created_at, categories(name, slug)")
         .eq("is_active", true)
         .eq("is_online", true);
 
@@ -61,12 +61,14 @@ export default function Shop() {
       if (search) query = query.ilike("name", `%${search}%`);
 
       if (sortBy === "newest") query = query.order("created_at", { ascending: false });
-      else if (sortBy === "price_asc") query = query.order("price", { ascending: true });
-      else if (sortBy === "price_desc") query = query.order("price", { ascending: false });
       else if (sortBy === "name") query = query.order("name");
 
       const { data } = await query;
-      return (data ?? []) as (ProductCardData & { category_id: string })[];
+      const rows = (data ?? []) as (ProductCardData & { category_id: string })[];
+      // Sorted here, not in the query: the price may come from the product's options.
+      if (sortBy === "price_asc") rows.sort((a, b) => productPriceRange(a).min - productPriceRange(b).min);
+      else if (sortBy === "price_desc") rows.sort((a, b) => productPriceRange(b).max - productPriceRange(a).max);
+      return rows;
     },
   });
 
@@ -74,7 +76,11 @@ export default function Shop() {
   const shown = useMemo(
     () =>
       (products ?? []).filter(
-        (p) => p.price >= band.min && p.price < band.max && (!inStockOnly || (p.stock_quantity ?? 0) > 0),
+        (p) => {
+          // A price range counts when any part of it falls inside the band.
+          const { min, max } = productPriceRange(p);
+          return max >= band.min && min < band.max && (!inStockOnly || (p.stock_quantity ?? 0) > 0);
+        },
       ),
     [products, band, inStockOnly],
   );
