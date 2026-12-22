@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useIsFetching, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -67,6 +67,8 @@ export function CaptionPanel({ product, salePct, onCaptionChange }: Props) {
   const { language, setLanguage } = useStudioLanguage();
 
   const { content } = useWebsiteContent();
+  // AI captions keep the address and phone they were made with, so wait for the latest ones.
+  const settingsLoading = useIsFetching({ queryKey: ["website-content"] }) > 0;
 
   // Fetched on its own so the product list stays light.
   const { data: details, isLoading: detailsLoading } = useQuery({
@@ -86,10 +88,13 @@ export function CaptionPanel({ product, salePct, onCaptionChange }: Props) {
     enabled: !!product?.id,
   });
 
-  // A caption written for one product must not stay on the next one.
+  // A caption written for one product or type must not stay on the next one, and an
+  // AI reply still on its way for the old one must be ignored when it arrives.
+  const context = useRef(0);
   useEffect(() => {
+    context.current += 1;
     setAiTexts({});
-  }, [product?.id]);
+  }, [product?.id, type]);
 
   const inputFor = (lang: StudioLanguage): CaptionInput | null => {
     if (!product) return null;
@@ -134,10 +139,12 @@ export function CaptionPanel({ product, salePct, onCaptionChange }: Props) {
   const generateAI = async () => {
     if (!product) return;
     setLoading(true);
+    const startedFor = context.current;
     try {
       const { data, error } = await supabase.functions.invoke("gemini-generate", {
         body: { mode: "caption", product: aiProduct, captionType: type, salePct, language },
       });
+      if (startedFor !== context.current) return;
       if (error) throw error;
       if (!data?.text) throw new Error("Empty response");
       setAiTexts((prev) => ({ ...prev, [language]: finishAiCaption(data.text, inputFor(language)!) }));
@@ -152,6 +159,7 @@ export function CaptionPanel({ product, salePct, onCaptionChange }: Props) {
   const generateAll = async () => {
     if (!product) return;
     setBatchLoading(true);
+    const startedFor = context.current;
     try {
       const { data, error } = await supabase.functions.invoke("gemini-generate", {
         body: {
@@ -162,6 +170,7 @@ export function CaptionPanel({ product, salePct, onCaptionChange }: Props) {
           languages: ["en", "fr", "rw"],
         },
       });
+      if (startedFor !== context.current) return;
       if (error) throw error;
       if (!data?.texts) throw new Error("Empty response");
       setAiTexts(
@@ -206,7 +215,7 @@ export function CaptionPanel({ product, salePct, onCaptionChange }: Props) {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div className="flex-1 min-w-[140px] space-y-1.5">
           <Label className="text-xs">Caption type</Label>
-          <Select value={type} onValueChange={(v) => { setType(v as CaptionType); setAiTexts({}); }}>
+          <Select value={type} onValueChange={(v) => { setType(v as CaptionType); }}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               {TYPES.map((t) => (
@@ -218,11 +227,11 @@ export function CaptionPanel({ product, salePct, onCaptionChange }: Props) {
         <LanguageSelector value={language} onChange={setLanguage} size="xs" />
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="default" onClick={generateAI} disabled={!product || detailsLoading || loading || batchLoading}>
+        <Button size="sm" variant="default" onClick={generateAI} disabled={!product || detailsLoading || settingsLoading || loading || batchLoading}>
           {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
           AI ({language.toUpperCase()})
         </Button>
-        <Button size="sm" variant="secondary" onClick={generateAll} disabled={!product || detailsLoading || loading || batchLoading}>
+        <Button size="sm" variant="secondary" onClick={generateAll} disabled={!product || detailsLoading || settingsLoading || loading || batchLoading}>
           {batchLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Languages className="h-4 w-4" />}
           Generate All Languages
         </Button>
