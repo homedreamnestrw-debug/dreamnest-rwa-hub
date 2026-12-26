@@ -19,7 +19,11 @@ import {
   CalendarDays,
   Megaphone,
   MessageCircle,
+  Star,
 } from "lucide-react";
+import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { loadMenuCounts } from "@/lib/dayBoard";
 import { NavLink } from "@/components/NavLink";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -45,6 +49,10 @@ type NavItem = {
   visibility: Visibility;
 };
 
+const homeItems: NavItem[] = [
+  { title: "Dashboard", url: "/admin/dashboard", icon: LayoutDashboard, visibility: "admin" },
+];
+
 const studioItems: NavItem[] = [
   { title: "Creative Studio", url: "/admin/creative-studio", icon: Sparkles, visibility: "both" },
 ];
@@ -64,6 +72,7 @@ const catalogItems: NavItem[] = [
 const peopleItems: NavItem[] = [
   { title: "Customers", url: "/admin/customers", icon: Users, visibility: "both" },
   { title: "Messages", url: "/admin/messages", icon: MessageSquare, visibility: "both" },
+  { title: "Reviews", url: "/admin/reviews", icon: Star, visibility: "both" },
   { title: "Campaigns", url: "/admin/campaigns", icon: Megaphone, visibility: "admin" },
   { title: "Staff", url: "/admin/staff", icon: Users, visibility: "admin" },
 ];
@@ -77,7 +86,6 @@ const operationsItems: NavItem[] = [
 
 
 const insightsItems: NavItem[] = [
-  { title: "Dashboard", url: "/admin/dashboard", icon: LayoutDashboard, visibility: "admin" },
   { title: "Analytics", url: "/admin/analytics", icon: BarChart3, visibility: "admin" },
   { title: "Payment Approvals", url: "/admin/finance", icon: DollarSign, visibility: "admin" },
   { title: "Credit Management", url: "/admin/credit", icon: CreditCard, visibility: "admin" },
@@ -116,6 +124,14 @@ export function AdminSidebar({ calendarOverdueCount = 0 }: AdminSidebarProps) {
   const location = useLocation();
   const { signOut, isAdmin, canManageStock } = useAuth();
 
+  const { data: counts = {}, refetch } = useQuery({ queryKey: ["admin-menu-counts"], queryFn: loadMenuCounts, refetchInterval: 60_000 });
+  // Work is often finished on the page just left, so count again on the next one.
+  useEffect(() => { void refetch(); }, [location.pathname, refetch]);
+  const badge = (url: string): { count: number; label: string } =>
+    url === "/admin/calendar"
+      ? { count: calendarOverdueCount, label: `${calendarOverdueCount} overdue calendar tasks` }
+      : { count: counts[url] ?? 0, label: `${counts[url] ?? 0} waiting` };
+
   const isActive = (path: string) => {
     if (path === "/admin/pos") {
       return location.pathname === "/admin" || location.pathname.startsWith("/admin/pos");
@@ -136,10 +152,12 @@ export function AdminSidebar({ calendarOverdueCount = 0 }: AdminSidebarProps) {
     if (visible.length === 0) return null;
     return (
       <SidebarGroup>
-        <SidebarGroupLabel>{label}</SidebarGroupLabel>
+        {label && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
         <SidebarGroupContent>
           <SidebarMenu>
-            {visible.map((item) => (
+            {visible.map((item) => {
+              const { count, label: countLabel } = badge(item.url);
+              return (
               <SidebarMenuItem key={item.title}>
                 <SidebarMenuButton asChild isActive={isActive(item.url)}>
                   <NavLink to={item.url}>
@@ -147,30 +165,31 @@ export function AdminSidebar({ calendarOverdueCount = 0 }: AdminSidebarProps) {
                     {!collapsed && (
                       <>
                         <span>{item.title}</span>
-                        {item.url === "/admin/calendar" && calendarOverdueCount > 0 ? (
+                        {count > 0 ? (
                           <span
                             className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-destructive-foreground"
-                            aria-label={`${calendarOverdueCount} overdue calendar tasks`}
+                            aria-label={countLabel}
                           >
-                            {calendarOverdueCount > 99 ? "99+" : calendarOverdueCount}
+                            {count > 99 ? "99+" : count}
                           </span>
                         ) : (
                           <VisibilityTag visibility={item.visibility} />
                         )}
                       </>
                     )}
-                    {collapsed && item.url === "/admin/calendar" && calendarOverdueCount > 0 && (
+                    {collapsed && count > 0 && (
                       <span
                         className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-0.5 text-[9px] font-semibold text-destructive-foreground"
-                        aria-label={`${calendarOverdueCount} overdue calendar tasks`}
+                        aria-label={countLabel}
                       >
-                        {calendarOverdueCount > 9 ? "9+" : calendarOverdueCount}
+                        {count > 9 ? "9+" : count}
                       </span>
                     )}
                   </NavLink>
                 </SidebarMenuButton>
               </SidebarMenuItem>
-            ))}
+              );
+            })}
           </SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
@@ -188,6 +207,7 @@ export function AdminSidebar({ calendarOverdueCount = 0 }: AdminSidebarProps) {
           )}
         </div>
 
+        {renderGroup("", homeItems)}
         {renderGroup("Studio", studioItems)}
         {renderGroup("Sales", salesItems)}
         {renderGroup("Catalog", catalogItems)}

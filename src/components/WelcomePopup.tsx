@@ -23,6 +23,8 @@ export function WelcomePopup() {
   // and neither should someone already buying an eGift card.
   const suppressed =
     pathname.startsWith("/c/") ||
+    // The team works here; the popup is for shoppers.
+    pathname.startsWith("/admin") ||
     // Never cover the checkout, or the pay code shown after ordering.
     pathname.startsWith("/checkout") ||
     pathname.startsWith("/order-confirmation") ||

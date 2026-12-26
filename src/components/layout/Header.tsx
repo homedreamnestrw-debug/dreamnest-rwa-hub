@@ -66,7 +66,7 @@ export function Header() {
             {user ? (
               <div className="hidden md:flex items-center gap-2">
                 {(isAdmin || isStaff) && (
-                  <Link to="/admin">
+                  <Link to={isAdmin ? "/admin/dashboard" : "/admin"}>
                     <Button variant="outline" size="sm" className="font-brand font-normal uppercase tracking-[0.18em] text-[12px]">Dashboard</Button>
                   </Link>
                 )}
@@ -109,7 +109,7 @@ export function Header() {
             {user ? (
               <>
                 <Link to="/account" className="block py-2 font-brand text-[13px] uppercase tracking-[0.18em]" onClick={() => setMobileOpen(false)}>My Account</Link>
-                {(isAdmin || isStaff) && <Link to="/admin" className="block py-2 font-brand text-[13px] uppercase tracking-[0.18em]" onClick={() => setMobileOpen(false)}>Dashboard</Link>}
+                {(isAdmin || isStaff) && <Link to={isAdmin ? "/admin/dashboard" : "/admin"} className="block py-2 font-brand text-[13px] uppercase tracking-[0.18em]" onClick={() => setMobileOpen(false)}>Dashboard</Link>}
                 <button className="block py-2 font-brand text-[13px] uppercase tracking-[0.18em] text-destructive" onClick={() => { signOut(); setMobileOpen(false); }}>Sign Out</button>
               </>
             ) : (

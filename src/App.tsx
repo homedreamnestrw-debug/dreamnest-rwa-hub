@@ -46,6 +46,7 @@ import POS from "./pages/admin/POS";
 import Staff from "./pages/admin/Staff";
 import Finance from "./pages/admin/Finance";
 import CreditManagement from "./pages/admin/CreditManagement";
+import Reviews from "./pages/admin/Reviews";
 import Messages from "./pages/admin/Messages";
 import WhatsAppOrders from "./pages/admin/WhatsAppOrders";
 import GiftVouchers from "./pages/GiftVouchers";
@@ -120,6 +121,7 @@ const App = () => (
               <Route path="locations" element={<Navigate to="/admin/stock?tab=locations" replace />} />
               <Route path="invoices" element={<Invoices />} />
               <Route path="messages" element={<Messages />} />
+              <Route path="reviews" element={<Reviews />} />
               <Route path="whatsapp-orders" element={<WhatsAppOrders />} />
               <Route path="gift-vouchers" element={<AdminGiftVouchers />} />
               <Route path="creative-studio" element={<CreativeStudio />} />
