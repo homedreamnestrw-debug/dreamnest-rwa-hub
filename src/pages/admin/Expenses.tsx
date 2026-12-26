@@ -24,6 +24,7 @@ import { ReportToolbar } from "@/components/admin/reports/ReportToolbar";
 import { useReportRange } from "@/components/admin/reports/useDateRange";
 import { KpiCard } from "@/components/admin/reports/KpiCard";
 import { formatRWF, formatInt, pctDelta, bucketKey, bucketLabel, emptyBuckets, downloadCSV } from "@/lib/reportAggregations";
+import { isSale } from "@/lib/salesReport";
 import { exportElementToPDF } from "@/lib/reportPdf";
 import { BranchFilter, useBranchName } from "@/components/admin/BranchFilter";
 import { useLocations } from "@/hooks/useLocations";
@@ -83,14 +84,14 @@ export default function Expenses() {
     let active = true;
     (async () => {
       setLoading(true);
-      const fromIso = range.from.toISOString().slice(0, 10);
-      const toIso = range.to.toISOString().slice(0, 10);
-      const prevFromIso = prevRange.from.toISOString().slice(0, 10);
-      const prevToIso = prevRange.to.toISOString().slice(0, 10);
+      const fromIso = format(range.from, "yyyy-MM-dd");
+      const toIso = format(range.to, "yyyy-MM-dd");
+      const prevFromIso = format(prevRange.from, "yyyy-MM-dd");
+      const prevToIso = format(prevRange.to, "yyyy-MM-dd");
       const [{ data: cur }, prevRes, revRes] = await Promise.all([
         supabase.from("expenses").select("*").gte("expense_date", fromIso).lte("expense_date", toIso).order("expense_date", { ascending: false }).limit(5000),
         state.compare ? supabase.from("expenses").select("*").gte("expense_date", prevFromIso).lte("expense_date", prevToIso).limit(5000) : Promise.resolve({ data: [] as Expense[] } as any),
-        supabase.from("orders").select("created_at, total, status, location_id").gte("created_at", range.from.toISOString()).lte("created_at", range.to.toISOString()).limit(5000),
+        supabase.from("orders").select("created_at, total, status, payment_status, payment_approved, channel, location_id").gte("created_at", range.from.toISOString()).lte("created_at", range.to.toISOString()).limit(5000),
       ]);
       if (!active) return;
       setAll((cur as Expense[]) || []);
@@ -104,7 +105,7 @@ export default function Expenses() {
   useEffect(() => {
     const buckets: Record<string, number> = {};
     revenueOrders.forEach((o) => {
-      if (o.status === "cancelled" || o.status === "refunded") return;
+      if (!isSale(o)) return;
       if (branch !== "all" && o.location_id !== branch) return;
       const k = bucketKey(new Date(o.created_at), granularity);
       buckets[k] = (buckets[k] || 0) + (o.total || 0);
@@ -176,8 +177,8 @@ export default function Expenses() {
 
   // Handlers
   const fetchData = async () => { /* refresh */
-    const fromIso = range.from.toISOString().slice(0, 10);
-    const toIso = range.to.toISOString().slice(0, 10);
+    const fromIso = format(range.from, "yyyy-MM-dd");
+    const toIso = format(range.to, "yyyy-MM-dd");
     const { data } = await supabase.from("expenses").select("*").gte("expense_date", fromIso).lte("expense_date", toIso).order("expense_date", { ascending: false }).limit(5000);
     setAll((data as Expense[]) || []);
   };

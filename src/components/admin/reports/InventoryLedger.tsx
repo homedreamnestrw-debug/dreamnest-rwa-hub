@@ -9,20 +9,10 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FileSpreadsheet, FileText, Loader2 } from "lucide-react";
 import { formatInt } from "@/lib/reportAggregations";
+import { fetchAll } from "@/lib/fetchAll";
 import { buildLedger, LedgerRow, StockItem, Movement } from "@/lib/inventoryLedger";
 
 const fmt = (n: number) => new Intl.NumberFormat("en-RW", { maximumFractionDigits: 0 }).format(Math.round(n || 0));
-
-async function fetchAll<T>(build: (from: number, to: number) => any): Promise<T[]> {
-  const out: T[] = [];
-  for (let i = 0; ; i += 1000) {
-    const { data, error } = await build(i, i + 999);
-    if (error) throw error;
-    out.push(...(data || []));
-    if (!data || data.length < 1000) break;
-  }
-  return out;
-}
 
 export function InventoryLedger() {
   const [fromStr, setFromStr] = useState(format(startOfMonth(new Date()), "yyyy-MM-dd"));

@@ -39,6 +39,15 @@ export function previousRange(r: DateRange): DateRange {
   return { from: startOfDay(subDays(r.from, days)), to: endOfDay(subDays(r.to, days)) };
 }
 
+/** What a period is compared with: the same days of the month, quarter or year before, else the days just before it. */
+export function comparisonRange(preset: RangePreset, r: DateRange): DateRange {
+  const months: Partial<Record<RangePreset, number>> = { thisMonth: 1, lastMonth: 1, thisQuarter: 3, ytd: 12, lastYear: 12 };
+  const back = months[preset];
+  if (!back) return previousRange(r);
+  if (preset === "lastMonth" || preset === "lastYear") return { from: subMonths(r.from, back), to: endOfMonth(subMonths(r.to, back)) };
+  return { from: subMonths(r.from, back), to: subMonths(r.to, back) };
+}
+
 export function autoGranularity(r: DateRange): Granularity {
   const d = differenceInCalendarDays(r.to, r.from);
   if (d <= 31) return "day";
@@ -53,7 +62,7 @@ export interface ReportRangeState {
   granularity: Granularity;
 }
 
-export function useReportRange(storageKey: string, initial: RangePreset = "last30") {
+export function useReportRange(storageKey: string, initial: RangePreset = "last30", compare = false) {
   const [state, setState] = useState<ReportRangeState>(() => {
     try {
       const raw = localStorage.getItem(storageKey);
@@ -67,7 +76,7 @@ export function useReportRange(storageKey: string, initial: RangePreset = "last3
         };
       }
     } catch {}
-    return { preset: initial, compare: false, granularity: "day" };
+    return { preset: initial, compare, granularity: "day" };
   });
 
   useEffect(() => {
@@ -75,7 +84,7 @@ export function useReportRange(storageKey: string, initial: RangePreset = "last3
   }, [state, storageKey]);
 
   const range = useMemo(() => rangeFromPreset(state.preset, state.custom), [state.preset, state.custom]);
-  const prevRangeMemo = useMemo(() => previousRange(range), [range]);
+  const prevRangeMemo = useMemo(() => comparisonRange(state.preset, range), [state.preset, range]);
   const granularity = state.granularity || autoGranularity(range);
 
   return { state, setState, range, prevRange: prevRangeMemo, granularity };
