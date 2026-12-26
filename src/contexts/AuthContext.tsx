@@ -28,15 +28,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [roles, setRoles] = useState<AppRole[]>([]);
   const [assignedLocationId, setAssignedLocationId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [sessionLoading, setLoading] = useState(true);
+  // Whose roles are loaded. Until they are, a signed-in user still counts as loading;
+  // otherwise opening an admin page directly sends staff to the shop homepage.
+  const [rolesUserId, setRolesUserId] = useState<string | null>(null);
 
   const fetchRoles = async (userId: string) => {
-    const [{ data }, { data: prof }] = await Promise.all([
-      supabase.from("user_roles").select("role").eq("user_id", userId),
-      supabase.from("profiles").select("assigned_location_id").eq("user_id", userId).maybeSingle(),
-    ]);
-    if (data) setRoles(data.map((r: any) => r.role as AppRole));
-    setAssignedLocationId((prof as any)?.assigned_location_id ?? null);
+    try {
+      const [{ data }, { data: prof }] = await Promise.all([
+        supabase.from("user_roles").select("role").eq("user_id", userId),
+        supabase.from("profiles").select("assigned_location_id").eq("user_id", userId).maybeSingle(),
+      ]);
+      if (data) setRoles(data.map((r: any) => r.role as AppRole));
+      setAssignedLocationId((prof as any)?.assigned_location_id ?? null);
+    } finally {
+      setRolesUserId(userId);
+    }
   };
 
   useEffect(() => {
@@ -49,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           setRoles([]);
           setAssignedLocationId(null);
+          setRolesUserId(null);
         }
         setLoading(false);
       }
@@ -72,6 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAssignedLocationId(null);
   };
 
+  const loading = sessionLoading || (!!user && rolesUserId !== user.id);
   const hasRole = (role: AppRole) => roles.includes(role);
   const isAdmin = hasRole("admin");
   const isStockManager = hasRole("stock_manager");

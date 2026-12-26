@@ -1,3 +1,4 @@
+import { loadSalePayments, paymentsLabel } from "@/lib/pos";
 import { supabase } from "@/integrations/supabase/client";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -305,6 +306,8 @@ export async function downloadInvoicePdf(invoiceId: string) {
 
   if (!invoice) return;
 
+  const payments = invoice.order_id ? await loadSalePayments(invoice.order_id) : null;
+
   let preparedBy: string | null = null;
   if (invoice.created_by) {
     const { data: staff } = await supabase.from("profiles").select("full_name").eq("user_id", invoice.created_by).maybeSingle();
@@ -320,7 +323,7 @@ export async function downloadInvoicePdf(invoiceId: string) {
     customerPhone: (invoice as any).client_phone || order?.guest_phone || null,
     customerEmail: (invoice as any).client_email || order?.guest_email || null,
     customerAddress: (invoice as any).client_address || null,
-    paymentMethod: order?.payment_method || null,
+    paymentMethod: payments ? paymentsLabel(payments) : order?.payment_method || null,
     servedBy: preparedBy,
     items: (items || []).map((it: any) => ({
       description: it.description,
