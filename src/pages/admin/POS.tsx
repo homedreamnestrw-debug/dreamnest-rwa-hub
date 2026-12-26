@@ -18,7 +18,7 @@ import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/componen
 import { toast as sonner } from "sonner";
 import {
   Search, Plus, Minus, Loader2, Receipt, X, Printer, Download, MapPin, ArrowUpDown, ArrowLeft,
-  PauseCircle, ListOrdered, Lock, List, Columns2,
+  PauseCircle, ListOrdered, Lock, List, Columns2, LayoutGrid,
 } from "lucide-react";
 import { format } from "date-fns";
 import { buildOrderInvoicePdfFromData } from "@/lib/receiptUtils";
@@ -47,6 +47,8 @@ const toast = {
 };
 
 const CART_VIEW_KEY = "dreamnest-pos-cart-view";
+const PRODUCT_VIEW_KEY = "dreamnest-pos-product-view";
+type ProductView = "photos" | "compact";
 type Extra = "customer" | "discount" | "voucher" | "credit" | "note" | "source";
 
 interface VariantOption {
@@ -103,6 +105,7 @@ export default function POS() {
   const [showCheckout, setShowCheckout] = useState(false); // compact screens only
   const [openExtras, setOpenExtras] = useState<Extra[]>(savedDraft?.voucherCode ? ["voucher"] : []);
   const [cartView, setCartView] = useState<CartView>(() => (localStorage.getItem(CART_VIEW_KEY) === "columns" ? "columns" : "list"));
+  const [productView, setProductView] = useState<ProductView>(() => (localStorage.getItem(PRODUCT_VIEW_KEY) === "compact" ? "compact" : "photos"));
   const [orderSource, setOrderSource] = useState<string | null>(savedDraft?.source ?? null);
   const [dialog, setDialog] = useState<"held" | "today" | "close" | null>(null);
   const [heldBusy, setHeldBusy] = useState(false);
@@ -1137,6 +1140,11 @@ export default function POS() {
     try { localStorage.setItem(CART_VIEW_KEY, view); } catch { /* only a preference */ }
   };
 
+  const changeProductView = (view: ProductView) => {
+    setProductView(view);
+    try { localStorage.setItem(PRODUCT_VIEW_KEY, view); } catch { /* only a preference */ }
+  };
+
   const toolButton = "h-9 shrink-0 px-2.5 text-xs";
   const productsPane = (
     <div className={cn("flex min-h-0 min-w-0 flex-col", compact ? cn("px-2", cart.length > 0 && "pb-24") : "h-full pr-3")}>
@@ -1180,7 +1188,7 @@ export default function POS() {
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchRef}
-            placeholder={compact ? "Scan, or type a name or SKU" : "Scan a barcode, or type a name or SKU (F2)"}
+            placeholder={compact ? "Scan, name or SKU" : "Scan a barcode, or type a name or SKU (F2)"}
             aria-label="Search products"
             className="h-11 pl-9"
             value={search}
@@ -1202,6 +1210,14 @@ export default function POS() {
             <SelectItem value="price_desc">Price: High to Low</SelectItem>
           </SelectContent>
         </Select>
+        <div className="flex h-11 shrink-0 items-center rounded-md border p-0.5" role="group" aria-label="Product view">
+          {([["photos", LayoutGrid, "Photo view"], ["compact", Columns2, "Compact view in two columns"]] as const).map(([view, Icon, label]) => (
+            <button key={view} type="button" aria-label={label} title={label} aria-pressed={productView === view} onClick={() => changeProductView(view)}
+              className={cn("flex h-full w-9 items-center justify-center rounded", productView === view ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>
+              <Icon className="h-4 w-4" />
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="-mx-1 my-2 flex shrink-0 gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:none]" role="group" aria-label="Product categories">
@@ -1219,36 +1235,56 @@ export default function POS() {
       </div>
 
       <div className={cn(!compact && "min-h-0 flex-1 overflow-y-auto pr-1")}>
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]">
+        <div className={cn("grid", productView === "compact" ? "grid-cols-2 gap-1.5" : "grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]")}>
           {sortedProducts.map((product: any) => {
             const variants = variantsByProduct.get(product.id) ?? [];
             const availableStock = getProductAvailableStock(product);
             const range = priceRange(product.price, variants);
             const inSale = cart.reduce((sum, i) => (i.product_id === product.id ? sum + i.quantity : sum), 0);
+            const priceText = `${formatPrice(range.min)}${range.max > range.min ? ` – ${range.max.toLocaleString("en-US")}` : ""}`;
+            const stockText = availableStock <= 0 ? "Out of stock" : availableStock <= 5 ? `${availableStock} left` : `${availableStock} in stock`;
+            const stockColor = availableStock <= 0 ? "text-destructive" : availableStock <= 5 ? "text-amber-700" : "text-muted-foreground";
+            const optionsText = variants.length > 0 ? ` · ${variants.length} option${variants.length === 1 ? "" : "s"}` : "";
+            const isCompact = productView === "compact";
             return (
               <button
                 key={product.id}
                 onClick={() => openProduct(product)}
                 disabled={!stockReady || submitting || availableStock <= 0}
                 className={cn(
-                  "relative flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card text-left transition-colors hover:border-primary disabled:cursor-not-allowed disabled:opacity-50",
+                  "relative flex min-w-0 overflow-hidden rounded-lg border bg-card text-left transition-colors hover:border-primary disabled:cursor-not-allowed disabled:opacity-50",
+                  isCompact ? "items-center gap-2 p-1.5" : "flex-col",
                   inSale > 0 && "border-primary ring-1 ring-primary",
                 )}
               >
-                <ProductThumb src={product.images?.[0]} alt={product.name} className="aspect-[4/3] h-auto w-full border-0 border-b" rounded="rounded-none" />
+                <ProductThumb
+                  src={product.images?.[0]}
+                  alt={product.name}
+                  className={isCompact ? "h-11 w-11" : "aspect-[4/3] h-auto w-full border-0 border-b"}
+                  rounded={isCompact ? "rounded" : "rounded-none"}
+                />
                 {inSale > 0 && (
-                  <span className="absolute right-1.5 top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground" aria-label={`${inSale} in this sale`}>{inSale}</span>
+                  <span
+                    className={cn("absolute flex items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground",
+                      isCompact ? "left-0.5 top-0.5 h-5 min-w-5 px-1 text-[11px]" : "right-1.5 top-1.5 h-6 min-w-6 px-1.5 text-xs")}
+                    aria-label={`${inSale} in this sale`}
+                  >{inSale}</span>
                 )}
-                <span className="flex flex-1 flex-col p-2">
-                  <span className="line-clamp-2 text-xs font-medium leading-snug sm:text-sm">{product.name}</span>
-                  <span className="mt-auto block pt-1 text-xs font-semibold tabular-nums sm:text-sm">
-                    {formatPrice(range.min)}{range.max > range.min && ` – ${range.max.toLocaleString("en-US")}`}
+                {isCompact ? (
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 text-xs font-medium leading-tight sm:line-clamp-1 sm:text-sm">{product.name}</span>
+                    <span className="flex flex-wrap items-baseline gap-x-2">
+                      <span className="text-xs font-semibold tabular-nums">{priceText}</span>
+                      <span className={cn("text-[11px]", stockColor)}>{stockText}{optionsText}</span>
+                    </span>
                   </span>
-                  <span className={cn("block text-[11px]", availableStock <= 0 ? "text-destructive" : availableStock <= 5 ? "text-amber-700" : "text-muted-foreground")}>
-                    {availableStock <= 0 ? "Out of stock" : availableStock <= 5 ? `${availableStock} left` : `${availableStock} in stock`}
-                    {variants.length > 0 && ` · ${variants.length} option${variants.length === 1 ? "" : "s"}`}
+                ) : (
+                  <span className="flex flex-1 flex-col p-2">
+                    <span className="line-clamp-2 text-xs font-medium leading-snug sm:text-sm">{product.name}</span>
+                    <span className="mt-auto block pt-1 text-xs font-semibold tabular-nums sm:text-sm">{priceText}</span>
+                    <span className={cn("block text-[11px]", stockColor)}>{stockText}{optionsText}</span>
                   </span>
-                </span>
+                )}
               </button>
             );
           })}
