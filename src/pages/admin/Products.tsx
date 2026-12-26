@@ -74,7 +74,8 @@ export default function Products() {
     return () => { active = false; };
   }, [branch]);
   const [loading, setLoading] = useState(true);
-  const [dialogOpen, setDialogOpen] = useState(false);
+  // The Dashboard opens this form with ?new=1.
+  const [dialogOpen, setDialogOpen] = useState(() => new URLSearchParams(window.location.search).get("new") === "1");
   const [editing, setEditing] = useState<Product | null>(null);
   const [locationStock, setLocationStock] = useState<Record<string, number>>({});
   const [optionsSchema, setOptionsSchema] = useState<OptionsSchema>({ ...DEFAULT_OPTIONS });

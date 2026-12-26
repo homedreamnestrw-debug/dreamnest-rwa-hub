@@ -54,7 +54,8 @@ export default function Expenses() {
   const pageSize = 25;
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const [dialogOpen, setDialogOpen] = useState(false);
+  // The Dashboard opens this form with ?new=1.
+  const [dialogOpen, setDialogOpen] = useState(() => new URLSearchParams(window.location.search).get("new") === "1");
   const [editing, setEditing] = useState<Expense | null>(null);
   const [form, setForm] = useState({ category: "Supplies", amount: 0, description: "", expense_date: new Date().toISOString().split("T")[0], receipt_url: "", receipt_drive_file_id: "", location_id: "" });
   const [receiptFile, setReceiptFile] = useState<File | null>(null);

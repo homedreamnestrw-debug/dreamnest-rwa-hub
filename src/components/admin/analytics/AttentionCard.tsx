@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { endOfDay, format, startOfDay, subDays } from "date-fns";
-import { AlertTriangle, CheckCircle2, CircleAlert } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { cn } from "@/lib/utils";
+import { plural, WorkList, type WorkItem } from "@/components/admin/WorkList";
 import { fetchAll } from "@/lib/fetchAll";
 import { posTable } from "@/lib/pos";
 import { formatRWF } from "@/lib/reportAggregations";
@@ -14,10 +12,8 @@ import { Panel } from "./shared";
 
 type OpenOrder = SaleOrder & { credit_payments: { amount: number }[] };
 type Closing = { location_id: string; closed_at: string; difference: number };
-interface Item { key: string; urgent: boolean; title: string; detail: string; action: string; to: string }
 
 const LATE_AFTER_DAYS = 30;
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** What is open right now, whatever period the report shows. */
 export function AttentionCard({ catalog, stock, branch, branchName }: {
@@ -59,7 +55,7 @@ export function AttentionCard({ catalog, stock, branch, branchName }: {
     const late = orders.filter((o) => isSale(o) && owed(o) > 0 && new Date(o.created_at).getTime() < lateBefore);
     const low = runningOut(stock, sold.filter((i) => isSale(i.orders) && here(i.orders.location_id)));
     const noCost = productsWithoutCost(catalog);
-    const list: Item[] = [];
+    const list: WorkItem[] = [];
     if (waiting.length) list.push({
       key: "waiting", urgent: true, title: `${plural(waiting.length, "online order waits", "online orders wait")} for payment approval`,
       detail: total(waiting), action: "Approve", to: "/admin/finance",
@@ -88,25 +84,7 @@ export function AttentionCard({ catalog, stock, branch, branchName }: {
 
   return (
     <Panel title="Needs your attention">
-      {status === "failed" ? <p className="py-6 text-sm text-destructive">This list could not be loaded. Refresh the page to try again.</p>
-        : status === "loading" ? <p className="py-6 text-sm text-muted-foreground">Checking…</p>
-        : !items.length ? <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><CheckCircle2 className="h-4 w-4 text-emerald-700" /> Nothing right now.</p>
-        : (
-          <ul className="divide-y">
-            {items.map((i) => (
-              <li key={i.key} className="flex items-center gap-3 py-2.5">
-                <span className={cn("grid h-7 w-7 shrink-0 place-items-center rounded-md", i.urgent ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-800")}>
-                  {i.urgent ? <AlertTriangle className="h-4 w-4" aria-label="Urgent" /> : <CircleAlert className="h-4 w-4" aria-hidden />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium leading-snug">{i.title}</span>
-                  <span className="block text-xs text-muted-foreground">{i.detail}</span>
-                </span>
-                <Link to={i.to} className="shrink-0 text-sm font-medium underline underline-offset-4">{i.action}</Link>
-              </li>
-            ))}
-          </ul>
-        )}
+      <WorkList items={items} status={status} />
     </Panel>
   );
 }

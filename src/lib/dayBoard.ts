@@ -1,0 +1,145 @@
+/** Rules and data for the admin Dashboard: what happened today and what is waiting for someone. */
+import { endOfDay, format, startOfDay, subDays } from "date-fns";
+import { supabase } from "@/integrations/supabase/client";
+import { fetchAll } from "@/lib/fetchAll";
+import { posTable } from "@/lib/pos";
+import { isMissingTable } from "@/lib/salesReportData";
+import { isCancelled, isSale, summarizeSales, type SaleOrder, type SalesData, type StockRow } from "@/lib/salesReport";
+
+export const LATE_CREDIT_DAYS = 30;
+
+export interface OpenOrder extends Pick<
+  SaleOrder, "id" | "created_at" | "channel" | "status" | "payment_status" | "payment_approved" | "total" | "location_id"
+> {
+  order_number: number;
+  guest_name: string | null;
+  guest_phone: string | null;
+  shipping_city: string | null;
+  shipping_address: string | null;
+  delivery_method: "ship" | "pickup" | null;
+  credit_payments: { amount: number }[];
+}
+
+const oldestFirst = (a: { created_at: string }, b: { created_at: string }) => a.created_at.localeCompare(b.created_at);
+
+/** Online orders that are paid but have not left the shop. A POS sale is handed over at the counter, so it never waits here. */
+export const ordersToSend = (orders: OpenOrder[]) =>
+  orders.filter((o) => o.channel === "online" && ["pending", "processing"].includes(o.status) && isSale(o)).sort(oldestFirst);
+
+/** Same rule as the Payment Approvals page. */
+export const paymentsToApprove = (orders: OpenOrder[]) =>
+  orders.filter((o) => o.channel === "online" && !o.payment_approved && o.status !== "cancelled").sort(oldestFirst);
+
+export const stillOwed = (o: OpenOrder) =>
+  o.payment_status === "paid" || isCancelled(o) ? 0
+    : Math.max(0, Number(o.total) - o.credit_payments.reduce((sum, p) => sum + Number(p.amount), 0));
+
+export const lateCredit = (orders: OpenOrder[], now: Date) => {
+  const before = subDays(now, LATE_CREDIT_DAYS).getTime();
+  return orders.filter((o) => isSale(o) && stillOwed(o) > 0 && new Date(o.created_at).getTime() < before);
+};
+
+export interface LowStock { name: string; quantity: number }
+
+/** Every product, or every size and colour, at or below the alert level set on the product. Lowest first. */
+export function lowStock(rows: StockRow[]): LowStock[] {
+  const out = new Map<string, LowStock & { alert: number }>();
+  rows.forEach((r) => {
+    const key = r.variant?.id ?? r.product.id;
+    const entry = out.get(key) ?? {
+      name: r.variant ? `${r.product.name}, ${r.variant.variant_name}` : r.product.name, quantity: 0, alert: r.product.low_stock_threshold ?? 0,
+    };
+    entry.quantity += r.quantity;
+    out.set(key, entry);
+  });
+  return [...out.values()].filter((e) => e.quantity <= e.alert).sort((a, b) => a.quantity - b.quantity)
+    .map(({ name, quantity }) => ({ name, quantity }));
+}
+
+/** Today, the same day last week up to the same time, and one total per day for the last 7 days. */
+export function daySummary(data: SalesData, now: Date, branch: string | null) {
+  const noCost = () => null;
+  const today = summarizeSales(data, { from: startOfDay(now), to: now }, noCost, branch);
+  const weekAgo = subDays(now, 7);
+  const lastWeek = summarizeSales(data, { from: startOfDay(weekAgo), to: weekAgo }, noCost, branch);
+  const days = [6, 5, 4, 3, 2, 1, 0].map((back) => {
+    const day = subDays(now, back);
+    return { day, total: summarizeSales(data, { from: startOfDay(day), to: endOfDay(day) }, noCost, branch).salesTotal };
+  });
+  const online = today.sales.filter((s) => s.order.channel === "online");
+  const shops = new Map<string | null, { total: number; count: number }>();
+  today.sales.filter((s) => s.order.channel !== "online").forEach((s) => {
+    const shop = shops.get(s.order.location_id) ?? { total: 0, count: 0 };
+    shops.set(s.order.location_id, { total: shop.total + s.value, count: shop.count + 1 });
+  });
+  return { today, lastWeek, days, shops, online: { total: online.reduce((sum, s) => sum + s.value, 0), count: online.length } };
+}
+
+export interface Waiting { count: number; oldest: string | null }
+export interface DayClosing { location_id: string; closed_at: string; difference: number }
+export interface OpenWork {
+  orders: OpenOrder[];
+  eGiftCards: Waiting;
+  whatsApp: Waiting;
+  messages: Waiting;
+  reviews: Waiting;
+  lateDeliveries: { po_number: string; expected_delivery: string }[];
+  closings: DayClosing[];
+}
+
+type Answer = { data: unknown; error: unknown; count?: number | null };
+
+/** Rows of a table that may not exist yet because its database update has not been run. */
+async function optional(query: PromiseLike<Answer>): Promise<Answer> {
+  const answer = await query;
+  if (answer.error && !isMissingTable(answer.error)) throw answer.error;
+  return answer.error ? { data: [], error: null, count: 0 } : answer;
+}
+
+const waiting = async (query: PromiseLike<Answer>): Promise<Waiting> => {
+  const { data, count } = await optional(query);
+  return { count: count ?? 0, oldest: (data as { created_at: string }[] | null)?.[0]?.created_at ?? null };
+};
+
+/** Everything that is open right now, however old it is. Throws when a part can't be read, so nothing is silently left out. */
+export async function loadOpenWork(now: Date): Promise<OpenWork> {
+  const oldest = { count: "exact" } as const;
+  const [orders, eGiftCards, whatsApp, messages, reviews, late, closings] = await Promise.all([
+    fetchAll<OpenOrder>((a, b) => supabase.from("orders")
+      .select("id, order_number, created_at, channel, status, payment_status, payment_approved, total, location_id, guest_name, guest_phone, shipping_city, shipping_address, delivery_method, credit_payments(amount)")
+      .neq("status", "cancelled")
+      .or("payment_status.in.(unpaid,partial),and(channel.eq.online,status.in.(pending,processing)),and(channel.eq.online,payment_approved.eq.false)")
+      .order("id").range(a, b)),
+    waiting(supabase.from("gift_vouchers").select("created_at", oldest)
+      .eq("payment_approved", false).neq("status", "cancelled").order("created_at").limit(1)),
+    waiting((supabase.from as any)("whatsapp_order_requests").select("created_at", oldest)
+      .eq("status", "new").order("created_at").limit(1)),
+    waiting(supabase.from("contact_submissions").select("created_at", oldest).eq("is_read", false).order("created_at").limit(1)),
+    waiting(supabase.from("reviews").select("created_at", oldest).eq("is_approved", false).order("created_at").limit(1)),
+    optional(supabase.from("purchase_orders").select("po_number, expected_delivery")
+      .eq("status", "sent").lt("expected_delivery", format(now, "yyyy-MM-dd")).order("expected_delivery")),
+    optional(posTable("pos_day_closings").select("location_id, closed_at, difference")
+      .gte("closed_at", startOfDay(now).toISOString()).order("closed_at")),
+  ]);
+  return {
+    orders, eGiftCards, whatsApp, messages, reviews,
+    lateDeliveries: late.data as OpenWork["lateDeliveries"], closings: closings.data as DayClosing[],
+  };
+}
+
+/** The numbers beside the menu items. A part this person may not read counts as nothing. */
+export async function loadMenuCounts(): Promise<Record<string, number>> {
+  const online = () => supabase.from("orders").select("id", { count: "exact", head: true }).eq("channel", "online");
+  const pages: [string, PromiseLike<{ count: number | null }>][] = [
+    ["/admin/orders", online().in("status", ["pending", "processing"]).neq("payment_status", "refunded")
+      .or("payment_approved.eq.true,payment_status.in.(paid,partial)")],
+    ["/admin/finance", online().eq("payment_approved", false).neq("status", "cancelled")],
+    ["/admin/whatsapp-orders", (supabase.from as any)("whatsapp_order_requests").select("id", { count: "exact", head: true }).eq("status", "new")],
+    ["/admin/gift-vouchers", supabase.from("gift_vouchers").select("id", { count: "exact", head: true })
+      .eq("payment_approved", false).neq("status", "cancelled")],
+    ["/admin/messages", supabase.from("contact_submissions").select("id", { count: "exact", head: true }).eq("is_read", false)],
+    ["/admin/reviews", supabase.from("reviews").select("id", { count: "exact", head: true }).eq("is_approved", false)],
+  ];
+  const counts = await Promise.all(pages.map(async ([url, query]) => [url, (await query).count ?? 0] as const));
+  return Object.fromEntries(counts);
+}

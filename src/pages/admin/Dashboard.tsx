@@ -1,349 +1,232 @@
-import { useEffect, useMemo, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { supabase } from "@/integrations/supabase/client";
-import {
-  DollarSign, ShoppingCart, Users, Package, TrendingUp, AlertTriangle,
-  CheckCircle2, Clock, Globe, Store, Wallet, Receipt, BadgePercent, Truck,
-} from "lucide-react";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
-import { costLookup, EMPTY_CATALOG, EMPTY_SALES, summarizeSales, type Catalog, type SalesData } from "@/lib/salesReport";
-import { loadCatalog, loadSales } from "@/lib/salesReportData";
+import { useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { differenceInCalendarDays, format, formatDistance, startOfDay, subDays } from "date-fns";
+import { RefreshCw } from "lucide-react";
+import { GoalCard } from "@/components/admin/analytics/GoalCard";
+import { CHART, compact, Panel } from "@/components/admin/analytics/shared";
+import { BranchFilter } from "@/components/admin/BranchFilter";
 import { DashboardCalendarWidget } from "@/components/admin/calendar/DashboardCalendarWidget";
+import { OrdersToSend } from "@/components/admin/dashboard/OrdersToSend";
+import { KpiCard } from "@/components/admin/reports/KpiCard";
+import { plural, WorkList, type WorkItem } from "@/components/admin/WorkList";
+import { Button } from "@/components/ui/button";
+import { useLocations } from "@/hooks/useLocations";
+import {
+  daySummary, LATE_CREDIT_DAYS, lateCredit, loadOpenWork, lowStock, ordersToSend, paymentsToApprove, stillOwed,
+} from "@/lib/dayBoard";
+import { methodLabel } from "@/lib/pos";
+import { formatRWF, pctDelta } from "@/lib/reportAggregations";
+import { stockRows } from "@/lib/salesReport";
+import { loadCatalog, loadSales } from "@/lib/salesReportData";
+import { cn } from "@/lib/utils";
 
-const formatRWF = (n: number) =>
-  new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(n || 0);
-const formatInt = (n: number) => new Intl.NumberFormat("en-RW").format(n || 0);
+const ACTIONS = [
+  ["New sale", "/admin/pos"], ["Add expense", "/admin/expenses?new=1"], ["Add product", "/admin/stock?tab=products&new=1"],
+  ["Purchase orders", "/admin/purchase-orders"], ["Create a post", "/admin/creative-studio"],
+] as const;
 
-const COLORS = ["hsl(25, 35%, 28%)", "hsl(40, 50%, 72%)", "hsl(150, 50%, 40%)", "hsl(0, 72%, 51%)"];
+const EVERY_MINUTE = 60_000;
+const link = "text-sm font-medium underline underline-offset-4";
+const card = "block rounded-lg [&>div]:h-full [&>div]:transition-colors hover:[&>div]:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-type RecentOrder = { id: string; total: number; created_at: string; status: string; order_number: number };
-
-const startOfWeek = (now: Date) => {
-  const d = new Date(now);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  d.setHours(0, 0, 0, 0);
-  return d;
-};
-
-type Period = "day" | "week" | "month" | "quarter" | "year";
-
+/** What happened today and what is waiting. How the business does over time is on the Analytics page. */
 export default function Dashboard() {
-  const [recentOrders, setRecentOrders] = useState<RecentOrder[]>([]);
-  const [sales, setSales] = useState<SalesData>(EMPTY_SALES);
-  const [catalog, setCatalog] = useState<Catalog>(EMPTY_CATALOG);
-  const [failed, setFailed] = useState(false);
-  const [counts, setCounts] = useState({ products: 0, customers: 0, lowStock: 0 });
-  const [loading, setLoading] = useState(true);
-  const [period, setPeriod] = useState<Period>("month");
+  const queryClient = useQueryClient();
+  const [branch, setBranch] = useState("all");
+  const branchId = branch === "all" ? null : branch;
+  const { data: locations } = useLocations();
 
-  useEffect(() => {
-    (async () => {
-      const now = new Date();
-      // Enough for every period: the week can start in the year before.
-      const from = new Date(Math.min(new Date(now.getFullYear(), 0, 1).getTime(), startOfWeek(now).getTime()));
-      const reports = Promise.all([loadSales({ from, to: now }), loadCatalog()])
-        .then(([loaded, products]) => { setSales(loaded); setCatalog(products); })
-        .catch((e) => { console.error("Could not load sales", e); setFailed(true); });
-      const [recentRes, productsRes, customersRes, lowStockRes] = await Promise.all([
-        supabase.from("orders").select("id, total, created_at, status, order_number").order("created_at", { ascending: false }).limit(5),
-        supabase.from("products").select("id", { count: "exact", head: true }),
-        supabase.from("profiles").select("id", { count: "exact", head: true }),
-        supabase.from("products").select("id", { count: "exact", head: true }).lt("stock_quantity", 5),
-        reports,
-      ]);
+  const sales = useQuery({
+    queryKey: ["dashboard", "sales"],
+    queryFn: async () => { const now = new Date(); return { now, data: await loadSales({ from: startOfDay(subDays(now, 7)), to: now }) }; },
+    refetchInterval: 2 * EVERY_MINUTE, placeholderData: keepPreviousData,
+  });
+  const work = useQuery({
+    queryKey: ["dashboard", "work"],
+    queryFn: async () => { const now = new Date(); return { now, ...(await loadOpenWork(now)) }; },
+    refetchInterval: EVERY_MINUTE, placeholderData: keepPreviousData,
+  });
+  const catalog = useQuery({ queryKey: ["dashboard", "catalog"], queryFn: loadCatalog, refetchInterval: 10 * EVERY_MINUTE, staleTime: 2 * EVERY_MINUTE });
 
-      setRecentOrders((recentRes.data as RecentOrder[]) || []);
-      setCounts({
-        products: productsRes.count || 0,
-        customers: customersRes.count || 0,
-        lowStock: lowStockRes.count || 0,
+  const day = useMemo(() => (sales.data ? daySummary(sales.data.data, sales.data.now, branchId) : null), [sales.data, branchId]);
+  const orders = useMemo(() => work.data?.orders.filter((o) => !branchId || o.location_id === branchId) ?? [], [work.data, branchId]);
+  const toApprove = useMemo(() => paymentsToApprove(orders), [orders]);
+  const toSend = useMemo(() => ordersToSend(orders), [orders]);
+  const low = useMemo(
+    () => (catalog.data && locations
+      ? lowStock(stockRows(catalog.data, new Set(locations.filter((l) => !branchId || l.id === branchId).map((l) => l.id)))) : []),
+    [catalog.data, locations, branchId],
+  );
+
+  const items = useMemo(() => {
+    if (!work.data) return [];
+    const { now, eGiftCards, whatsApp, messages, reviews, lateDeliveries } = work.data;
+    const since = (iso: string | null) => (iso ? `Oldest came in ${formatDistance(new Date(iso), now, { addSuffix: true })}` : "");
+    const total = (rows: typeof orders) => rows.reduce((sum, o) => sum + stillOwed(o), 0);
+    const list: WorkItem[] = [];
+    if (toApprove.length) list.push({
+      key: "approve", urgent: true, title: `${plural(toApprove.length, "online payment")} to approve`,
+      detail: since(toApprove[0].created_at), action: "Approve", to: "/admin/finance",
+    });
+    if (eGiftCards.count) list.push({
+      key: "egift", urgent: true, title: `${plural(eGiftCards.count, "eGift Card payment")} to approve`,
+      detail: since(eGiftCards.oldest), action: "Approve", to: "/admin/gift-vouchers",
+    });
+    if (whatsApp.count) list.push({
+      key: "whatsapp", urgent: true, title: plural(whatsApp.count, "new WhatsApp order"),
+      detail: since(whatsApp.oldest), action: "Open", to: "/admin/whatsapp-orders",
+    });
+    if (low.length) {
+      const out = low.filter((p) => p.quantity <= 0).length;
+      const almost = low.length - out;
+      list.push({
+        key: "stock", urgent: out > 0,
+        title: [out && `${out} sold out`, almost && `${almost} almost sold out`].filter(Boolean).join(", "),
+        detail: low.slice(0, 2).map((p) => p.name).join(" · ") + (low.length > 2 ? ` · ${low.length - 2} more` : ""),
+        action: "See stock", to: "/admin/stock?view=low-stock",
       });
-      setLoading(false);
-    })();
-  }, []);
-
-
-  const m = useMemo(() => {
-    // Determine period start
-    const now = new Date();
-    const startOf = (() => {
-      const d = new Date(now);
-      if (period === "day") { d.setHours(0,0,0,0); return d; }
-      if (period === "week") return startOfWeek(now);
-      if (period === "month") return new Date(now.getFullYear(), now.getMonth(), 1);
-      if (period === "quarter") { const q = Math.floor(now.getMonth()/3); return new Date(now.getFullYear(), q*3, 1); }
-      return new Date(now.getFullYear(), 0, 1);
-    })();
-    const inPeriod = (iso: string) => new Date(iso) >= startOf;
-
-    const expensesAll = sales.expenses.filter(e => inPeriod(e.expense_date));
-    // Same rules as Analytics: refunds and online orders nobody has paid for are not sales.
-    const summary = summarizeSales(sales, { from: startOf, to: now }, costLookup(catalog.products, catalog.variants));
-    const valid = summary.sales.map((s) => s.order);
-    const paidCount = summary.sales.filter((s) => s.owed === 0).length;
-    const delivered = valid.filter((o) => o.status === "delivered");
-    const online = summary.sales.filter((s) => s.order.channel === "online");
-    const instore = summary.sales.filter((s) => s.order.channel === "in_store");
-    const value = (rows: typeof online) => rows.reduce((total, s) => total + s.value, 0);
-
-    // Build trend buckets adapted to period
-    type Bucket = { key: string; label: string; paid: number; unpaid: number; expense: number };
-    const buckets: Bucket[] = [];
-    const idx: Record<string, number> = {};
-    const keyOf = (d: Date): { key: string; label: string } => {
-      if (period === "day") {
-        // hours of today
-        return { key: `${d.getHours()}`, label: `${String(d.getHours()).padStart(2,"0")}h` };
-      }
-      if (period === "week") {
-        return { key: `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`, label: d.toLocaleDateString("default", { weekday: "short" }) };
-      }
-      if (period === "month") {
-        return { key: `${d.getMonth()}-${d.getDate()}`, label: `${d.getDate()}` };
-      }
-      if (period === "quarter") {
-        return { key: `${d.getFullYear()}-${d.getMonth()}`, label: d.toLocaleString("default", { month: "short" }) };
-      }
-      return { key: `${d.getFullYear()}-${d.getMonth()}`, label: d.toLocaleString("default", { month: "short" }) };
-    };
-
-    if (period === "day") {
-      for (let h = 0; h < 24; h++) {
-        buckets.push({ key: `${h}`, label: `${String(h).padStart(2,"0")}h`, paid: 0, unpaid: 0, expense: 0 });
-      }
-    } else if (period === "week") {
-      for (let i = 0; i < 7; i++) {
-        const d = new Date(startOf); d.setDate(d.getDate() + i);
-        const k = keyOf(d);
-        buckets.push({ key: k.key, label: k.label, paid: 0, unpaid: 0, expense: 0 });
-      }
-    } else if (period === "month") {
-      const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      for (let i = 1; i <= days; i++) {
-        const d = new Date(now.getFullYear(), now.getMonth(), i);
-        const k = keyOf(d);
-        buckets.push({ key: k.key, label: k.label, paid: 0, unpaid: 0, expense: 0 });
-      }
-    } else if (period === "quarter") {
-      const qStartMonth = Math.floor(now.getMonth() / 3) * 3;
-      for (let i = 0; i < 3; i++) {
-        const d = new Date(now.getFullYear(), qStartMonth + i, 1);
-        const k = keyOf(d);
-        buckets.push({ key: k.key, label: k.label, paid: 0, unpaid: 0, expense: 0 });
-      }
-    } else {
-      for (let i = 0; i < 12; i++) {
-        const d = new Date(now.getFullYear(), i, 1);
-        const k = keyOf(d);
-        buckets.push({ key: k.key, label: k.label, paid: 0, unpaid: 0, expense: 0 });
-      }
     }
-    buckets.forEach((b, i) => (idx[b.key] = i));
-
-    summary.sales.forEach(({ order, value: total, owed }) => {
-      const k = keyOf(new Date(order.created_at)).key;
-      if (k in idx) {
-        buckets[idx[k]].paid += total - owed;
-        buckets[idx[k]].unpaid += owed;
-      }
+    if (messages.count) list.push({
+      key: "messages", urgent: false, title: plural(messages.count, "unread message"), detail: since(messages.oldest), action: "Read", to: "/admin/messages",
     });
-    expensesAll.forEach((e) => {
-      const d = new Date(e.expense_date);
-      const k = keyOf(d).key;
-      if (k in idx) buckets[idx[k]].expense += Number(e.amount || 0);
+    if (reviews.count) list.push({
+      key: "reviews", urgent: false, title: `${plural(reviews.count, "customer review")} to approve`,
+      detail: "Not in the shop until you approve", action: "Check", to: "/admin/reviews",
     });
+    const late = lateCredit(orders, now);
+    if (late.length) list.push({
+      key: "credit", urgent: false, title: `${plural(late.length, "credit sale is", "credit sales are")} older than ${LATE_CREDIT_DAYS} days`,
+      detail: `${formatRWF(total(late))} still to collect`, action: "View", to: "/admin/credit",
+    });
+    if (lateDeliveries.length) list.push({
+      key: "supplier", urgent: false, title: `${plural(lateDeliveries.length, "supplier delivery is", "supplier deliveries are")} late`,
+      detail: lateDeliveries.slice(0, 3).map((p) => p.po_number).join(" · "), action: "Check", to: "/admin/purchase-orders",
+    });
+    return list;
+  }, [work.data, orders, toApprove, low]);
 
-    return {
-      totalRevenue: summary.salesTotal, paidRevenue: summary.salesTotal - summary.creditOwed, unpaidRevenue: summary.creditOwed,
-      paidCount, unpaidCount: summary.creditCount,
-      waitingCount: summary.waitingCount, waitingAmount: summary.waitingAmount,
-      orderCount: valid.length,
-      deliveredCount: delivered.length, pendingCount: valid.length - delivered.length,
-      onlineCount: online.length, onlineRevenue: value(online),
-      instoreCount: instore.length, instoreRevenue: value(instore),
-      cancelledCount: summary.cancelledCount, cancelledRevenue: summary.cancelledTotal,
-      grossProfit: summary.grossProfit, margin: summary.margin,
-      totalExpenses: summary.expenses, netProfit: summary.netProfit,
-      months: buckets,
-    };
-  }, [sales, catalog, period]);
-
-
-  const channelPie = useMemo(() => ([
-    { name: "Online", value: m.onlineRevenue },
-    { name: "In-store", value: m.instoreRevenue },
-  ].filter((d) => d.value > 0)), [m]);
-
-  const paymentPie = useMemo(() => ([
-    { name: "Paid", value: m.paidRevenue },
-    { name: "Unpaid", value: m.unpaidRevenue },
-  ].filter((d) => d.value > 0)), [m]);
-
-  if (loading) {
-    return <div className="flex items-center justify-center h-64 text-muted-foreground">Loading dashboard...</div>;
-  }
-
-  const periodLabel: Record<Period, string> = {
-    day: "Today", week: "This Week", month: "This Month", quarter: "This Quarter", year: "This Year",
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin-menu-counts"] });
   };
+  const failed = sales.isError || work.isError || catalog.isError;
+  const now = work.data?.now ?? new Date();
+  const waited = (iso: string) => {
+    const days = differenceInCalendarDays(now, new Date(iso));
+    return days < 1 ? "All from today" : `Oldest waits ${plural(days, "day")}`;
+  };
+  const status = work.data ? "ready" : work.isError ? "failed" : "loading";
+  const number = (ready: unknown, value: () => string) => (ready ? value() : "…");
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-serif text-2xl font-semibold text-foreground">Dashboard</h1>
-        <div className="inline-flex rounded-md border overflow-hidden">
-          {(["day","week","month","quarter","year"] as Period[]).map(p => (
-            <button
-              key={p}
-              onClick={() => setPeriod(p)}
-              className={`px-3 py-1.5 text-sm capitalize transition ${period === p ? "bg-primary text-primary-foreground" : "bg-background hover:bg-muted"}`}
-            >
-              {p}
-            </button>
-          ))}
-        </div>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 className="mr-auto font-serif text-2xl font-semibold">{format(new Date(), "EEEE d MMMM")}</h1>
+        <Button variant="ghost" size="sm" onClick={refresh} className="text-xs font-normal text-muted-foreground">
+          <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", (sales.isFetching || work.isFetching) && "animate-spin")} />
+          {work.data ? `Updated ${format(work.data.now, "HH:mm")}` : "Loading"}
+        </Button>
+        <BranchFilter value={branch} onChange={setBranch} className="w-44" />
       </div>
-      <p className="text-xs text-muted-foreground -mt-3">Showing data for: <span className="font-medium text-foreground">{periodLabel[period]}</span></p>
+
+      <div className="flex flex-wrap gap-2">
+        {ACTIONS.map(([label, to], i) => (
+          <Button key={to} asChild size="sm" variant={i ? "outline" : "default"} className="flex-1 sm:flex-none"><Link to={to}>{label}</Link></Button>
+        ))}
+      </div>
 
       {failed && (
-        <p role="alert" className="rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm">
-          The sales numbers could not be loaded. Refresh the page to try again.
-        </p>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm">
+          Some numbers could not be loaded, so this page may be out of date.
+          <Button size="sm" variant="outline" onClick={refresh}>Try again</Button>
+        </div>
       )}
 
-      {/* Headline KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiTile icon={DollarSign} color="text-emerald-600" label="Total Revenue" value={formatRWF(m.totalRevenue)} sub={`${formatInt(m.orderCount)} orders`} />
-        <KpiTile icon={Wallet} color="text-emerald-700" label="Received (paid)" value={formatRWF(m.paidRevenue)} sub={`${formatInt(m.paidCount)} paid orders`} />
-        <KpiTile icon={Clock} color="text-amber-600" label="Outstanding (unpaid)" value={formatRWF(m.unpaidRevenue)} sub={m.waitingCount ? `+ ${formatRWF(m.waitingAmount)} online not yet approved` : `${formatInt(m.unpaidCount)} unpaid`} />
-        <KpiTile icon={BadgePercent} color="text-violet-700" label="Gross Profit" value={formatRWF(m.grossProfit)} sub={`Margin ${m.margin.toFixed(1)}%`} />
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Link to="/admin/analytics?tab=sales" className={card}>
+          <KpiCard label="Sales today" value={number(day, () => formatRWF(day!.today.salesTotal))}
+            delta={day && day.lastWeek.salesTotal > 0 ? pctDelta(day.today.salesTotal, day.lastWeek.salesTotal) : null}
+            sub={day ? `${plural(day.today.orderCount, "sale")}${day.lastWeek.salesTotal > 0 ? `, vs last ${format(now, "EEE")} by now` : ""}` : ""} />
+        </Link>
+        <Link to="/admin/analytics" className={card}>
+          <KpiCard label="Money received today" value={number(day, () => formatRWF(day!.today.received))}
+            sub={day ? day.today.receivedByMethod.slice(0, 2).map((r) => `${methodLabel(r.method)} ${compact(r.amount)}`).join(" · ") || "Nothing yet" : ""} />
+        </Link>
+        <Link to="/admin/finance" className={card}>
+          <KpiCard label="Payments to approve" value={number(work.data, () => plural(toApprove.length, "order"))}
+            sub={work.data ? formatRWF(toApprove.reduce((sum, o) => sum + Number(o.total), 0)) : ""} />
+        </Link>
+        <a href="#orders-to-send" className={card}>
+          <KpiCard label="Orders to send" value={number(work.data, () => plural(toSend.length, "order"))}
+            sub={toSend.length ? waited(toSend[0].created_at) : ""} />
+        </a>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiTile icon={CheckCircle2} color="text-emerald-600" label="Delivered" value={formatInt(m.deliveredCount)} sub={`${m.orderCount ? ((m.deliveredCount/m.orderCount)*100).toFixed(0) : 0}% of orders`} />
-        <KpiTile icon={Truck} color="text-blue-600" label="Pending Delivery" value={formatInt(m.pendingCount)} sub="Open orders" />
-        <KpiTile icon={Globe} color="text-sky-600" label="Online Sales" value={formatRWF(m.onlineRevenue)} sub={`${formatInt(m.onlineCount)} orders`} />
-        <KpiTile icon={Store} color="text-amber-700" label="In-store Sales" value={formatRWF(m.instoreRevenue)} sub={`${formatInt(m.instoreCount)} orders`} />
+      <GoalCard />
+
+      <div className="grid items-start gap-3 lg:grid-cols-[1fr_1.45fr]">
+        <Panel title="To do now"><WorkList items={items} status={status} /></Panel>
+        <div id="orders-to-send" className="min-w-0 scroll-mt-4">
+          {work.data ? <OrdersToSend orders={toSend} now={now} onChanged={refresh} />
+            : <Panel title="Orders to send"><WorkList items={[]} status={status} /></Panel>}
+        </div>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiTile icon={Receipt} color="text-rose-600" label="Expenses" value={formatRWF(m.totalExpenses)} sub="All recorded" />
-        <KpiTile icon={TrendingUp} color="text-emerald-700" label="Net Profit" value={formatRWF(m.netProfit)} sub="Gross − Expenses" />
-        <KpiTile icon={ShoppingCart} color="text-rose-700" label="Cancelled / Refunded" value={formatRWF(m.cancelledRevenue)} sub={`${formatInt(m.cancelledCount)} orders`} />
-        <KpiTile icon={Users} color="text-violet-600" label="Customers" value={formatInt(counts.customers)} sub={`${formatInt(counts.products)} products`} />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <Panel title="Shops today">
+          {day && (
+            <ul className="divide-y text-sm">
+              {(locations ?? []).filter((l) => !branchId || l.id === branchId).map((l) => {
+                const shop = day.shops.get(l.id);
+                const closing = work.data?.closings.filter((c) => c.location_id === l.id).at(-1);
+                return (
+                  <ShopRow key={l.id} name={l.name} total={shop?.total ?? 0}>
+                    {plural(shop?.count ?? 0, "sale")}{closing && ` · day closed, ${closingText(closing.difference)}`}
+                  </ShopRow>
+                );
+              })}
+              {day.shops.has(null) && <ShopRow name="No branch" total={day.shops.get(null)!.total}>{plural(day.shops.get(null)!.count, "sale")}</ShopRow>}
+              <ShopRow name="Online" total={day.online.total}>{plural(day.online.count, "paid order")}</ShopRow>
+            </ul>
+          )}
+        </Panel>
+        <Panel title="Last 7 days" note="Sales, RWF" action={<Link to="/admin/analytics" className={link}>Analytics</Link>}>
+          {day && <DayBars days={day.days} />}
+        </Panel>
         <DashboardCalendarWidget />
-      </div>
-
-      {/* Low stock warning */}
-      {counts.lowStock > 0 && (
-        <Card className="border-destructive/50 bg-destructive/5">
-          <CardContent className="flex items-center gap-3 pt-6">
-            <AlertTriangle className="h-5 w-5 text-destructive" />
-            <span className="text-sm font-medium">
-              {counts.lowStock} product{counts.lowStock > 1 ? "s" : ""} with low stock
-            </span>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Revenue trend */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
-            <TrendingUp className="h-4 w-4" /> Revenue & Expenses — {periodLabel[period]}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={m.months}>
-              <CartesianGrid strokeDasharray="3 3" />
-              <XAxis dataKey="label" />
-              <YAxis tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
-              <Tooltip formatter={(v: number) => formatRWF(v)} />
-              <Legend />
-              <Bar dataKey="paid" stackId="rev" name="Paid revenue" fill="hsl(25, 35%, 28%)" radius={[0, 0, 0, 0]} />
-              <Bar dataKey="unpaid" stackId="rev" name="Unpaid revenue" fill="hsl(40, 50%, 72%)" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="expense" name="Expenses" fill="hsl(0, 72%, 51%)" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </CardContent>
-      </Card>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card>
-          <CardHeader><CardTitle className="text-base">Paid vs Unpaid</CardTitle></CardHeader>
-          <CardContent>
-            {paymentPie.length > 0 ? (
-              <ResponsiveContainer width="100%" height={220}>
-                <PieChart>
-                  <Pie data={paymentPie} dataKey="value" cx="50%" cy="50%" outerRadius={80} label={({ name, value }) => `${name}`}>
-                    {paymentPie.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                  </Pie>
-                  <Tooltip formatter={(v: number) => formatRWF(v)} />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : <p className="text-center text-sm text-muted-foreground py-8">No data</p>}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader><CardTitle className="text-base">Online vs In-store</CardTitle></CardHeader>
-          <CardContent>
-            {channelPie.length > 0 ? (
-              <ResponsiveContainer width="100%" height={220}>
-                <PieChart>
-                  <Pie data={channelPie} dataKey="value" cx="50%" cy="50%" outerRadius={80} label={({ name }) => name}>
-                    {channelPie.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                  </Pie>
-                  <Tooltip formatter={(v: number) => formatRWF(v)} />
-                  <Legend />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : <p className="text-center text-sm text-muted-foreground py-8">No data</p>}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader><CardTitle className="text-base">Recent Orders</CardTitle></CardHeader>
-          <CardContent>
-            {recentOrders.length > 0 ? (
-              <div className="space-y-3">
-                {recentOrders.map((order) => (
-                  <div key={order.id} className="flex items-center justify-between border-b pb-2 last:border-0">
-                    <div>
-                      <p className="text-sm font-medium">#{order.order_number}</p>
-                      <p className="text-xs text-muted-foreground">{new Date(order.created_at).toLocaleDateString()}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-sm font-medium">{formatRWF(order.total)}</p>
-                      <span className="text-xs capitalize text-muted-foreground">{order.status}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : <p className="text-sm text-muted-foreground text-center py-8">No orders yet</p>}
-          </CardContent>
-        </Card>
       </div>
     </div>
   );
 }
 
-function KpiTile({ icon: Icon, color, label, value, sub }: { icon: any; color: string; label: string; value: string; sub?: string }) {
+const closingText = (difference: number) =>
+  !difference ? "cash correct" : `cash ${formatRWF(Math.abs(difference))} ${difference < 0 ? "short" : "over"}`;
+
+function ShopRow({ name, total, children }: { name: string; total: number; children: ReactNode }) {
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between pb-2">
-        <CardTitle className="text-xs font-medium text-muted-foreground">{label}</CardTitle>
-        <Icon className={`h-4 w-4 ${color}`} />
-      </CardHeader>
-      <CardContent>
-        <div className="text-xl font-bold">{value}</div>
-        {sub && <p className="text-xs text-muted-foreground mt-0.5">{sub}</p>}
-      </CardContent>
-    </Card>
+    <li className="flex items-start justify-between gap-3 py-2.5">
+      <span><span className="block font-medium">{name}</span><span className="block text-xs text-muted-foreground">{children}</span></span>
+      <span className="whitespace-nowrap tabular-nums">{formatRWF(total)}</span>
+    </li>
+  );
+}
+
+function DayBars({ days }: { days: { day: Date; total: number }[] }) {
+  const max = Math.max(1, ...days.map((d) => d.total));
+  return (
+    <ol className="flex items-end gap-2 pt-2 text-center text-xs">
+      {days.map(({ day, total }, i) => {
+        const today = i === days.length - 1;
+        return (
+          <li key={day.toISOString()} className="min-w-0 flex-1">
+            <span className="tabular-nums" title={formatRWF(total)}>{compact(total)}</span>
+            <span aria-hidden className="mb-1.5 mt-1 block min-h-px rounded-t"
+              style={{ height: `${(total / max) * 96}px`, backgroundColor: today ? CHART.inStore : CHART.previous }} />
+            <span className={today ? "font-semibold" : "text-muted-foreground"}>{today ? "Today" : format(day, "EEE")}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

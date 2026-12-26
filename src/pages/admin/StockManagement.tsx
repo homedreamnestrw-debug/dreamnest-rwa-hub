@@ -171,8 +171,14 @@ export default function StockManagement() {
     );
   };
 
-  const lowStockProducts = products.filter((p) => p.stock_quantity <= p.low_stock_threshold);
-  const outOfStock = products.filter((p) => p.stock_quantity <= 0);
+  // Each size and colour counts on its own: the total of a product hides an option that is sold out.
+  const lowStockRows = products.filter((p) => p.is_active).flatMap((p) => {
+    const options = variantsForProduct(p.id);
+    return options.length
+      ? options.map((v) => ({ product: p, variant: v as Variant | null, quantity: v.stock_quantity ?? 0 }))
+      : [{ product: p, variant: null as Variant | null, quantity: p.stock_quantity }];
+  }).filter((r) => r.quantity <= r.product.low_stock_threshold).sort((a, b) => a.quantity - b.quantity);
+  const outOfStock = lowStockRows.filter((r) => r.quantity <= 0);
   const filtered = products
     .filter((p) =>
       p.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -351,12 +357,12 @@ export default function StockManagement() {
           </CardHeader>
           <CardContent><div className="text-2xl font-bold">{locations.length}</div></CardContent>
         </Card>
-        <Card className={lowStockProducts.length > 0 ? "border-yellow-300 bg-yellow-50/50" : ""}>
+        <Card className={lowStockRows.length > 0 ? "border-yellow-300 bg-yellow-50/50" : ""}>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Low Stock</CardTitle>
             <AlertTriangle className="h-4 w-4 text-yellow-600" />
           </CardHeader>
-          <CardContent><div className="text-2xl font-bold text-yellow-700">{lowStockProducts.length}</div></CardContent>
+          <CardContent><div className="text-2xl font-bold text-yellow-700">{lowStockRows.length}</div></CardContent>
         </Card>
         <Card className={outOfStock.length > 0 ? "border-destructive/50 bg-destructive/5" : ""}>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -367,7 +373,7 @@ export default function StockManagement() {
         </Card>
       </div>
 
-      <Tabs defaultValue="overview">
+      <Tabs defaultValue={new URLSearchParams(window.location.search).get("view") === "low-stock" ? "low-stock" : "overview"}>
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="low-stock">Low Stock Alerts</TabsTrigger>
@@ -485,7 +491,7 @@ export default function StockManagement() {
 
         {/* Low Stock Tab */}
         <TabsContent value="low-stock" className="space-y-4">
-          {lowStockProducts.length === 0 ? (
+          {lowStockRows.length === 0 ? (
             <Card><CardContent className="py-8 text-center text-muted-foreground">All products are well stocked!</CardContent></Card>
           ) : (
             <div className="rounded-md border overflow-x-auto scroll-touch">
@@ -501,27 +507,25 @@ export default function StockManagement() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {lowStockProducts.map((p) => (
-                    <TableRow key={p.id}>
+                  {lowStockRows.map(({ product: p, variant: v, quantity }) => (
+                    <TableRow key={v?.id ?? p.id}>
                       <TableCell className="font-medium">
                         <div className="flex items-center gap-3 min-w-0">
                           <ProductThumb src={visibleImages(p)[0]} alt={p.name} className="h-9 w-9" />
-                          <span className="truncate">{p.name}</span>
+                          <span className="min-w-0">
+                            <span className="block truncate">{p.name}</span>
+                            {v && <span className="block text-xs font-normal text-muted-foreground">{v.variant_name}</span>}
+                          </span>
                         </div>
                       </TableCell>
-
-                      <TableCell className="text-muted-foreground">{p.sku || "—"}</TableCell>
-                      <TableCell className="text-destructive font-semibold">{p.stock_quantity}</TableCell>
+                      <TableCell className="text-muted-foreground">{v?.sku || p.sku || "—"}</TableCell>
+                      <TableCell className="text-destructive font-semibold">{quantity}</TableCell>
                       <TableCell>{p.low_stock_threshold}</TableCell>
-                      <TableCell className="text-destructive">{p.low_stock_threshold - p.stock_quantity}</TableCell>
+                      <TableCell className="text-destructive">{p.low_stock_threshold - quantity}</TableCell>
                       <TableCell>
-                        {productHasVariants(p.id) ? (
-                          <span className="text-xs text-muted-foreground">use Overview</span>
-                        ) : (
-                          <Button variant="outline" size="sm" onClick={() => { setAdjustType("restock"); openAdjustProduct(p); }}>
-                            Restock
-                          </Button>
-                        )}
+                        <Button variant="outline" size="sm" onClick={() => { if (v) openAdjustVariant(p, v); else openAdjustProduct(p); setAdjustType("restock"); }}>
+                          Restock
+                        </Button>
                       </TableCell>
                     </TableRow>
                   ))}

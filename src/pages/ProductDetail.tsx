@@ -69,9 +69,10 @@ export default function ProductDetail() {
   const { data: reviews } = useQuery({
     queryKey: ["reviews", product?.id],
     queryFn: async () => {
+      // Shoppers can't read other people's profiles, and asking for the names makes the whole request fail.
       const { data } = await supabase
         .from("reviews")
-        .select("*, profiles(full_name)")
+        .select("id, rating, comment, created_at")
         .eq("product_id", product!.id)
         .eq("is_approved", true)
         .order("created_at", { ascending: false });
@@ -602,7 +603,7 @@ export default function ProductDetail() {
               {/* List + form */}
               <div className="space-y-4">
                 {(reviews ?? []).map((review: any) => {
-                  const name: string = review.profiles?.full_name ?? "Customer";
+                  const name = "Customer";
                   return (
                     <article key={review.id} className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(58,34,22,0.04)] ring-1 ring-[#3A2216]/[0.06]">
                       <div className="flex items-center gap-3">
