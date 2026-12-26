@@ -36,7 +36,8 @@ export function emptyBuckets(from: Date, to: Date, g: Granularity): Record<strin
 
 export function toCSV(rows: Record<string, any>[]): string {
   if (!rows.length) return "";
-  const headers = Object.keys(rows[0]);
+  // Sections of a report have different columns, so collect them from every row.
+  const headers = [...new Set(rows.flatMap((r) => Object.keys(r)))];
   const esc = (v: any) => {
     const s = v == null ? "" : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;

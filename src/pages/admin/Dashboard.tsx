@@ -6,66 +6,53 @@ import {
   CheckCircle2, Clock, Globe, Store, Wallet, Receipt, BadgePercent, Truck,
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
+import { costLookup, EMPTY_CATALOG, EMPTY_SALES, summarizeSales, type Catalog, type SalesData } from "@/lib/salesReport";
+import { loadCatalog, loadSales } from "@/lib/salesReportData";
 import { DashboardCalendarWidget } from "@/components/admin/calendar/DashboardCalendarWidget";
 
 const formatRWF = (n: number) =>
   new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(n || 0);
 const formatInt = (n: number) => new Intl.NumberFormat("en-RW").format(n || 0);
 
-const TERMINAL_BAD = new Set(["cancelled", "refunded"]);
 const COLORS = ["hsl(25, 35%, 28%)", "hsl(40, 50%, 72%)", "hsl(150, 50%, 40%)", "hsl(0, 72%, 51%)"];
 
-type OrderLite = {
-  id: string; total: number; created_at: string;
-  status: string; payment_status: string | null; payment_approved: boolean | null;
-  channel: string; order_number: number;
-};
+type RecentOrder = { id: string; total: number; created_at: string; status: string; order_number: number };
 
-type ItemLite = {
-  order_id: string; quantity: number; total: number;
-  products: { cost_price: number | null } | null;
+const startOfWeek = (now: Date) => {
+  const d = new Date(now);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  d.setHours(0, 0, 0, 0);
+  return d;
 };
 
 type Period = "day" | "week" | "month" | "quarter" | "year";
 
 export default function Dashboard() {
-  const [orders, setOrders] = useState<OrderLite[]>([]);
-  const [items, setItems] = useState<ItemLite[]>([]);
-  const [expenses, setExpenses] = useState<{ amount: number; expense_date: string }[]>([]);
-  const [creditPayments, setCreditPayments] = useState<{ order_id: string; amount: number }[]>([]);
+  const [recentOrders, setRecentOrders] = useState<RecentOrder[]>([]);
+  const [sales, setSales] = useState<SalesData>(EMPTY_SALES);
+  const [catalog, setCatalog] = useState<Catalog>(EMPTY_CATALOG);
+  const [failed, setFailed] = useState(false);
   const [counts, setCounts] = useState({ products: 0, customers: 0, lowStock: 0 });
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState<Period>("month");
 
   useEffect(() => {
     (async () => {
-      const [ordersRes, productsRes, customersRes, lowStockRes, expensesRes, creditRes] = await Promise.all([
-        supabase.from("orders")
-          .select("id, total, created_at, status, payment_status, payment_approved, channel, order_number")
-          .order("created_at", { ascending: false })
-          .limit(2000),
+      const now = new Date();
+      // Enough for every period: the week can start in the year before.
+      const from = new Date(Math.min(new Date(now.getFullYear(), 0, 1).getTime(), startOfWeek(now).getTime()));
+      const reports = Promise.all([loadSales({ from, to: now }), loadCatalog()])
+        .then(([loaded, products]) => { setSales(loaded); setCatalog(products); })
+        .catch((e) => { console.error("Could not load sales", e); setFailed(true); });
+      const [recentRes, productsRes, customersRes, lowStockRes] = await Promise.all([
+        supabase.from("orders").select("id, total, created_at, status, order_number").order("created_at", { ascending: false }).limit(5),
         supabase.from("products").select("id", { count: "exact", head: true }),
         supabase.from("profiles").select("id", { count: "exact", head: true }),
         supabase.from("products").select("id", { count: "exact", head: true }).lt("stock_quantity", 5),
-        supabase.from("expenses").select("amount, expense_date").limit(2000),
-        supabase.from("credit_payments").select("order_id, amount").limit(5000),
+        reports,
       ]);
 
-      const ords = (ordersRes.data as OrderLite[]) || [];
-      const ids = ords.map((o) => o.id);
-      let its: ItemLite[] = [];
-      if (ids.length) {
-        const { data } = await supabase.from("order_items")
-          .select("order_id, quantity, total, products(cost_price)")
-          .in("order_id", ids)
-          .limit(10000);
-        its = (data as any) || [];
-      }
-
-      setOrders(ords);
-      setItems(its);
-      setExpenses((expensesRes.data as any) || []);
-      setCreditPayments((creditRes.data as any) || []);
+      setRecentOrders((recentRes.data as RecentOrder[]) || []);
       setCounts({
         products: productsRes.count || 0,
         customers: customersRes.count || 0,
@@ -82,50 +69,22 @@ export default function Dashboard() {
     const startOf = (() => {
       const d = new Date(now);
       if (period === "day") { d.setHours(0,0,0,0); return d; }
-      if (period === "week") { const day = (d.getDay()+6)%7; d.setDate(d.getDate()-day); d.setHours(0,0,0,0); return d; }
+      if (period === "week") return startOfWeek(now);
       if (period === "month") return new Date(now.getFullYear(), now.getMonth(), 1);
       if (period === "quarter") { const q = Math.floor(now.getMonth()/3); return new Date(now.getFullYear(), q*3, 1); }
       return new Date(now.getFullYear(), 0, 1);
     })();
     const inPeriod = (iso: string) => new Date(iso) >= startOf;
 
-    const ordersAll = orders.filter(o => inPeriod(o.created_at));
-    const expensesAll = expenses.filter(e => inPeriod(e.expense_date));
-    const ordersAllIds = new Set(ordersAll.map(o => o.id));
-    const itemsAll = items.filter(i => ordersAllIds.has(i.order_id));
-
-    const valid = ordersAll.filter((o) => !TERMINAL_BAD.has(o.status));
-    const cancelledRefunded = ordersAll.filter((o) => TERMINAL_BAD.has(o.status));
-
-    const paidByOrder: Record<string, number> = {};
-    creditPayments.forEach((p) => {
-      paidByOrder[p.order_id] = (paidByOrder[p.order_id] || 0) + Number(p.amount || 0);
-    });
-
-    const totalRevenue = valid.reduce((s, o) => s + (o.total || 0), 0);
-
-    const orderPaid = (o: OrderLite) => {
-      if (o.payment_status === "paid") return o.total || 0;
-      if (o.payment_status === "partial") return Math.min(paidByOrder[o.id] || 0, o.total || 0);
-      return 0;
-    };
-    const paidRevenue = valid.reduce((s, o) => s + orderPaid(o), 0);
-    const unpaidRevenue = Math.max(totalRevenue - paidRevenue, 0);
-    const paidCount = valid.filter((o) => o.payment_status === "paid").length;
-    const unpaidCount = valid.filter((o) => o.payment_status !== "paid").length;
-
-    const delivered = valid.filter((o) => ["delivered", "completed"].includes(o.status));
-    const pending = valid.filter((o) => !["delivered", "completed"].includes(o.status));
-
-    const online = valid.filter((o) => o.channel === "online");
-    const instore = valid.filter((o) => o.channel === "in_store");
-
-    const cogs = itemsAll.reduce((s, i) => s + (i.products?.cost_price || 0) * (i.quantity || 0), 0);
-    const grossProfit = totalRevenue - cogs;
-    const margin = totalRevenue ? (grossProfit / totalRevenue) * 100 : 0;
-
-    const totalExpenses = expensesAll.reduce((s, e) => s + Number(e.amount || 0), 0);
-    const netProfit = grossProfit - totalExpenses;
+    const expensesAll = sales.expenses.filter(e => inPeriod(e.expense_date));
+    // Same rules as Analytics: refunds and online orders nobody has paid for are not sales.
+    const summary = summarizeSales(sales, { from: startOf, to: now }, costLookup(catalog.products, catalog.variants));
+    const valid = summary.sales.map((s) => s.order);
+    const paidCount = summary.sales.filter((s) => s.owed === 0).length;
+    const delivered = valid.filter((o) => o.status === "delivered");
+    const online = summary.sales.filter((s) => s.order.channel === "online");
+    const instore = summary.sales.filter((s) => s.order.channel === "in_store");
+    const value = (rows: typeof online) => rows.reduce((total, s) => total + s.value, 0);
 
     // Build trend buckets adapted to period
     type Bucket = { key: string; label: string; paid: number; unpaid: number; expense: number };
@@ -181,13 +140,11 @@ export default function Dashboard() {
     }
     buckets.forEach((b, i) => (idx[b.key] = i));
 
-    valid.forEach((o) => {
-      const d = new Date(o.created_at);
-      const k = keyOf(d).key;
+    summary.sales.forEach(({ order, value: total, owed }) => {
+      const k = keyOf(new Date(order.created_at)).key;
       if (k in idx) {
-        const p = orderPaid(o);
-        buckets[idx[k]].paid += p;
-        buckets[idx[k]].unpaid += Math.max((o.total || 0) - p, 0);
+        buckets[idx[k]].paid += total - owed;
+        buckets[idx[k]].unpaid += owed;
       }
     });
     expensesAll.forEach((e) => {
@@ -197,18 +154,19 @@ export default function Dashboard() {
     });
 
     return {
-      totalRevenue, paidRevenue, unpaidRevenue,
-      paidCount, unpaidCount,
+      totalRevenue: summary.salesTotal, paidRevenue: summary.salesTotal - summary.creditOwed, unpaidRevenue: summary.creditOwed,
+      paidCount, unpaidCount: summary.creditCount,
+      waitingCount: summary.waitingCount, waitingAmount: summary.waitingAmount,
       orderCount: valid.length,
-      deliveredCount: delivered.length, pendingCount: pending.length,
-      onlineCount: online.length, onlineRevenue: online.reduce((s, o) => s + (o.total || 0), 0),
-      instoreCount: instore.length, instoreRevenue: instore.reduce((s, o) => s + (o.total || 0), 0),
-      cancelledCount: cancelledRefunded.length,
-      cancelledRevenue: cancelledRefunded.reduce((s, o) => s + (o.total || 0), 0),
-      cogs, grossProfit, margin, totalExpenses, netProfit,
+      deliveredCount: delivered.length, pendingCount: valid.length - delivered.length,
+      onlineCount: online.length, onlineRevenue: value(online),
+      instoreCount: instore.length, instoreRevenue: value(instore),
+      cancelledCount: summary.cancelledCount, cancelledRevenue: summary.cancelledTotal,
+      grossProfit: summary.grossProfit, margin: summary.margin,
+      totalExpenses: summary.expenses, netProfit: summary.netProfit,
       months: buckets,
     };
-  }, [orders, items, expenses, creditPayments, period]);
+  }, [sales, catalog, period]);
 
 
   const channelPie = useMemo(() => ([
@@ -220,8 +178,6 @@ export default function Dashboard() {
     { name: "Paid", value: m.paidRevenue },
     { name: "Unpaid", value: m.unpaidRevenue },
   ].filter((d) => d.value > 0)), [m]);
-
-  const recentOrders = orders.slice(0, 5);
 
   if (loading) {
     return <div className="flex items-center justify-center h-64 text-muted-foreground">Loading dashboard...</div>;
@@ -249,11 +205,17 @@ export default function Dashboard() {
       </div>
       <p className="text-xs text-muted-foreground -mt-3">Showing data for: <span className="font-medium text-foreground">{periodLabel[period]}</span></p>
 
+      {failed && (
+        <p role="alert" className="rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm">
+          The sales numbers could not be loaded. Refresh the page to try again.
+        </p>
+      )}
+
       {/* Headline KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiTile icon={DollarSign} color="text-emerald-600" label="Total Revenue" value={formatRWF(m.totalRevenue)} sub={`${formatInt(m.orderCount)} orders`} />
         <KpiTile icon={Wallet} color="text-emerald-700" label="Received (paid)" value={formatRWF(m.paidRevenue)} sub={`${formatInt(m.paidCount)} paid orders`} />
-        <KpiTile icon={Clock} color="text-amber-600" label="Outstanding (unpaid)" value={formatRWF(m.unpaidRevenue)} sub={`${formatInt(m.unpaidCount)} unpaid`} />
+        <KpiTile icon={Clock} color="text-amber-600" label="Outstanding (unpaid)" value={formatRWF(m.unpaidRevenue)} sub={m.waitingCount ? `+ ${formatRWF(m.waitingAmount)} online not yet approved` : `${formatInt(m.unpaidCount)} unpaid`} />
         <KpiTile icon={BadgePercent} color="text-violet-700" label="Gross Profit" value={formatRWF(m.grossProfit)} sub={`Margin ${m.margin.toFixed(1)}%`} />
       </div>
 

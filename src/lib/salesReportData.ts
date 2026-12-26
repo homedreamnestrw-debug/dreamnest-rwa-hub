@@ -1,0 +1,65 @@
+import { format } from "date-fns";
+import { supabase } from "@/integrations/supabase/client";
+import { posTable } from "@/lib/pos";
+import { fetchAll } from "@/lib/fetchAll";
+import type { Catalog, CatalogProduct, Period, SaleItem, SaleOrder, SalesData } from "@/lib/salesReport";
+
+const ORDER_FIELDS =
+  "id, created_at, channel, status, payment_status, payment_approved, payment_approved_at, payment_method, total, tax_amount, location_id";
+
+/** Everything `summarizeSales` needs for a period. Throws when any part can't be read, so a report never shows half the numbers. */
+export async function loadSales({ from, to }: Period): Promise<SalesData> {
+  const [start, end] = [from.toISOString(), to.toISOString()];
+  const [orders, approvedLater, items, credit, posPayments, voucherUses, eGiftCards, expenses] = await Promise.all([
+    fetchAll<SaleOrder>((a, b) => supabase.from("orders").select(ORDER_FIELDS)
+      .gte("created_at", start).lte("created_at", end).order("id").range(a, b)),
+    fetchAll<SaleOrder>((a, b) => supabase.from("orders").select(ORDER_FIELDS)
+      .lt("created_at", start).gte("payment_approved_at", start).lte("payment_approved_at", end).order("id").range(a, b)),
+    fetchAll<SaleItem>((a, b) => supabase.from("order_items")
+      .select("order_id, product_id, variant_id, quantity, total, orders!inner(created_at)")
+      .gte("orders.created_at", start).lte("orders.created_at", end).order("id").range(a, b)),
+    // No end date: a later payment still lowers what is owed on a sale of this period.
+    fetchAll<any>((a, b) => supabase.from("credit_payments")
+      .select(`order_id, amount, payment_method, created_at, orders!inner(${ORDER_FIELDS})`)
+      .gte("created_at", start).order("id").range(a, b)),
+    loadPosPayments(start),
+    fetchAll<any>((a, b) => supabase.from("voucher_redemptions").select("order_id, amount_used, orders!inner(created_at)")
+      .gte("orders.created_at", start).lte("orders.created_at", end).order("id").range(a, b)),
+    fetchAll<any>((a, b) => supabase.from("gift_vouchers").select("amount, payment_method, created_at, payment_approved_at")
+      .eq("payment_approved", true).neq("status", "cancelled").order("id").range(a, b)),
+    fetchAll<any>((a, b) => supabase.from("expenses").select("amount, expense_date, location_id")
+      .gte("expense_date", format(from, "yyyy-MM-dd")).lte("expense_date", format(to, "yyyy-MM-dd")).order("id").range(a, b)),
+  ]);
+  const byId = new Map<string, SaleOrder>();
+  [...credit.map((p) => p.orders as SaleOrder), ...approvedLater, ...orders].forEach((o) => byId.set(o.id, o));
+  return { orders: [...byId.values()], items, creditPayments: credit, posPayments, voucherUses, eGiftCards, expenses };
+}
+
+/** Empty until the December 2026 POS database update has been run; the order's own payment method is used then. */
+async function loadPosPayments(start: string) {
+  try {
+    return await fetchAll<any>((a, b) => posTable("pos_sale_payments")
+      .select("order_id, amount, payment_method, created_at").gte("created_at", start).order("id").range(a, b));
+  } catch (error) {
+    if (isMissingTable(error)) return [];
+    throw error;
+  }
+}
+
+export const isMissingTable = (error: unknown) =>
+  ["42P01", "PGRST205"].includes((error as { code?: string } | null)?.code ?? "");
+
+export async function loadCatalog(): Promise<Catalog> {
+  const [products, variants, productStock, variantStock] = await Promise.all([
+    fetchAll<any>((a, b) => supabase.from("products")
+      .select("id, name, price, cost_price, low_stock_threshold, category_id, is_active, categories(name)").order("id").range(a, b)),
+    fetchAll<any>((a, b) => supabase.from("product_variants")
+      .select("id, product_id, variant_name, price_override, cost_price, is_active").order("id").range(a, b)),
+    fetchAll<any>((a, b) => supabase.from("product_stock").select("product_id, location_id, quantity").order("id").range(a, b)),
+    fetchAll<any>((a, b) => supabase.from("variant_stock").select("variant_id, location_id, quantity").order("id").range(a, b)),
+  ]);
+  return {
+    products: products.map(({ categories, ...p }): CatalogProduct => ({ ...p, category: categories?.name ?? "Uncategorized" })),
+    variants, productStock, variantStock,
+  };
+}
