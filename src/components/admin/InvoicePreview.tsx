@@ -1,3 +1,4 @@
+import { loadSalePayments, paymentsLabel } from "@/lib/pos";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { loadStaffNames } from "@/lib/staffNames";
@@ -63,7 +64,8 @@ export function InvoicePreview({ invoiceId, fallback }: PreviewProps) {
             .select("order_number, guest_name, guest_phone, guest_email, payment_method, channel, served_by")
             .eq("id", inv.order_id)
             .maybeSingle();
-          if (!cancelled) setOrder(ord);
+          const payments = ord ? await loadSalePayments(inv.order_id) : null;
+          if (!cancelled) setOrder(ord && payments ? { ...ord, payment_label: paymentsLabel(payments) } : ord);
         }
       } else if (fallback?.order_id) {
         // Virtual: build items list straight from order_items
@@ -155,7 +157,7 @@ export function InvoicePreview({ invoiceId, fallback }: PreviewProps) {
               <div><span className="text-gray-500">No: </span><span className="font-mono font-semibold">{data.document_number}</span></div>
               <div><span className="text-gray-500">Date: </span>{format(new Date(data.created_at), "MMM d, yyyy HH:mm")}</div>
               <div><span className="text-gray-500">Status: </span><span className="uppercase font-semibold">{data.status}</span></div>
-              {order?.payment_method && <div><span className="text-gray-500">Payment: </span>{String(order.payment_method).replace(/_/g, " ")}</div>}
+              {order?.payment_method && <div><span className="text-gray-500">Payment: </span>{order.payment_label ?? String(order.payment_method).replace(/_/g, " ")}</div>}
               {creatorName && <div><span className="text-gray-500">Prepared by: </span>{creatorName}</div>}
             </div>
           </div>
@@ -244,7 +246,7 @@ export function InvoicePreview({ invoiceId, fallback }: PreviewProps) {
           <div className="flex justify-between"><span>No:</span><span className="font-mono">{data.document_number}</span></div>
           <div className="flex justify-between"><span>Date:</span><span>{format(new Date(data.created_at), "MMM d HH:mm")}</span></div>
           <div className="flex justify-between"><span>Status:</span><span className="uppercase">{data.status}</span></div>
-          {order?.payment_method && <div className="flex justify-between"><span>Payment:</span><span>{String(order.payment_method).replace(/_/g, " ")}</span></div>}
+          {order?.payment_method && <div className="flex justify-between"><span>Payment:</span><span>{order.payment_label ?? String(order.payment_method).replace(/_/g, " ")}</span></div>}
           {creatorName && <div className="flex justify-between"><span>By:</span><span>{creatorName}</span></div>}
           {order?.guest_name && <div className="mt-1">Customer: {order.guest_name}</div>}
           {order?.guest_phone && <div>Phone: {order.guest_phone}</div>}

@@ -6,43 +6,48 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/components/ui/resizable";
-import { toast } from "sonner";
+import { toast as sonner } from "sonner";
 import {
-  Search, Plus, Minus, Trash2, CreditCard, Smartphone, Banknote,
-  Loader2, Receipt, X, Printer, Download, MapPin, Clock, Percent, Gift, Edit2,
-  ArrowUpDown,
+  Search, Plus, Minus, Loader2, Receipt, X, Printer, Download, MapPin, ArrowUpDown, ArrowLeft,
+  PauseCircle, ListOrdered, Lock, List, Columns2,
 } from "lucide-react";
 import { format } from "date-fns";
 import { buildOrderInvoicePdfFromData } from "@/lib/receiptUtils";
-import type { Database } from "@/integrations/supabase/types";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ProductThumb } from "@/components/ui/product-thumb";
-import { OrderSourceDialog } from "@/components/admin/orders/OrderSourcePicker";
+import { ORDER_SOURCES, OrderSourceDialog, sourceLabel } from "@/components/admin/orders/OrderSourcePicker";
 import { branchQuantity, primaryPOSLocation } from "@/lib/posStock";
+import { priceRange } from "@/lib/priceRange";
+import {
+  cartKey, formatRF as formatPrice, loadDraft, loadSalePayments, methodLabel, paymentsLabel, posTable, saveDraft, splitPayments, toAmount,
+  type CartItem, type CounterMethod, type PaymentMethod, type PosDraft, type SalePayment,
+} from "@/lib/pos";
+import { PaymentPanel, type PayMode } from "@/components/admin/pos/PaymentPanel";
+import { PosCartItems, type CartView } from "@/components/admin/pos/PosCartItems";
+import { HeldSalesDialog, type HeldSale } from "@/components/admin/pos/HeldSalesDialog";
+import { TodaySalesDialog } from "@/components/admin/pos/TodaySalesDialog";
+import { CloseDayDialog } from "@/components/admin/pos/CloseDayDialog";
 
-type PaymentMethod = Database["public"]["Enums"]["payment_method"];
+// Messages show at the top so they never cover the payment buttons.
+const top = { position: "top-center" } as const;
+const toast = {
+  success: (message: string) => sonner.success(message, top),
+  error: (message: string) => sonner.error(message, top),
+  info: (message: string) => sonner.info(message, top),
+  warning: (message: string) => sonner.warning(message, top),
+};
 
-interface CartItem {
-  product_id: string;
-  variant_id: string | null;
-  name: string;
-  variant_label: string | null;
-  price: number; // original price
-  selling_price: number; // actual selling price (can be modified)
-  quantity: number;
-  stock: number;
-}
+const CART_VIEW_KEY = "dreamnest-pos-cart-view";
+type Extra = "customer" | "discount" | "voucher" | "credit" | "note" | "source";
 
 interface VariantOption {
   id: string;
@@ -68,59 +73,58 @@ interface CompletedOrder {
   customer_phone?: string | null;
   amount_paid?: number;
   served_by_name?: string | null;
+  payments?: SalePayment[];
+  cash_received?: number;
+  notes?: string | null;
 }
 
-// Stable mobile layout primitives (declared at module scope so the POS subtree
-// is never remounted between renders — remounting steals input focus).
-const MobileGroup = ({ children }: any) => (
-  <div className="flex min-w-0 flex-col">{children}</div>
-);
-const MobilePanel = ({ children, className }: any) => (
-  <div className={cn("min-w-0", className)}>{children}</div>
-);
-const NoHandle = () => null;
-// On phones we let the page itself scroll instead of nesting scroll areas,
-// so the full product grid and the checkout button stay reachable.
-const Scroller = ({ mobile, className, children }: any) =>
-  mobile ? (
-    <div className={className}>{children}</div>
-  ) : (
-    <ScrollArea className={className}>{children}</ScrollArea>
-  );
-
-
+const salePaymentLabel = (order: CompletedOrder) =>
+  order.payments && order.payments.length > 0 ? paymentsLabel(order.payments) : methodLabel(order.payment_method);
+const changeDue = (order: CompletedOrder) => (order.cash_received ? Math.max(0, order.cash_received - order.total) : 0);
 
 export default function POS() {
   const { user, isBranchLocked, assignedLocationId } = useAuth();
   const queryClient = useQueryClient();
   const checkoutPending = useRef(false);
-  const isMobileView = useIsMobile();
+  // Phones and portrait tablets show products and checkout as two screens.
+  const compact = useIsMobile(1024);
+  const [savedDraft] = useState(() => {
+    const draft = loadDraft(user?.id);
+    return draft && !(isBranchLocked && draft.locationId !== assignedLocationId) ? draft : null;
+  });
   const [search, setSearch] = useState("");
   const [sortMode, setSortMode] = useState<"default" | "az" | "za" | "price_asc" | "price_desc">("default");
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
+  const [cart, setCart] = useState<CartItem[]>(savedDraft?.cart ?? []);
+  const [payMode, setPayMode] = useState<PayMode>("cash");
+  const [cashReceived, setCashReceived] = useState("");
+  const [paymentReference, setPaymentReference] = useState("");
+  const [splitAmounts, setSplitAmounts] = useState<Partial<Record<CounterMethod, string>>>({});
+  const [category, setCategory] = useState("all");
+  const [showCheckout, setShowCheckout] = useState(false); // compact screens only
+  const [openExtras, setOpenExtras] = useState<Extra[]>(savedDraft?.voucherCode ? ["voucher"] : []);
+  const [cartView, setCartView] = useState<CartView>(() => (localStorage.getItem(CART_VIEW_KEY) === "columns" ? "columns" : "list"));
+  const [orderSource, setOrderSource] = useState<string | null>(savedDraft?.source ?? null);
+  const [dialog, setDialog] = useState<"held" | "today" | "close" | null>(null);
+  const [heldBusy, setHeldBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [receiptOrder, setReceiptOrder] = useState<CompletedOrder | null>(null);
   const [sourcePrompt, setSourcePrompt] = useState<{ id: string; total: number; customerId: string | null; source?: string } | null>(null);
   // WhatsApp order request opened from Admin > WhatsApp Orders (/admin/pos?wa=DN-XXXXXX)
-  const [waRequest, setWaRequest] = useState<{ id: string; ref: string } | null>(null);
+  const [waRequest, setWaRequest] = useState<{ id: string; ref: string } | null>(savedDraft?.waRequest ?? null);
   const waLoadedRef = useRef<string | null>(null);
   const [receiptFormat, setReceiptFormat] = useState<"thermal" | "a4">("thermal");
-  const [customerNote, setCustomerNote] = useState("");
-  const [selectedLocation, setSelectedLocation] = useState<string>("");
-  const [isCredit, setIsCredit] = useState(false);
-  const [customerPhone, setCustomerPhone] = useState("");
-  const [customerName, setCustomerName] = useState("");
-  const [customerAddress, setCustomerAddress] = useState("");
-  const [customerEmail, setCustomerEmail] = useState("");
-  const [customerTin, setCustomerTin] = useState("");
-  const [selectedCustomer, setSelectedCustomer] = useState<{ id: string; full_name: string | null; phone: string | null; user_id?: string; shipping_address?: string | null; email?: string | null; tin?: string | null; source?: string } | null>(null);
+  const [customerNote, setCustomerNote] = useState(savedDraft?.note ?? "");
+  const [selectedLocation, setSelectedLocation] = useState<string>(savedDraft?.locationId ?? "");
+  const [isCredit, setIsCredit] = useState(savedDraft?.isCredit ?? false);
+  const [customerPhone, setCustomerPhone] = useState(savedDraft?.customerPhone ?? "");
+  const [customerName, setCustomerName] = useState(savedDraft?.customerName ?? "");
+  const [customerAddress, setCustomerAddress] = useState(savedDraft?.customerAddress ?? "");
+  const [customerEmail, setCustomerEmail] = useState(savedDraft?.customerEmail ?? "");
+  const [customerTin, setCustomerTin] = useState(savedDraft?.customerTin ?? "");
+  const [selectedCustomer, setSelectedCustomer] = useState<PosDraft["customer"]>(savedDraft?.customer ?? null);
   const [customerSearchResults, setCustomerSearchResults] = useState<any[]>([]);
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
-  const [customerResolved, setCustomerResolved] = useState(false);
-  const [amountPaid, setAmountPaid] = useState<string>("");
-  const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
-  const [editPriceValue, setEditPriceValue] = useState<string>("");
+  const [amountPaid, setAmountPaid] = useState<string>(savedDraft?.amountPaid ?? "");
   // Quantity prompt dialog
   const [qtyPromptProduct, setQtyPromptProduct] = useState<any | null>(null);
   const [qtyPromptVariant, setQtyPromptVariant] = useState<VariantOption | null>(null);
@@ -133,14 +137,13 @@ export default function POS() {
   const [variantPickerLoading, setVariantPickerLoading] = useState(false);
   // VAT is always inclusive in displayed price (no toggle)
   // Discount
-  const [discountType, setDiscountType] = useState<"none" | "percent" | "amount">("none");
-  const [discountValue, setDiscountValue] = useState<string>("");
+  const [discountType, setDiscountType] = useState<"none" | "percent" | "amount">(savedDraft?.discountType ?? "none");
+  const [discountValue, setDiscountValue] = useState<string>(savedDraft?.discountValue ?? "");
   // Voucher
-  const [voucherCode, setVoucherCode] = useState("");
+  const [voucherCode, setVoucherCode] = useState(savedDraft?.voucherCode ?? "");
   const [voucherData, setVoucherData] = useState<{ id: string; code: string; balance: number; expires_at: string } | null>(null);
   const [voucherLoading, setVoucherLoading] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
-  const customerSearchRef = useRef<HTMLInputElement>(null);
 
   const { data: products, isFetching: productsFetching, isError: productsError } = useQuery({
     queryKey: ["pos-products", selectedLocation],
@@ -210,15 +213,20 @@ export default function POS() {
   const stockReady = !!selectedLocation && !!products && !productsFetching && !variantsFetching && !productsError && !variantsError;
 
   // Recheck cart limits when the branch changes or stock is refreshed after another sale.
-  useEffect(() => {
-    if (!stockReady) return;
+  const withBranchStock = useCallback((items: CartItem[]) => {
     const productStock = new Map((products ?? []).map((product) => [product.id, product.stock_quantity]));
     const variantStock = new Map(posVariants.map((variant) => [variant.id, variant.stock_quantity]));
-    setCart((previous) => previous.map((item) => ({
+    return items.map((item) => ({
       ...item,
       stock: branchQuantity(item.variant_id ? variantStock : productStock, item.variant_id ?? item.product_id),
-    })));
-  }, [products, posVariants, stockReady]);
+    }));
+  }, [products, posVariants]);
+  useEffect(() => {
+    if (stockReady) setCart((previous) => withBranchStock(previous));
+  }, [withBranchStock, stockReady]);
+
+  const cartRef = useRef(cart);
+  cartRef.current = cart;
 
   const variantsByProduct = useMemo(() => {
     const map = new Map<string, (VariantOption & { product_id: string })[]>();
@@ -235,6 +243,42 @@ export default function POS() {
     queryFn: async () => {
       const { data } = await supabase.rpc("get_public_business_settings");
       return data?.[0] ?? null;
+    },
+  });
+
+  // Categories and best sellers for the quick filters above the products.
+  const { data: bestSellerIds = [] } = useQuery({
+    queryKey: ["pos-best-sellers"],
+    staleTime: 10 * 60_000,
+    queryFn: async (): Promise<string[]> => {
+      const { data, error } = await (supabase.rpc as any)("get_bestseller_ids", { p_days: 60, p_limit: 24 });
+      if (error) throw error;
+      return (data ?? []).map((row: any) => row.product_id).filter(Boolean);
+    },
+  });
+
+  // Split payment, held sales and day closing need the December 2026 database update.
+  const { isSuccess: cashToolsReady, isError: cashToolsMissing } = useQuery({
+    queryKey: ["pos-cash-tools"],
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async () => {
+      const { error } = await posTable("pos_day_closings").select("id").limit(1);
+      if (error) throw error;
+      return true;
+    },
+  });
+
+  const { data: heldSales = [] } = useQuery({
+    queryKey: ["pos-held-sales", selectedLocation],
+    enabled: cashToolsReady && !!selectedLocation,
+    refetchInterval: 30000,
+    queryFn: async (): Promise<HeldSale[]> => {
+      const { data, error } = await posTable("pos_held_sales")
+        .select("id, label, item_count, total, draft, created_at")
+        .eq("location_id", selectedLocation).order("created_at");
+      if (error) throw error;
+      return data ?? [];
     },
   });
 
@@ -261,7 +305,6 @@ export default function POS() {
 
   const searchCustomer = useCallback(async (query: string) => {
     setCustomerPhone(query);
-    setCustomerResolved(false);
     setSelectedCustomer(null);
     if (query.length < 3) {
       setCustomerSearchResults([]);
@@ -295,7 +338,6 @@ export default function POS() {
     setCustomerEmail(customer.email || "");
     setCustomerTin(customer.tin || "");
     setShowCustomerDropdown(false);
-    setCustomerResolved(true);
   };
 
   const clearCustomer = () => {
@@ -306,7 +348,6 @@ export default function POS() {
     setCustomerEmail("");
     setCustomerTin("");
     setCustomerSearchResults([]);
-    setCustomerResolved(false);
   };
 
   const vatRate = settings?.vat_percentage ? Number(settings.vat_percentage) / 100 : 0.18;
@@ -317,8 +358,11 @@ export default function POS() {
   const sellerName = sellerProfile?.full_name || user?.email || "Staff";
 
   const filtered = products?.filter((p: any) => {
-    const term = search.toLowerCase();
+    const term = search.trim().toLowerCase();
     const variants = variantsByProduct.get(p.id) ?? [];
+    // A search looks through every product, whatever category is picked.
+    if (!term && category === "best" && !bestSellerIds.includes(p.id)) return false;
+    if (!term && category !== "all" && category !== "best" && p.category_id !== category) return false;
     return (
       p.name.toLowerCase().includes(term) ||
       (p.sku && p.sku.toLowerCase().includes(term)) ||
@@ -328,6 +372,12 @@ export default function POS() {
       )
     );
   }) ?? [];
+
+  const categories = useMemo(() => {
+    const names = new Map<string, string>();
+    (products ?? []).forEach((p: any) => { if (p.category_id && p.categories?.name) names.set(p.category_id, p.categories.name); });
+    return [...names].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [products]);
 
   const sortedProducts = useMemo(() => {
     const list = [...filtered];
@@ -347,6 +397,7 @@ export default function POS() {
       case "price_desc":
         return list.sort((a, b) => Number(b.price ?? 0) - Number(a.price ?? 0));
       default:
+        if (category === "best" && !search.trim()) return list.sort((a, b) => bestSellerIds.indexOf(a.id) - bestSellerIds.indexOf(b.id));
         return list.sort((a, b) => {
           const stockA = getStock(a);
           const stockB = getStock(b);
@@ -354,9 +405,7 @@ export default function POS() {
           return a.name.localeCompare(b.name);
         });
     }
-  }, [filtered, sortMode, variantsByProduct]);
-
-  const cartKey = (productId: string, variantId: string | null) => `${productId}::${variantId ?? ""}`;
+  }, [filtered, sortMode, variantsByProduct, category, bestSellerIds, search]);
 
   const addToCart = useCallback((product: any, qty: number = 1, variant: VariantOption | null = null) => {
     if (!stockReady) return;
@@ -397,8 +446,9 @@ export default function POS() {
       }];
     });
     setSearch("");
-    searchRef.current?.focus();
-  }, [stockReady]);
+    // On phones this would bring up the keyboard after every product.
+    if (!compact) searchRef.current?.focus();
+  }, [stockReady, compact]);
 
   // Load a WhatsApp request into the cart once stock for the branch is ready.
   useEffect(() => {
@@ -406,6 +456,13 @@ export default function POS() {
     if (!ref || !stockReady || !products || waLoadedRef.current === ref) return;
     waLoadedRef.current = ref;
     (async () => {
+      if (cartRef.current.length > 0) {
+        toast.error(`Finish, hold or clear the open sale first, then open ${ref} again from WhatsApp Orders`);
+        const url = new URL(window.location.href);
+        url.searchParams.delete("wa");
+        window.history.replaceState(window.history.state, "", url.toString());
+        return;
+      }
       const { data, error } = await (supabase.from as any)("whatsapp_order_requests")
         .select("id, ref, items, status")
         .eq("ref", ref)
@@ -424,6 +481,7 @@ export default function POS() {
       }
       setWaRequest({ id: data.id, ref: data.ref });
       setCustomerNote((note) => note || `WhatsApp ${data.ref}`);
+      setShowCheckout(true);
       if (missing.length) toast.warning(`Not available at this branch: ${missing.join(", ")}`);
       else toast.success(`${data.ref} loaded. Add the customer and payment to finish.`);
     })();
@@ -485,9 +543,35 @@ export default function POS() {
     setQtyPromptValue("1");
   }, [fetchVariantsForLocation, getProductAvailableStock, productHasVariantSchema, variantsByProduct, stockReady]);
 
+  // Enter in the search box, or a barcode scanner, opens the product with that exact SKU (or the only match).
+  const openFromSearch = () => {
+    const term = search.trim().toLowerCase();
+    if (!term || !stockReady) return;
+    for (const product of products ?? []) {
+      const variant = (variantsByProduct.get(product.id) ?? []).find((v) => v.sku?.toLowerCase() === term);
+      if (variant) {
+        if (variant.stock_quantity <= 0) { toast.error("Out of stock"); return; }
+        setQtyPromptProduct(product);
+        setQtyPromptVariant(variant);
+        setQtyPromptValue("1");
+        return;
+      }
+      if (product.sku?.toLowerCase() === term) { void openProduct(product); return; }
+    }
+    if (filtered.length === 1) void openProduct(filtered[0]);
+    else if (filtered.length === 0) toast.error(`No product matches "${search.trim()}"`);
+  };
+
   const confirmQtyPrompt = () => {
     if (!qtyPromptProduct) return;
     const qty = Math.max(1, Math.floor(Number(qtyPromptValue) || 1));
+    const key = cartKey(qtyPromptProduct.id, qtyPromptVariant?.id ?? null);
+    const inCart = cart.find((i) => cartKey(i.product_id, i.variant_id) === key)?.quantity ?? 0;
+    const available = qtyPromptVariant ? qtyPromptVariant.stock_quantity : qtyPromptProduct.stock_quantity;
+    if (inCart + qty > available) {
+      toast.error(inCart ? `Only ${available} in stock, ${inCart} already in the sale` : `Only ${available} in stock`);
+      return;
+    }
     addToCart(qtyPromptProduct, qty, qtyPromptVariant);
     setQtyPromptProduct(null);
     setQtyPromptVariant(null);
@@ -581,35 +665,28 @@ export default function POS() {
   const updateSellingPrice = (key: string, newPrice: number) => {
     setCart((prev) =>
       prev.map((i) =>
-        cartKey(i.product_id, i.variant_id) === key ? { ...i, selling_price: Math.max(0, newPrice) } : i
+        cartKey(i.product_id, i.variant_id) === key ? { ...i, selling_price: Math.max(0, Math.round(newPrice)) } : i
       )
     );
   };
 
-  const startEditPrice = (item: CartItem) => {
-    setEditingPriceId(cartKey(item.product_id, item.variant_id));
-    setEditPriceValue(String(item.selling_price));
-  };
-
-  const commitEditPrice = () => {
-    if (editingPriceId && editPriceValue) {
-      updateSellingPrice(editingPriceId, Number(editPriceValue));
-    }
-    setEditingPriceId(null);
-    setEditPriceValue("");
-  };
-
   const removeFromCart = (key: string) => setCart((prev) => prev.filter((i) => cartKey(i.product_id, i.variant_id) !== key));
-  const clearCart = () => { setWaRequest(null); setCart([]); setCustomerNote(""); setIsCredit(false); setAmountPaid(""); setDiscountType("none"); setDiscountValue(""); setVoucherCode(""); setVoucherData(null); clearCustomer(); searchRef.current?.focus(); };
+  const resetSale = () => {
+    setWaRequest(null); setCart([]); setCustomerNote(""); setIsCredit(false); setAmountPaid("");
+    setDiscountType("none"); setDiscountValue(""); setVoucherCode(""); setVoucherData(null); clearCustomer();
+    setPayMode("cash"); setCashReceived(""); setPaymentReference(""); setSplitAmounts({});
+    setOrderSource(null); setOpenExtras([]); setShowCheckout(false);
+  };
+  const clearCart = () => { resetSale(); if (!compact) searchRef.current?.focus(); };
 
   const subtotal = cart.reduce((s, i) => s + i.selling_price * i.quantity, 0);
 
   // Calculate discount
   let discountAmount = 0;
   if (discountType === "percent" && discountValue) {
-    discountAmount = Math.round(subtotal * Number(discountValue) / 100);
+    discountAmount = Math.round(subtotal * Math.min(100, Math.max(0, Number(discountValue))) / 100);
   } else if (discountType === "amount" && discountValue) {
-    discountAmount = Math.min(Number(discountValue), subtotal);
+    discountAmount = Math.min(toAmount(discountValue), subtotal);
   }
 
   const afterDiscount = subtotal - discountAmount;
@@ -619,6 +696,102 @@ export default function POS() {
   const voucherDiscount = voucherData ? Math.min(voucherData.balance, preVoucherTotal) : 0;
   const total = preVoucherTotal - voucherDiscount;
   const isFullyPaidByVoucher = voucherDiscount > 0 && total <= 0;
+
+  const draft: PosDraft = {
+    locationId: selectedLocation, cart, customer: selectedCustomer, customerName, customerPhone, customerEmail, customerAddress,
+    customerTin, note: customerNote, discountType, discountValue, voucherCode, isCredit, amountPaid, source: orderSource, waRequest,
+  };
+  const draftJson = JSON.stringify(draft);
+  useEffect(() => { saveDraft(user?.id, JSON.parse(draftJson)); }, [user?.id, draftJson]);
+
+  const itemCount = cart.reduce((sum, i) => sum + i.quantity, 0);
+  // What is paid now: part of a credit sale, or the whole total.
+  const dueNow = isCredit ? toAmount(amountPaid) : Math.max(0, total);
+  const mode: PayMode = payMode === "split" && (isCredit || !cashToolsReady) ? "cash" : payMode;
+  const split = splitPayments(splitAmounts, dueNow, paymentReference);
+  const payments: SalePayment[] = dueNow <= 0 ? [] : mode === "split" ? split.payments
+    : [{ method: mode, amount: dueNow, reference: mode === "cash" ? null : paymentReference.trim() || null }];
+  const mainMethod: PaymentMethod = payments.reduce((a, b) => (b.amount > a.amount ? b : a), payments[0] ?? { method: mode === "split" ? "cash" : mode, amount: 0 }).method;
+  const cashShort = mode === "cash" && !isCredit && cashReceived !== "" && toAmount(cashReceived) < dueNow;
+  const paidAmountTooHigh = isCredit && toAmount(amountPaid) > Math.max(0, total);
+  const paymentReady = !(mode === "split" && dueNow > 0 && split.remaining !== 0) && !cashShort;
+
+  /** Puts the open sale on hold for this branch. Returns false when it could not be saved. */
+  const holdSale = async (): Promise<boolean> => {
+    const label = (customerName || customerPhone || waRequest?.ref || cart[0]?.name || "Sale").slice(0, 100);
+    const { error } = await posTable("pos_held_sales").insert({
+      location_id: selectedLocation, label, item_count: itemCount, total: Math.max(0, total), draft,
+    });
+    if (error) { toast.error(`Could not hold the sale: ${error.message}`); return false; }
+    resetSale();
+    void queryClient.invalidateQueries({ queryKey: ["pos-held-sales"] });
+    return true;
+  };
+  const holdCurrent = async () => {
+    setHeldBusy(true);
+    if (await holdSale()) toast.success("Sale on hold");
+    setHeldBusy(false);
+  };
+
+  const resumeSale = async (sale: HeldSale) => {
+    setHeldBusy(true);
+    try {
+      if (cart.length > 0 && !(await holdSale())) return;
+      // Taking it off the list first means two sellers can never finish the same sale.
+      const { data, error } = await posTable("pos_held_sales").delete().eq("id", sale.id).select("draft").maybeSingle();
+      if (error) { toast.error(error.message); return; }
+      if (!data) { toast.error("Someone already continued this sale"); return; }
+      const held = data.draft as PosDraft;
+      setCart(withBranchStock(held.cart));
+      setSelectedCustomer(held.customer);
+      setCustomerName(held.customerName); setCustomerPhone(held.customerPhone); setCustomerEmail(held.customerEmail);
+      setCustomerAddress(held.customerAddress); setCustomerTin(held.customerTin); setCustomerNote(held.note);
+      setDiscountType(held.discountType); setDiscountValue(held.discountValue);
+      setVoucherCode(held.voucherCode); setVoucherData(null); setOpenExtras(held.voucherCode ? ["voucher"] : []);
+      setIsCredit(held.isCredit); setAmountPaid(held.amountPaid); setOrderSource(held.source); setWaRequest(held.waRequest);
+      setDialog(null);
+      setShowCheckout(true);
+    } finally {
+      setHeldBusy(false);
+      void queryClient.invalidateQueries({ queryKey: ["pos-held-sales"] });
+    }
+  };
+
+  const deleteHeld = async (sale: HeldSale) => {
+    setHeldBusy(true);
+    const { error } = await posTable("pos_held_sales").delete().eq("id", sale.id);
+    if (error) toast.error(error.message);
+    await queryClient.invalidateQueries({ queryKey: ["pos-held-sales"] });
+    setHeldBusy(false);
+  };
+
+  /** Opens the receipt of an earlier sale, to print or download it again. */
+  const openPastReceipt = async (orderId: string) => {
+    const [{ data: order, error }, { data: invoice }, { data: credits }, salePayments] = await Promise.all([
+      supabase.from("orders").select("*").eq("id", orderId).single(),
+      supabase.from("invoices").select("client_name, client_phone, created_by, invoice_items(description, quantity, unit_price)").eq("order_id", orderId).eq("document_type", "receipt").limit(1).maybeSingle(),
+      supabase.from("credit_payments").select("payment_method, amount").eq("order_id", orderId),
+      loadSalePayments(orderId),
+    ]);
+    if (error || !order || !invoice) { toast.error("Could not load this receipt"); return; }
+    const { data: seller } = order.served_by
+      ? await supabase.from("profiles").select("full_name").eq("user_id", order.served_by).maybeSingle() : { data: null };
+    setDialog(null);
+    setReceiptOrder({
+      order_number: order.order_number,
+      items: ((invoice as any).invoice_items ?? []).map((i: any, index: number) => ({
+        product_id: String(index), variant_id: null, variant_label: null, name: i.description,
+        price: i.unit_price, selling_price: i.unit_price, quantity: i.quantity, stock: 0,
+      })),
+      subtotal: order.subtotal, discount_amount: order.discount_amount, tax: order.tax_amount, total: order.total,
+      payment_method: order.payment_method ?? "cash", payment_status: order.payment_status, created_at: order.created_at,
+      customer_name: (invoice as any).client_name ?? order.guest_name, customer_phone: (invoice as any).client_phone ?? order.guest_phone,
+      amount_paid: (credits ?? []).reduce((sum, c) => sum + Number(c.amount), 0),
+      served_by_name: seller?.full_name ?? null,
+      payments: salePayments ?? undefined,
+      notes: order.notes,
+    });
+  };
 
   // Credit sale eligibility: must be registered customer OR have full mandatory details
   const creditEligible = !!selectedCustomer?.user_id || (!!customerName && !!customerPhone);
@@ -644,9 +817,6 @@ export default function POS() {
 
   const removeVoucher = () => { setVoucherData(null); setVoucherCode(""); };
 
-  const formatPrice = (price: number) =>
-    new Intl.NumberFormat("en-RW", { style: "currency", currency: "RWF", minimumFractionDigits: 0 }).format(price);
-
   const handleCheckout = async () => {
     if (cart.length === 0 || checkoutPending.current) return;
     if (!stockReady) {
@@ -665,12 +835,21 @@ export default function POS() {
       return;
     }
 
+    if (!paymentReady) {
+      toast.error(cashShort ? "The cash received is less than the total." : "The split payments do not add up to the total.");
+      return;
+    }
+    if (paidAmountTooHigh) {
+      toast.error("The amount paid now is more than the total.");
+      return;
+    }
+
     checkoutPending.current = true;
     setSubmitting(true);
 
     try {
-      const paidAmount = isCredit && amountPaid ? Number(amountPaid) : 0;
-      const effectivePaymentMethod = isFullyPaidByVoucher ? "voucher" as PaymentMethod : (isCredit && paidAmount <= 0 ? null : paymentMethod);
+      const paidAmount = isCredit ? toAmount(amountPaid) : 0;
+      const effectivePaymentMethod = isFullyPaidByVoucher ? "voucher" as PaymentMethod : (isCredit && paidAmount <= 0 ? null : mainMethod);
       const paymentStatus = isFullyPaidByVoucher ? "paid" : isCredit ? (paidAmount >= total ? "paid" : paidAmount > 0 ? "partial" : "unpaid") : "paid";
       const orderPayload = {
           customer_id: selectedCustomer?.user_id || null,
@@ -690,6 +869,7 @@ export default function POS() {
           client_name: selectedCustomer?.full_name || customerName || null,
           client_phone: selectedCustomer?.phone || customerPhone || null,
           client_email: customerEmail || null,
+          ...(cashToolsReady && { payments: payments.map((p) => ({ ...p })) }),
       };
       const items = cart.map((i) => ({
         product_id: i.product_id,
@@ -712,13 +892,18 @@ export default function POS() {
       const order = data?.[0];
       if (!order) throw new Error("Sale confirmation was not returned. Check Orders before retrying.");
 
-      setSourcePrompt({ id: order.id, total: Math.max(0, total), customerId: selectedCustomer?.user_id || null, source: waRequest ? "whatsapp" : undefined });
+      const sourceTarget = { id: order.id, total: Math.max(0, total), customerId: selectedCustomer?.user_id || null };
+      const source = orderSource ?? (waRequest ? "whatsapp" : null);
+      if (source === "referral") setSourcePrompt({ ...sourceTarget, source }); // who referred them is asked next
+      else if (source) {
+        const { error: sourceError } = await (supabase.rpc as any)("set_order_source", { p_order_id: order.id, p_source: source, p_referrer: null });
+        if (sourceError) toast.warning("Sale saved, but how the customer found us was not");
+      }
       if (waRequest) {
         const { error: waError } = await (supabase.from as any)("whatsapp_order_requests")
           .update({ status: "converted", order_id: order.id, updated_at: new Date().toISOString() })
           .eq("id", waRequest.id);
         if (waError) toast.error(`Sale saved, but ${waRequest.ref} was not marked as converted`);
-        setWaRequest(null);
       }
       setReceiptOrder({
         order_number: order.order_number,
@@ -727,26 +912,20 @@ export default function POS() {
         discount_amount: discountAmount + voucherDiscount,
         tax: taxAmount,
         total: Math.max(0, total),
-        payment_method: isFullyPaidByVoucher ? "voucher" as PaymentMethod : paymentMethod,
+        payment_method: isFullyPaidByVoucher ? "voucher" as PaymentMethod : mainMethod,
         payment_status: paymentStatus,
         created_at: new Date().toISOString(),
         customer_name: selectedCustomer?.full_name || customerName || null,
         customer_phone: selectedCustomer?.phone || customerPhone || null,
         amount_paid: paidAmount,
         served_by_name: sellerName,
+        payments,
+        cash_received: mode === "cash" && !isCredit ? toAmount(cashReceived) : 0,
+        notes: customerNote || null,
       });
 
-      toast.success(`Sale #${order.order_number} completed!${isCredit ? " (Credit)" : ""}${voucherDiscount > 0 ? " (Voucher applied)" : ""}`);
-      setCart([]);
-      setCustomerNote("");
-      setIsCredit(false);
-      setAmountPaid("");
-      setDiscountType("none");
-      setDiscountValue("");
-      setVoucherCode("");
-      setVoucherData(null);
-      // VAT is always inclusive — no toggle to reset
-      clearCustomer();
+      // The receipt that opens now is the confirmation.
+      resetSale();
       void queryClient.invalidateQueries();
     } catch (err: any) {
       // The database rolls back every sale record and stock change together.
@@ -771,7 +950,7 @@ export default function POS() {
         status: receiptOrder.payment_status,
         customerName: receiptOrder.customer_name || null,
         customerPhone: receiptOrder.customer_phone || null,
-        paymentMethod: receiptOrder.payment_method,
+        paymentMethod: salePaymentLabel(receiptOrder),
         servedBy: receiptOrder.served_by_name || null,
         items: receiptOrder.items.map(i => ({
           description: i.name,
@@ -785,19 +964,12 @@ export default function POS() {
         taxAmount: receiptOrder.tax,
         total: receiptOrder.total,
         amountPaid: receiptOrder.amount_paid ?? null,
-        notes: customerNote || null,
+        notes: receiptOrder.notes || null,
       });
     } catch (e: any) {
       toast.error(e?.message || "Failed to generate PDF");
     }
   };
-
-  const paymentMethods: { value: PaymentMethod; label: string; icon: React.ReactNode }[] = [
-    { value: "cash", label: "Cash", icon: <Banknote className="h-4 w-4" /> },
-    { value: "mtn_momo", label: "MTN MoMo", icon: <Smartphone className="h-4 w-4" /> },
-    { value: "airtel_money", label: "Airtel", icon: <Smartphone className="h-4 w-4" /> },
-    { value: "card", label: "Card", icon: <CreditCard className="h-4 w-4" /> },
-  ];
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -832,7 +1004,7 @@ export default function POS() {
         <div>
           <p><span className="text-gray-500">Receipt #:</span> <strong>{order.order_number}</strong></p>
           <p><span className="text-gray-500">Date:</span> {format(new Date(order.created_at), "MMM d, yyyy h:mm a")}</p>
-          <p><span className="text-gray-500">Payment:</span> {order.payment_status === "unpaid" ? "Credit" : order.payment_status === "partial" ? "Partial" : order.payment_method.replace("_", " ")}</p>
+          <p><span className="text-gray-500">Payment:</span> {order.payment_status === "unpaid" ? "Credit" : order.payment_status === "partial" ? "Partial" : salePaymentLabel(order)}</p>
           {order.served_by_name && <p><span className="text-gray-500">Served by:</span> {order.served_by_name}</p>}
         </div>
         <div>
@@ -853,7 +1025,7 @@ export default function POS() {
         </thead>
         <tbody>
           {order.items.map((item, idx) => (
-            <tr key={item.product_id} className="border-b border-gray-200">
+            <tr key={cartKey(item.product_id, item.variant_id)} className="border-b border-gray-200">
               <td className="py-2">{idx + 1}</td>
               <td className="py-2">
                 {item.name}
@@ -908,10 +1080,10 @@ export default function POS() {
       {order.customer_name && <p>Customer: {order.customer_name}</p>}
       {order.customer_phone && <p>Phone: {order.customer_phone}</p>}
       {order.served_by_name && <p>Served by: {order.served_by_name}</p>}
-      <p>Payment: {order.payment_status === "unpaid" ? "CREDIT" : order.payment_status === "partial" ? "PARTIAL" : order.payment_method.replace("_", " ")}</p>
+      <p>Payment: {order.payment_status === "unpaid" ? "CREDIT" : order.payment_status === "partial" ? "PARTIAL" : salePaymentLabel(order)}</p>
       <hr className="my-2" />
       {order.items.map((item) => (
-        <div key={item.product_id} className="flex justify-between">
+        <div key={cartKey(item.product_id, item.variant_id)} className="flex justify-between">
           <span>{item.name} ×{item.quantity}</span>
           <span>{formatPrice(item.selling_price * item.quantity)}</span>
         </div>
@@ -931,401 +1103,418 @@ export default function POS() {
       {(order.payment_status === "unpaid" || order.payment_status === "partial") && (
         <div className="flex justify-between font-bold mt-1"><span>BALANCE DUE</span><span>{formatPrice(order.total - (order.amount_paid || 0))}</span></div>
       )}
+      {changeDue(order) > 0 && (
+        <div className="flex justify-between"><span>Cash received {formatPrice(order.cash_received ?? 0)}</span><span>Change {formatPrice(changeDue(order))}</span></div>
+      )}
       <p className="text-center mt-4 text-xs">{receiptFooter || "Thank you for your purchase!"}</p>
     </div>
   );
 
-  // On mobile the resizable panel group has no fixed height, which collapsed
-  // the product grid to zero height. Use plain stacked blocks instead.
-  // NOTE: these must be stable module-level components, otherwise the whole
-  // subtree remounts on every render and inputs lose focus while typing.
-  const Group: any = isMobileView ? MobileGroup : ResizablePanelGroup;
-  const Panel: any = isMobileView ? MobilePanel : ResizablePanel;
-  const Handle: any = isMobileView ? NoHandle : ResizableHandle;
+  const locationName = locations?.find((l: any) => l.id === selectedLocation)?.name ?? "";
+  const creditBlocked = isCredit && !creditEligible;
 
+  const extraFilled: Record<Extra, string | null> = {
+    customer: customerName || customerPhone || null,
+    discount: discountAmount > 0 ? `-${discountAmount.toLocaleString("en-US")}` : null,
+    voucher: voucherData?.code ?? null,
+    credit: isCredit ? "on" : null,
+    note: customerNote || null,
+    source: orderSource ? sourceLabel(orderSource) : waRequest ? "WhatsApp" : null,
+  };
+  const extraLabels: [Extra, string][] = [
+    ["customer", "Customer"], ["discount", "Discount"], ["voucher", "Voucher"], ["credit", "Credit"], ["note", "Note"], ["source", "Source"],
+  ];
+  // A credit sale cannot be saved without the customer, so that part opens by itself.
+  const extraOpen = (extra: Extra) => openExtras.includes(extra) || (extra === "customer" && creditBlocked);
+  const toggleExtra = (extra: Extra) => {
+    setOpenExtras((open) => (open.includes(extra) ? open.filter((e) => e !== extra) : [...open, extra]));
+    // The fields open below the cart items, so bring them into view.
+    if (!extraOpen(extra)) setTimeout(() => document.getElementById(`pos-extra-${extra}`)?.scrollIntoView({ block: "nearest" }), 0);
+  };
+
+  const changeCartView = (view: CartView) => {
+    setCartView(view);
+    try { localStorage.setItem(CART_VIEW_KEY, view); } catch { /* only a preference */ }
+  };
+
+  const toolButton = "h-9 shrink-0 px-2.5 text-xs";
+  const productsPane = (
+    <div className={cn("flex min-h-0 min-w-0 flex-col", compact ? cn("px-2", cart.length > 0 && "pb-24") : "h-full pr-3")}>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        {locations && locations.length > 0 && (
+          <Select value={selectedLocation} onValueChange={(location) => {
+            setSelectedLocation(location);
+            closeVariantPicker();
+            setQtyPromptProduct(null);
+            setQtyPromptVariant(null);
+          }} disabled={isBranchLocked || submitting}>
+            <SelectTrigger className="h-9 w-auto min-w-36 max-w-full text-sm" aria-label="Branch">
+              <MapPin className="mr-1 h-4 w-4 shrink-0 text-muted-foreground" />
+              <SelectValue placeholder="Location" />
+            </SelectTrigger>
+            <SelectContent>
+              {locations.map((loc: any) => (
+                <SelectItem key={loc.id} value={loc.id}>{loc.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {cashToolsReady && !!selectedLocation && (
+          <div className="flex flex-wrap gap-2 sm:ml-auto">
+            <Button variant="outline" size="sm" className={toolButton} onClick={() => setDialog("held")}>
+              <PauseCircle className="mr-1 h-4 w-4" /> On hold{heldSales.length > 0 && ` (${heldSales.length})`}
+            </Button>
+            <Button variant="outline" size="sm" className={toolButton} onClick={() => setDialog("today")}>
+              <ListOrdered className="mr-1 h-4 w-4" /> Today
+            </Button>
+            <Button variant="outline" size="sm" className={toolButton} onClick={() => setDialog("close")}>
+              <Lock className="mr-1 h-4 w-4" /> Close the day
+            </Button>
+          </div>
+        )}
+        {cashToolsMissing && <p className="text-xs text-muted-foreground">Run the POS database update to use split payment, sales on hold and day closing.</p>}
+      </div>
+
+      <div className="flex gap-2">
+        <form className="relative min-w-0 flex-1" onSubmit={(e) => { e.preventDefault(); openFromSearch(); }}>
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            ref={searchRef}
+            placeholder={compact ? "Scan, or type a name or SKU" : "Scan a barcode, or type a name or SKU (F2)"}
+            aria-label="Search products"
+            className="h-11 pl-9"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            enterKeyHint="search"
+            autoFocus={!compact}
+          />
+        </form>
+        <Select value={sortMode} onValueChange={(v: any) => setSortMode(v)}>
+          <SelectTrigger className="h-11 w-11 shrink-0 justify-center px-0 max-sm:[&>span]:!hidden max-sm:[&>svg:last-child]:hidden sm:w-40 sm:justify-between sm:px-3" aria-label="Sort products">
+            <ArrowUpDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <SelectValue placeholder="Sort" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="default">Default</SelectItem>
+            <SelectItem value="az">Name A-Z</SelectItem>
+            <SelectItem value="za">Name Z-A</SelectItem>
+            <SelectItem value="price_asc">Price: Low to High</SelectItem>
+            <SelectItem value="price_desc">Price: High to Low</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="-mx-1 my-2 flex shrink-0 gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:none]" role="group" aria-label="Product categories">
+        {[{ id: "all", name: "All" }, ...(bestSellerIds.length ? [{ id: "best", name: "Best sellers" }] : []), ...categories].map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            aria-pressed={category === c.id}
+            onClick={() => { setCategory(c.id); setSearch(""); }}
+            className={cn("h-9 shrink-0 rounded-full border px-3.5 text-sm transition-colors", category === c.id ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/50")}
+          >
+            {c.name}
+          </button>
+        ))}
+      </div>
+
+      <div className={cn(!compact && "min-h-0 flex-1 overflow-y-auto pr-1")}>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2 sm:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]">
+          {sortedProducts.map((product: any) => {
+            const variants = variantsByProduct.get(product.id) ?? [];
+            const availableStock = getProductAvailableStock(product);
+            const range = priceRange(product.price, variants);
+            const inSale = cart.reduce((sum, i) => (i.product_id === product.id ? sum + i.quantity : sum), 0);
+            return (
+              <button
+                key={product.id}
+                onClick={() => openProduct(product)}
+                disabled={!stockReady || submitting || availableStock <= 0}
+                className={cn(
+                  "relative flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card text-left transition-colors hover:border-primary disabled:cursor-not-allowed disabled:opacity-50",
+                  inSale > 0 && "border-primary ring-1 ring-primary",
+                )}
+              >
+                <ProductThumb src={product.images?.[0]} alt={product.name} className="aspect-[4/3] h-auto w-full border-0 border-b" rounded="rounded-none" />
+                {inSale > 0 && (
+                  <span className="absolute right-1.5 top-1.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground" aria-label={`${inSale} in this sale`}>{inSale}</span>
+                )}
+                <span className="flex flex-1 flex-col p-2">
+                  <span className="line-clamp-2 text-xs font-medium leading-snug sm:text-sm">{product.name}</span>
+                  <span className="mt-auto block pt-1 text-xs font-semibold tabular-nums sm:text-sm">
+                    {formatPrice(range.min)}{range.max > range.min && ` – ${range.max.toLocaleString("en-US")}`}
+                  </span>
+                  <span className={cn("block text-[11px]", availableStock <= 0 ? "text-destructive" : availableStock <= 5 ? "text-amber-700" : "text-muted-foreground")}>
+                    {availableStock <= 0 ? "Out of stock" : availableStock <= 5 ? `${availableStock} left` : `${availableStock} in stock`}
+                    {variants.length > 0 && ` · ${variants.length} option${variants.length === 1 ? "" : "s"}`}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+          {sortedProducts.length === 0 && (
+            <div className="col-span-full py-12 text-center text-sm text-muted-foreground">
+              {productsError ? "Could not load products. Check the connection." : !products ? "Loading products..." : search ? "No products found" : "No products here"}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  const extrasBar = (
+      <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+        {extraLabels.map(([extra, label]) => (
+          <button
+            key={extra}
+            type="button"
+            aria-expanded={extraOpen(extra)}
+            onClick={() => toggleExtra(extra)}
+            className={cn(
+              "max-w-44 shrink-0 truncate rounded-md border px-2 py-1.5 text-xs transition-colors",
+              extraFilled[extra] ? "border-primary bg-primary/5 font-medium" : "border-dashed hover:border-primary",
+              extraOpen(extra) && "bg-muted",
+            )}
+          >
+            {extraFilled[extra] ? `${label}: ${extraFilled[extra]}` : `+ ${label}`}
+          </button>
+        ))}
+      </div>
+  );
+
+  const extrasSection = (
+    <div className="space-y-2 empty:hidden">
+      {extraOpen("customer") && (
+        <div id="pos-extra-customer" className="space-y-1.5 rounded-md bg-muted/40 p-2">
+          <div className="relative">
+            <Input
+              placeholder="Search phone, name, or TIN..."
+              value={customerPhone}
+              onChange={(e) => searchCustomer(e.target.value)}
+              onFocus={() => customerSearchResults.length > 0 && setShowCustomerDropdown(true)}
+              onBlur={() => setTimeout(() => setShowCustomerDropdown(false), 200)}
+              className="h-9 text-sm"
+            />
+            {showCustomerDropdown && (
+              <div className="absolute top-full z-50 mt-1 max-h-48 w-full overflow-y-auto rounded-md border bg-popover shadow-lg">
+                {customerSearchResults.map((c: any) => (
+                  <button
+                    key={`${c.source}-${c.id}`}
+                    type="button"
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted"
+                    onMouseDown={() => selectCustomer(c)}
+                  >
+                    <Badge variant={c.source === "registered" ? "default" : "outline"} className="shrink-0 px-1 py-0 text-[10px]">
+                      {c.source === "registered" ? "Reg" : "Guest"}
+                    </Badge>
+                    <span className="truncate">{c.full_name || "—"}</span>
+                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">{c.phone || c.email || ""}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {selectedCustomer && (
+              <Button variant="ghost" size="icon" aria-label="Remove customer" className="absolute right-1 top-1/2 h-7 w-7 -translate-y-1/2" onClick={clearCustomer}><X className="h-3.5 w-3.5" /></Button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <Input placeholder="Name" value={customerName} onChange={(e) => setCustomerName(e.target.value)} className="h-9 text-sm" disabled={!!selectedCustomer} />
+            <Input placeholder="Email" value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} className="h-9 text-sm" disabled={!!selectedCustomer} />
+            <Input placeholder="Address" value={customerAddress} onChange={(e) => setCustomerAddress(e.target.value)} className="h-9 text-sm" disabled={!!selectedCustomer} />
+            <Input placeholder="TIN (optional)" value={customerTin} onChange={(e) => setCustomerTin(e.target.value)} className="h-9 text-sm" disabled={!!selectedCustomer} />
+          </div>
+          {selectedCustomer && <p className="text-[11px] text-green-700">✓ {selectedCustomer.source === "registered" ? "Registered" : "Guest"} customer</p>}
+          {!selectedCustomer && customerPhone.length >= 6 && <p className="text-[11px] text-muted-foreground">New: saved automatically with the sale</p>}
+        </div>
+      )}
+
+      {extraOpen("discount") && (
+        <div id="pos-extra-discount" className="flex gap-1.5 rounded-md bg-muted/40 p-2">
+          <Select value={discountType} onValueChange={(v) => { setDiscountType(v as any); setDiscountValue(""); }}>
+            <SelectTrigger className="h-9 w-32 text-sm" aria-label="Discount type"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">No discount</SelectItem>
+              <SelectItem value="percent">Percent</SelectItem>
+              <SelectItem value="amount">Amount</SelectItem>
+            </SelectContent>
+          </Select>
+          {discountType !== "none" && (
+            <Input
+              type="number"
+              inputMode="numeric"
+              aria-label="Discount"
+              placeholder={discountType === "percent" ? "%" : "RWF"}
+              value={discountValue}
+              onChange={(e) => setDiscountValue(e.target.value)}
+              className="h-9 flex-1 text-sm"
+              min={0}
+              max={discountType === "percent" ? 100 : subtotal}
+            />
+          )}
+        </div>
+      )}
+
+      {extraOpen("voucher") && (
+        <div id="pos-extra-voucher" className="rounded-md bg-muted/40 p-2">
+          {voucherData ? (
+            <div className="flex items-center justify-between text-sm">
+              <span><span className="font-mono font-bold">{voucherData.code}</span><Badge variant="secondary" className="ml-2 text-xs">-{formatPrice(voucherDiscount)}</Badge></span>
+              <Button type="button" variant="ghost" size="sm" aria-label="Remove voucher" onClick={removeVoucher}><X className="h-4 w-4" /></Button>
+            </div>
+          ) : (
+            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void applyVoucher(); }}>
+              <Input placeholder="Voucher code" value={voucherCode} onChange={(e) => setVoucherCode(e.target.value.toUpperCase())} className="h-9 font-mono text-sm" />
+              <Button type="submit" variant="outline" size="sm" className="h-9" disabled={voucherLoading}>
+                {voucherLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
+              </Button>
+            </form>
+          )}
+        </div>
+      )}
+
+      {extraOpen("credit") && !isFullyPaidByVoucher && (
+        <div id="pos-extra-credit" className="space-y-2 rounded-md bg-muted/40 p-2 text-sm">
+          <label className="flex items-center justify-between">
+            <span>The customer pays later</span>
+            <Switch checked={isCredit} onCheckedChange={(v) => { setIsCredit(v); if (!v) setAmountPaid(""); }} />
+          </label>
+          {creditBlocked && <p className="text-xs text-destructive">Add the customer's name and phone first</p>}
+          {isCredit && (
+            <>
+              <Input type="number" inputMode="numeric" aria-label="Amount paid now" placeholder="Amount paid now (optional)" value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} className="h-9 text-sm" min={0} max={total} />
+              <p className={cn("text-xs", paidAmountTooHigh ? "text-destructive" : "text-muted-foreground")}>
+                {paidAmountTooHigh ? "More than the total" : `Still to pay later: ${formatPrice(total - toAmount(amountPaid))}`}
+              </p>
+            </>
+          )}
+        </div>
+      )}
+
+      {extraOpen("note") && (
+        <Input id="pos-extra-note" placeholder="Sale note" aria-label="Sale note" className="h-9 text-sm" value={customerNote} onChange={(e) => setCustomerNote(e.target.value)} />
+      )}
+
+      {extraOpen("source") && (
+        <div id="pos-extra-source" className="flex flex-wrap gap-1.5 rounded-md bg-muted/40 p-2">
+          {ORDER_SOURCES.map((s) => {
+            const picked = (orderSource ?? (waRequest ? "whatsapp" : null)) === s.value;
+            return (
+              <button key={s.value} type="button" aria-pressed={picked} onClick={() => setOrderSource(orderSource === s.value ? null : s.value)}
+                className={cn("rounded-md border bg-card px-2.5 py-1.5 text-xs", picked && "border-primary bg-primary text-primary-foreground")}>
+                {s.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  const checkoutPane = (
+    <div className={cn("flex min-h-0 min-w-0 flex-col bg-card", compact ? "-mt-3 h-[calc(100dvh-3.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:-mt-6" : "h-full border-l")}>
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2">
+        {compact && (
+          <Button variant="ghost" size="sm" className="-ml-2 h-9 px-2" onClick={() => setShowCheckout(false)}><ArrowLeft className="mr-1 h-4 w-4" /> Products</Button>
+        )}
+        <h2 className={cn("font-serif text-lg font-semibold", compact && "sr-only")}>Current sale</h2>
+        {cart.length > 0 && (
+          <>
+            <span className="text-xs text-muted-foreground">{itemCount} item{itemCount === 1 ? "" : "s"}</span>
+            <div className="ml-auto flex items-center gap-1">
+              <div className="flex rounded-md border p-0.5" role="group" aria-label="Cart view">
+                {([["list", List, "List view"], ["columns", Columns2, "Two-column view"]] as const).map(([view, Icon, label]) => (
+                  <button key={view} type="button" aria-label={label} title={label} aria-pressed={cartView === view} onClick={() => changeCartView(view)}
+                    className={cn("flex h-7 w-8 items-center justify-center rounded", cartView === view ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>
+                    <Icon className="h-4 w-4" />
+                  </button>
+                ))}
+              </div>
+              {cashToolsReady && <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" disabled={heldBusy || submitting} onClick={holdCurrent}>Hold</Button>}
+              <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" disabled={submitting} onClick={clearCart}>Clear</Button>
+            </div>
+          </>
+        )}
+      </div>
+
+      {cart.length === 0 ? (
+        <div className="py-12 text-center text-sm text-muted-foreground">
+          <Receipt className="mx-auto mb-3 h-10 w-10 opacity-50" />
+          <p>No items in sale</p>
+          <p className="mt-1 text-xs">Search or tap products to add</p>
+        </div>
+      ) : (
+        <>
+          <div className="min-h-24 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-2">
+            <PosCartItems cart={cart} view={cartView} onQuantity={updateQty} onPrice={updateSellingPrice} onRemove={removeFromCart} />
+            {extrasSection}
+          </div>
+
+          <div className="shrink-0 space-y-2 border-t bg-muted/20 px-3 py-2.5">
+            {extrasBar}
+            <div>
+              {(discountAmount > 0 || voucherDiscount > 0) && (
+                <div className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
+                  <span>Subtotal {formatPrice(subtotal)}</span>
+                  {discountAmount > 0 && <span className="text-destructive">Discount -{formatPrice(discountAmount)}</span>}
+                  {voucherDiscount > 0 && <span className="text-green-700">Voucher -{formatPrice(voucherDiscount)}</span>}
+                </div>
+              )}
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-sm">Total{taxAmount > 0 && <span className="ml-1.5 text-xs text-muted-foreground">incl. VAT {formatPrice(taxAmount)}</span>}</span>
+                <span className="text-2xl font-semibold tabular-nums">{formatPrice(Math.max(0, total))}</span>
+              </div>
+            </div>
+            {dueNow > 0 && (
+              <PaymentPanel
+                mode={mode}
+                onMode={setPayMode}
+                due={dueNow}
+                allowSplit={cashToolsReady && !isCredit}
+                allowReference={cashToolsReady}
+                allowCashReceived={!isCredit}
+                cashReceived={cashReceived}
+                onCashReceived={setCashReceived}
+                reference={paymentReference}
+                onReference={setPaymentReference}
+                split={splitAmounts}
+                onSplit={setSplitAmounts}
+                splitRemaining={split.remaining}
+              />
+            )}
+            <Button
+              className="h-12 w-full text-base"
+              onClick={handleCheckout}
+              disabled={submitting || !stockReady || creditBlocked || !paymentReady || paidAmountTooHigh}
+            >
+              {submitting ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing...</>)
+                : isFullyPaidByVoucher ? "Pay with Voucher"
+                : isCredit ? "Sell on Credit" : "Complete Sale"}
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
 
   return (
     <>
-      <div className="print:hidden lg:h-[calc(100dvh-8rem)]">
-        <Group
-          direction="horizontal"
-          className="min-h-0 h-full min-w-0"
-        >
-          {/* Left: Product search + grid */}
-          <Panel defaultSize={60} minSize={35}>
-
-            <div className={cn("flex min-h-0 min-w-0 flex-col p-1", !isMobileView && "flex-1 h-full")}>
-              <div className="toolbar-row mb-4">
-                {locations && locations.length > 0 && (
-                  <Select value={selectedLocation} onValueChange={(location) => {
-                    setSelectedLocation(location);
-                    closeVariantPicker();
-                    setQtyPromptProduct(null);
-                    setQtyPromptVariant(null);
-                  }} disabled={isBranchLocked || submitting}>
-                    <SelectTrigger className="w-full sm:w-48 h-11">
-                      <MapPin className="h-4 w-4 mr-1 shrink-0 text-muted-foreground" />
-                      <SelectValue placeholder="Location" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {locations.map((loc: any) => (
-                        <SelectItem key={loc.id} value={loc.id}>{loc.name}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                <div className="relative min-w-0 flex-1 basis-40">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    ref={searchRef}
-                    placeholder="Search products by name or SKU... (F2)"
-                    className="pl-9 h-11"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    autoFocus
-                  />
-                </div>
-                <Select value={sortMode} onValueChange={(v: any) => setSortMode(v)}>
-                  <SelectTrigger className="w-full sm:w-40 h-11">
-                    <ArrowUpDown className="h-4 w-4 mr-1 shrink-0 text-muted-foreground" />
-                    <SelectValue placeholder="Sort" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="default">Default</SelectItem>
-                    <SelectItem value="az">Name A-Z</SelectItem>
-                    <SelectItem value="za">Name Z-A</SelectItem>
-                    <SelectItem value="price_asc">Price: Low to High</SelectItem>
-                    <SelectItem value="price_desc">Price: High to Low</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-
-              <Scroller mobile={isMobileView} className={cn("scroll-touch", isMobileView ? "" : "flex-1")}>
-                <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-3">
-                  {sortedProducts.map((product: any) => {
-                    const hasVar = productHasVariants(product);
-                    const availableStock = getProductAvailableStock(product);
-                    return (
-                      <button
-                        key={product.id}
-                        onClick={() => openProduct(product)}
-                        disabled={!stockReady || submitting || availableStock <= 0}
-                        className="min-w-0 text-left p-2 sm:p-3 border rounded-lg hover:border-primary hover:bg-primary/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <div className="relative mb-2">
-                          <ProductThumb
-                            src={product.images?.[0]}
-                            alt={product.name}
-                            className="aspect-square h-auto w-full"
-                          />
-                          {hasVar && (
-                            <Badge variant="secondary" className="absolute top-1 left-1 text-[9px] px-1 py-0">Variants</Badge>
-                          )}
-                        </div>
-                        <p className="font-medium text-sm leading-snug line-clamp-2 break-words">{product.name}</p>
-                        <div className="flex flex-wrap items-center justify-between gap-1 mt-1">
-                          <span className="text-sm font-medium tabular-nums">{formatPrice(product.price)}</span>
-                          <Badge variant={availableStock <= 0 ? "destructive" : availableStock <= 5 ? "secondary" : "outline"} className="text-xs">
-                            {availableStock}
-                          </Badge>
-                        </div>
-                        {product.sku && <p className="text-xs text-muted-foreground mt-1 truncate">{product.sku}</p>}
-                      </button>
-                    );
-
-                  })}
-                  {sortedProducts.length === 0 && (
-                    <div className="col-span-full text-center py-12 text-muted-foreground">
-                      {search ? "No products found" : "No products available"}
-                    </div>
-                  )}
-                </div>
-              </Scroller>
-            </div>
-          </Panel>
-
-          <Handle withHandle />
-
-          {/* Right: Cart + Checkout */}
-          <Panel defaultSize={40} minSize={28}>
-
-            <Card className={cn("flex min-h-0 min-w-0 flex-col border-0 rounded-none", isMobileView ? "overflow-visible" : "h-full overflow-hidden")}>
-              <CardHeader className="pb-3">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="font-serif text-lg">Current Sale</CardTitle>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-muted-foreground">by {sellerName}</span>
-                    {cart.length > 0 && (
-                      <Button variant="ghost" size="sm" onClick={clearCart}>
-                        <X className="h-4 w-4 mr-1" /> Clear
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </CardHeader>
-
-              <CardContent className={cn("min-h-0 flex-1 px-4 pb-4 pt-0", isMobileView ? "overflow-visible" : "overflow-hidden")}>
-                <Scroller mobile={isMobileView} className={cn("min-h-0", isMobileView ? "" : "h-full")}>
-                  <div className="space-y-4 pr-3">
-                    {cart.length === 0 ? (
-                      <div className="py-12 text-center text-sm text-muted-foreground">
-                        <Receipt className="mx-auto mb-3 h-10 w-10 opacity-50" />
-                        <p>No items in sale</p>
-                        <p className="mt-1 text-xs">Search or click products to add</p>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="space-y-2">
-                          {cart.map((item) => {
-                            const key = cartKey(item.product_id, item.variant_id);
-                            return (
-                            <div key={key} className="rounded-md bg-muted/50 p-2 space-y-1">
-                              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                <div className="min-w-0 flex-1 overflow-hidden">
-                                  <p className="truncate text-sm font-medium">{item.name}</p>
-                                  {item.variant_label && (
-                                    <p className="truncate text-[10px] text-muted-foreground">{item.variant_label}</p>
-                                  )}
-                                </div>
-                                <div className="flex shrink-0 items-center gap-1">
-                                  <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => updateQty(key, -1)}><Minus className="h-3 w-3" /></Button>
-                                  <span className="w-6 text-center text-sm font-medium">{item.quantity}</span>
-                                  <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => updateQty(key, 1)}><Plus className="h-3 w-3" /></Button>
-                                </div>
-                                <span className="shrink-0 text-right text-sm font-medium">{formatPrice(item.selling_price * item.quantity)}</span>
-                                <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-destructive" onClick={() => removeFromCart(key)}><Trash2 className="h-3.5 w-3.5" /></Button>
-                              </div>
-                              {/* Price edit row */}
-                              <div className="flex flex-wrap items-center gap-2 text-xs">
-                                {editingPriceId === key ? (
-                                  <div className="flex items-center gap-1">
-                                    <Input
-                                      type="number"
-                                      value={editPriceValue}
-                                      onChange={(e) => setEditPriceValue(e.target.value)}
-                                      className="h-6 w-24 text-xs"
-                                      min={0}
-                                      autoFocus
-                                      onKeyDown={(e) => { if (e.key === "Enter") commitEditPrice(); if (e.key === "Escape") { setEditingPriceId(null); setEditPriceValue(""); } }}
-                                      onBlur={commitEditPrice}
-                                    />
-                                    <span className="text-muted-foreground">/ unit</span>
-                                  </div>
-                                ) : (
-                                  <button
-                                    className="flex flex-wrap items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
-                                    onClick={() => startEditPrice(item)}
-                                  >
-                                    <Edit2 className="h-3 w-3" />
-                                    <span>{formatPrice(item.selling_price)} / unit</span>
-                                    {item.selling_price < item.price && (
-                                      <span className="line-through text-[10px] ml-1">{formatPrice(item.price)}</span>
-                                    )}
-                                    {item.selling_price > item.price && (
-                                      <Badge variant="secondary" className="text-[9px] px-1 py-0 ml-1">+{formatPrice(item.selling_price - item.price)}</Badge>
-                                    )}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          );})}
-                        </div>
-
-                        <div className="space-y-4 pb-1">
-                          <div className="space-y-1.5">
-                            <p className="text-xs font-medium text-muted-foreground">Customer</p>
-                            <div className="relative">
-                              <Input
-                                ref={customerSearchRef}
-                                placeholder="Search phone, name, or TIN..."
-                                value={customerPhone}
-                                onChange={(e) => searchCustomer(e.target.value)}
-                                onFocus={() => customerSearchResults.length > 0 && setShowCustomerDropdown(true)}
-                                onBlur={() => setTimeout(() => setShowCustomerDropdown(false), 200)}
-                                className="h-8 text-sm"
-                              />
-                              {showCustomerDropdown && (
-                                <div className="absolute top-full z-50 mt-1 w-full rounded-md border bg-popover shadow-lg max-h-48 overflow-y-auto">
-                                  {customerSearchResults.map((c: any) => (
-                                    <button
-                                      key={`${c.source}-${c.id}`}
-                                      className="w-full px-3 py-1.5 text-left text-sm hover:bg-muted flex items-center gap-2"
-                                      onMouseDown={() => selectCustomer(c)}
-                                    >
-                                      <Badge variant={c.source === "registered" ? "default" : "outline"} className="text-[10px] px-1 py-0 shrink-0">
-                                        {c.source === "registered" ? "Reg" : "Guest"}
-                                      </Badge>
-                                      <span className="truncate">{c.full_name || "—"}</span>
-                                      <span className="text-muted-foreground text-xs ml-auto shrink-0">{c.phone || c.email || ""}</span>
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                              {selectedCustomer && (
-                                <Button variant="ghost" size="icon" className="absolute right-1 top-1/2 h-5 w-5 -translate-y-1/2" onClick={clearCustomer}><X className="h-3 w-3" /></Button>
-                              )}
-                            </div>
-                            <div className="grid grid-cols-2 gap-1.5">
-                              <Input placeholder="Name" value={customerName} onChange={(e) => setCustomerName(e.target.value)} className="h-8 text-sm" disabled={!!selectedCustomer} />
-                              <Input placeholder="Email" value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} className="h-8 text-sm" disabled={!!selectedCustomer} />
-                              <Input placeholder="Address" value={customerAddress} onChange={(e) => setCustomerAddress(e.target.value)} className="h-8 text-sm" disabled={!!selectedCustomer} />
-                              <Input placeholder="TIN (optional)" value={customerTin} onChange={(e) => setCustomerTin(e.target.value)} className="h-8 text-sm" disabled={!!selectedCustomer} />
-                            </div>
-                            {selectedCustomer && <p className="text-[11px] text-green-600">✓ {selectedCustomer.source === "registered" ? "Registered" : "Guest"} customer</p>}
-                            {!selectedCustomer && customerPhone.length >= 6 && <p className="text-[11px] text-muted-foreground">New — auto-saved on checkout</p>}
-                          </div>
-
-                          <Input placeholder="Sale note (optional)" className="h-8 text-sm" value={customerNote} onChange={(e) => setCustomerNote(e.target.value)} />
-
-                          <div className="space-y-1.5 rounded-md border bg-muted/30 p-2">
-                            <div className="flex items-center gap-2">
-                              <Percent className="h-3.5 w-3.5 text-muted-foreground" />
-                              <p className="text-xs font-medium">Discount</p>
-                            </div>
-                            <div className="flex gap-1.5">
-                              <Select value={discountType} onValueChange={(v) => { setDiscountType(v as any); setDiscountValue(""); }}>
-                                <SelectTrigger className="h-8 w-24 text-xs">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="none">None</SelectItem>
-                                  <SelectItem value="percent">%</SelectItem>
-                                  <SelectItem value="amount">Amt</SelectItem>
-                                </SelectContent>
-                              </Select>
-                              {discountType !== "none" && (
-                                <Input
-                                  type="number"
-                                  placeholder={discountType === "percent" ? "%" : "RWF"}
-                                  value={discountValue}
-                                  onChange={(e) => setDiscountValue(e.target.value)}
-                                  className="h-8 flex-1 text-sm"
-                                  min={0}
-                                  max={discountType === "percent" ? 100 : subtotal}
-                                />
-                              )}
-                            </div>
-                            {discountAmount > 0 && (
-                              <p className="text-[11px] text-red-600">-{formatPrice(discountAmount)}</p>
-                            )}
-                          </div>
-
-                          {/* Voucher Code */}
-                          <div className="space-y-1.5 rounded-md border bg-muted/30 p-2">
-                            <div className="flex items-center gap-2">
-                              <Gift className="h-3.5 w-3.5 text-muted-foreground" />
-                              <p className="text-xs font-medium">Gift Voucher</p>
-                            </div>
-                            {voucherData ? (
-                              <div className="flex items-center justify-between p-2 rounded-md bg-primary/5 border border-primary/20">
-                                <div className="text-sm">
-                                  <span className="font-mono font-bold">{voucherData.code}</span>
-                                  <Badge variant="secondary" className="ml-2 text-xs">-{formatPrice(voucherDiscount)}</Badge>
-                                </div>
-                                <Button type="button" variant="ghost" size="sm" onClick={removeVoucher}>
-                                  <X className="h-4 w-4" />
-                                </Button>
-                              </div>
-                            ) : (
-                              <div className="flex gap-2">
-                                <Input
-                                  placeholder="Enter voucher code"
-                                  value={voucherCode}
-                                  onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
-                                  className="font-mono text-sm h-8"
-                                />
-                                <Button type="button" variant="outline" size="sm" onClick={applyVoucher} disabled={voucherLoading}>
-                                  {voucherLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
-                                </Button>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* VAT included in price — no toggle */}
-
-                          {!isFullyPaidByVoucher && (
-                            <>
-                              <div className="flex items-center justify-between rounded-md border bg-muted/30 p-2">
-                                <div className="flex items-center gap-2">
-                                  <Clock className="h-4 w-4 text-muted-foreground" />
-                                  <div>
-                                    <p className="text-xs font-medium">Sell on Credit</p>
-                                    {!creditEligible && isCredit && (
-                                      <p className="text-[10px] text-destructive">Requires registered customer or name + phone</p>
-                                    )}
-                                  </div>
-                                </div>
-                                <Switch checked={isCredit} onCheckedChange={(v) => { setIsCredit(v); if (!v) setAmountPaid(""); }} />
-                              </div>
-
-                              {isCredit && (
-                                <div className="space-y-2 rounded-md border bg-muted/30 p-2">
-                                  <p className="text-xs font-medium text-muted-foreground">Amount Paid Now (optional)</p>
-                                  <Input type="number" placeholder="0" value={amountPaid} onChange={(e) => setAmountPaid(e.target.value)} className="h-8 text-sm" min={0} max={total} />
-                                  {amountPaid && Number(amountPaid) > 0 && (
-                                    <p className="text-xs text-muted-foreground">Balance remaining: {formatPrice(total - Number(amountPaid))}</p>
-                                  )}
-                                </div>
-                              )}
-
-                              {(!isCredit || (isCredit && amountPaid && Number(amountPaid) > 0)) && (
-                                <div>
-                                  <p className="mb-2 text-xs font-medium text-muted-foreground">Payment Method</p>
-                                  <RadioGroup value={paymentMethod} onValueChange={(v) => setPaymentMethod(v as PaymentMethod)} className="grid grid-cols-2 gap-2">
-                                    {paymentMethods.map((pm) => (
-                                      <label key={pm.value} className={`flex items-center gap-2 rounded-md border p-2.5 text-sm transition-colors cursor-pointer ${paymentMethod === pm.value ? "border-primary bg-primary/5" : "border-border hover:border-primary/50"}`}>
-                                        <RadioGroupItem value={pm.value} className="sr-only" />
-                                        {pm.icon}
-                                        <span className="font-medium">{pm.label}</span>
-                                      </label>
-                                    ))}
-                                  </RadioGroup>
-                                </div>
-                              )}
-                            </>
-                          )}
-
-                          {isFullyPaidByVoucher && (
-                            <div className="flex items-center gap-3 p-3 rounded-lg border border-primary bg-primary/5">
-                              <Gift className="h-5 w-5 text-primary" />
-                              <div>
-                                <span className="font-medium text-sm">Paid by Gift Voucher</span>
-                                <p className="text-xs text-muted-foreground">Voucher covers the full amount</p>
-                              </div>
-                            </div>
-                          )}
-
-                          <Separator />
-                          <div className="space-y-1 text-sm">
-                            <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span>{formatPrice(subtotal)}</span></div>
-                            {discountAmount > 0 && (
-                              <div className="flex justify-between text-red-600"><span>Discount{discountType === "percent" ? ` (${discountValue}%)` : ""}</span><span>-{formatPrice(discountAmount)}</span></div>
-                            )}
-                            {taxAmount > 0 && (
-                              <div className="flex justify-between text-xs text-muted-foreground"><span>VAT incl. ({Math.round(vatRate * 100)}%)</span><span>{formatPrice(taxAmount)}</span></div>
-                            )}
-                            {voucherDiscount > 0 && (
-                              <div className="flex justify-between text-green-600"><span>Voucher</span><span>-{formatPrice(voucherDiscount)}</span></div>
-                            )}
-                            <Separator />
-                            <div className="flex justify-between pt-1 text-lg font-medium"><span>Total</span><span className="tabular-nums">{formatPrice(Math.max(0, total))}</span></div>
-                          </div>
-
-                          <Button className="h-12 w-full text-base" onClick={handleCheckout} disabled={submitting || !stockReady || (isCredit && !creditEligible)} variant={isCredit ? "secondary" : "default"}>
-                            {submitting ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing...</>) : isFullyPaidByVoucher ? `Pay with Voucher` : isCredit ? `Sell on Credit — ${formatPrice(total)}` : `Complete Sale — ${formatPrice(total)}`}
-                          </Button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </Scroller>
-              </CardContent>
-            </Card>
-          </Panel>
-        </Group>
-
+      <div className={cn("print:hidden", !compact && "h-[calc(100dvh-6.5rem)]")}>
+        {compact ? (showCheckout && cart.length > 0 ? checkoutPane : productsPane) : (
+          <ResizablePanelGroup direction="horizontal" className="h-full min-h-0 min-w-0">
+            <ResizablePanel defaultSize={60} minSize={35}>{productsPane}</ResizablePanel>
+            <ResizableHandle withHandle />
+            <ResizablePanel defaultSize={40} minSize={30}>{checkoutPane}</ResizablePanel>
+          </ResizablePanelGroup>
+        )}
       </div>
+      {compact && !showCheckout && cart.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-3 pt-2 print:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.5rem)" }}>
+          <Button className="h-14 w-full justify-between px-5 text-base" onClick={() => { setShowCheckout(true); window.scrollTo(0, 0); }}>
+            <span className="tabular-nums">{itemCount} item{itemCount === 1 ? "" : "s"} · {formatPrice(Math.max(0, total))}</span>
+            <span>Checkout</span>
+          </Button>
+        </div>
+      )}
 
       {/* Variant Picker Dialog — multi-select */}
       <Dialog
@@ -1507,14 +1696,14 @@ export default function POS() {
                     {receiptOrder.customer_name && <div className="flex justify-between"><span className="text-muted-foreground">Customer</span><span>{receiptOrder.customer_name}</span></div>}
                     {receiptOrder.customer_phone && <div className="flex justify-between"><span className="text-muted-foreground">Phone</span><span>{receiptOrder.customer_phone}</span></div>}
                     {receiptOrder.served_by_name && <div className="flex justify-between"><span className="text-muted-foreground">Served by</span><span>{receiptOrder.served_by_name}</span></div>}
-                    <div className="flex justify-between"><span className="text-muted-foreground">Payment</span><span className="capitalize">{receiptOrder.payment_status === "unpaid" ? "Credit (Unpaid)" : receiptOrder.payment_status === "partial" ? "Partial Payment" : receiptOrder.payment_method.replace("_", " ")}</span></div>
+                    <div className="flex justify-between"><span className="text-muted-foreground">Payment</span><span className="text-right">{receiptOrder.payment_status === "unpaid" ? "Credit (Unpaid)" : receiptOrder.payment_status === "partial" ? "Partial Payment" : salePaymentLabel(receiptOrder)}</span></div>
                     {(receiptOrder.payment_status === "unpaid" || receiptOrder.payment_status === "partial") && <Badge variant="secondary" className="mt-1">CREDIT SALE</Badge>}
                   </div>
 
                   <Separator />
                   <div className="space-y-2 text-sm">
                     {receiptOrder.items.map((item) => (
-                      <div key={item.product_id} className="flex justify-between">
+                      <div key={cartKey(item.product_id, item.variant_id)} className="flex justify-between">
                         <span>
                           {item.name} × {item.quantity}
                           {item.selling_price < item.price && (
@@ -1536,6 +1725,10 @@ export default function POS() {
                     {(receiptOrder.payment_status === "unpaid" || receiptOrder.payment_status === "partial") && <div className="flex justify-between text-destructive font-medium"><span>Balance Due</span><span>{formatPrice(receiptOrder.total - (receiptOrder.amount_paid || 0))}</span></div>}
                   </div>
 
+                  {changeDue(receiptOrder) > 0 && (
+                    <div className="flex justify-between rounded-md bg-green-100 px-3 py-2 font-semibold tabular-nums text-green-900"><span>Change to give</span><span>{formatPrice(changeDue(receiptOrder))}</span></div>
+                  )}
+
                   <Separator />
                   <p className="text-center text-xs text-muted-foreground">{receiptFooter || "Thank you for your purchase!"}</p>
                 </div>
@@ -1544,7 +1737,7 @@ export default function POS() {
               <div className="flex flex-wrap gap-2 pt-4 print:hidden">
                 <Button variant="outline" className="flex-1 min-w-[120px]" onClick={printReceipt}><Printer className="mr-2 h-4 w-4" /> Print</Button>
                 <Button variant="outline" className="flex-1 min-w-[120px]" onClick={downloadReceipt}><Download className="mr-2 h-4 w-4" /> Download</Button>
-                <Button className="flex-1 min-w-[120px]" onClick={() => { setReceiptOrder(null); searchRef.current?.focus(); }}>New Sale</Button>
+                <Button className="flex-1 min-w-[120px]" onClick={() => { setReceiptOrder(null); if (!compact) searchRef.current?.focus(); }}>New Sale</Button>
               </div>
             </div>
           )}
@@ -1568,6 +1761,28 @@ export default function POS() {
         orderTotal={sourcePrompt?.total ?? 0}
         customerId={sourcePrompt?.customerId}
         initialSource={sourcePrompt?.source ?? null}
+      />
+      <HeldSalesDialog
+        open={dialog === "held"}
+        onOpenChange={(o) => setDialog(o ? "held" : null)}
+        sales={heldSales}
+        busy={heldBusy || !stockReady}
+        onResume={resumeSale}
+        onDelete={deleteHeld}
+      />
+      <TodaySalesDialog
+        open={dialog === "today"}
+        onOpenChange={(o) => setDialog(o ? "today" : null)}
+        locationId={selectedLocation}
+        locationName={locationName}
+        onReceipt={openPastReceipt}
+      />
+      <CloseDayDialog
+        open={dialog === "close"}
+        onOpenChange={(o) => setDialog(o ? "close" : null)}
+        locationId={selectedLocation}
+        locationName={locationName}
+        heldCount={heldSales.length}
       />
     </>
   );

@@ -22,6 +22,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         select: () => query,
         eq: (key: string, value: unknown) => { filters[key] = value; return query; },
         in: () => query,
+        limit: () => query,
         order: () => query,
         single: () => Promise.resolve(result()),
         then: (resolve: (value: unknown) => unknown) => Promise.resolve(result()).then(resolve),
@@ -35,6 +36,8 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 let queryClient: QueryClient;
 beforeEach(() => {
+  sessionStorage.clear();
+  vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   mocks.stock = 3;
   mocks.writes.mockReset();
   mocks.rpc.mockReset().mockImplementation(async (name: string) => {
@@ -55,6 +58,7 @@ async function addTowel() {
   fireEvent.click(product);
   await screen.findByLabelText("Quantity");
   fireEvent.click(screen.getByRole("button", { name: "Add to Sale" }));
+  fireEvent.click(await screen.findByRole("button", { name: /Checkout/ }));
   return screen.findByRole("button", { name: /Complete Sale/ });
 }
 

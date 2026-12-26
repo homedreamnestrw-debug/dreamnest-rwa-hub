@@ -8,6 +8,7 @@ import { MapPin, Phone, Mail, User, StickyNote, Package, MessageCircle, Truck, M
 import { loadStaffNames } from "@/lib/staffNames";
 import { useBranchName } from "@/components/admin/BranchFilter";
 import { OrderSourceDialog, sourceLabel } from "@/components/admin/orders/OrderSourcePicker";
+import { loadSalePayments, paymentsLabel, type SalePayment } from "@/lib/pos";
 import { CancellationDialog } from "@/components/admin/CancellationDialog";
 
 interface OrderDetailDialogProps {
@@ -27,6 +28,7 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
   const [showCancel, setShowCancel] = useState(false);
   const [referrer, setReferrer] = useState<{ user_id: string; full_name: string | null } | null>(null);
   const [reload, setReload] = useState(0);
+  const [salePayments, setSalePayments] = useState<SalePayment[] | null>(null);
 
   useEffect(() => {
     if (!orderId || !open) return;
@@ -46,6 +48,10 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
       setLoading(false);
     });
     loadStaffNames().then(setStaffNames);
+    let current = true;
+    setSalePayments(null);
+    loadSalePayments(orderId).then((payments) => { if (current) setSalePayments(payments); });
+    return () => { current = false; };
   }, [orderId, open, reload]);
 
   const formatRWF = (n: number) =>
@@ -75,7 +81,10 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
               <Badge variant="outline" className="capitalize">{order.payment_status}</Badge>
               <Badge variant="secondary" className="capitalize">{order.channel}</Badge>
               {order.payment_method && (
-                <Badge variant="secondary" className="capitalize">{order.payment_method.replace("_", " ")}</Badge>
+                <Badge variant="secondary" className="capitalize">{salePayments ? paymentsLabel(salePayments) : order.payment_method.replace("_", " ")}</Badge>
+              )}
+              {salePayments?.find((p) => p.reference) && (
+                <Badge variant="outline">Ref {salePayments.find((p) => p.reference)?.reference}</Badge>
               )}
               {order.delivery_method && (
                 <Badge variant="outline" className="capitalize gap-1">

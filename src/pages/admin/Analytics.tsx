@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { posTable } from "@/lib/pos";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -21,6 +22,8 @@ const COLORS = ["hsl(25, 35%, 28%)", "hsl(40, 50%, 72%)", "hsl(32, 25%, 65%)", "
 type OrderRow = {
   id: string; created_at: string; channel: string; status: string;
   payment_method: string | null; total: number; customer_id: string | null;
+  /** Set when a POS sale was paid with more than one method. */
+  split_payments?: { payment_method: string; amount: number }[];
 };
 type ItemRow = {
   order_id: string; product_id: string | null; quantity: number; total: number; unit_price: number;
@@ -80,7 +83,12 @@ export default function Analytics() {
             .in("order_id", ids).limit(10000);
           it = (data as any) || [];
         }
-        return { o: (o as any) || [], it };
+        const splits: Record<string, { payment_method: string; amount: number }[]> = {};
+        const { data: paid } = await posTable("pos_sale_payments").select("order_id, payment_method, amount")
+          .gte("created_at", from.toISOString()).lte("created_at", to.toISOString()).limit(5000);
+        (paid || []).forEach((p: any) => { (splits[p.order_id] ??= []).push(p); });
+        const withSplits = ((o as any[]) || []).map((r) => (splits[r.id]?.length > 1 ? { ...r, split_payments: splits[r.id] } : r));
+        return { o: withSplits, it };
       };
       const [cur, prev] = await Promise.all([
         fetchRange(range.from, range.to),
@@ -250,7 +258,10 @@ export default function Analytics() {
 
   const paymentData = useMemo(() => {
     const m: Record<string, number> = {};
-    validOrders.forEach((o) => { if (o.payment_method) m[o.payment_method] = (m[o.payment_method] || 0) + (o.total || 0); });
+    validOrders.forEach((o) => {
+      if (o.split_payments) o.split_payments.forEach((p) => { m[p.payment_method] = (m[p.payment_method] || 0) + Number(p.amount); });
+      else if (o.payment_method) m[o.payment_method] = (m[o.payment_method] || 0) + (o.total || 0);
+    });
     return Object.entries(m).map(([name, value]) => ({ name, value }));
   }, [validOrders]);
 
