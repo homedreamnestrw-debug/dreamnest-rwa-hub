@@ -17,6 +17,7 @@ import {
   addMember, cancelInvite, initials, inviteMessage, jobOf, JOBS, JOB_KEYS, loadStaffHistory, loadTeam, memberName, removeMember, setPaused, sortTeam, updateMember,
   type JobKey, type TeamMember,
 } from "@/lib/staffTeam";
+import { loadLimits, saveLimit } from "@/lib/discountLimit";
 import { cn } from "@/lib/utils";
 
 const JOB_STYLE: Record<JobKey, string> = {
@@ -56,7 +57,11 @@ function Choice({ on, onClick, children, className }: { on: boolean; onClick: ()
   );
 }
 
-function PersonForm({ member, isMe, onDone }: { member?: TeamMember; isMe?: boolean; onDone: (invited?: string) => void }) {
+const LIMITS = [0, 5, 10, 20];
+const limitLabel = (max: number | null) => (max === null ? "No limit" : max === 0 ? "None" : `${max}%`);
+
+/** limit: undefined while the database does not have discount limits yet. */
+function PersonForm({ member, isMe, limit, onDone }: { member?: TeamMember; isMe?: boolean; limit?: number | null; onDone: (invited?: string) => void }) {
   const { data: locations = [] } = useLocations();
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
@@ -64,6 +69,9 @@ function PersonForm({ member, isMe, onDone }: { member?: TeamMember; isMe?: bool
   const [phone, setPhone] = useState(member?.phone ?? "");
   const [job, setJob] = useState<JobKey>(member ? jobOf(member.roles) : "sales");
   const [branch, setBranch] = useState<string | null>(member?.location_id ?? null);
+  const [maxDiscount, setMaxDiscount] = useState<number | null>(limit ?? null);
+  const askLimit = limit !== undefined && JOBS[job].roles.includes("staff");
+  const limits = [...new Set([...LIMITS, ...(limit != null ? [limit] : [])])].sort((a, b) => a - b);
   // A closed branch is not in the list, but stays visible for someone who still has it.
   const branches = [{ id: null as string | null, name: "All branches" }, ...locations,
     ...(member?.location_id && !locations.some((l) => l.id === member.location_id) ? [{ id: member.location_id, name: "Closed branch" }] : [])];
@@ -71,8 +79,16 @@ function PersonForm({ member, isMe, onDone }: { member?: TeamMember; isMe?: bool
   const save = useMutation({
     mutationFn: async () => {
       const location = job === "admin" ? null : branch;
-      if (member) { await updateMember(member.user_id!, JOBS[job].roles, location, name, phone); return "saved" as const; }
-      return addMember(email, JOBS[job].roles, location);
+      if (member) {
+        await updateMember(member.user_id!, JOBS[job].roles, location, name, phone);
+        if (askLimit && maxDiscount !== limit) await saveLimit(member.email, maxDiscount);
+        return "saved" as const;
+      }
+      const result = await addMember(email, JOBS[job].roles, location);
+      if (askLimit) {
+        await saveLimit(email, maxDiscount).catch(() => toast.error("Added, but the largest discount was not saved. Open the person and choose it again."));
+      }
+      return result;
     },
     onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["staff"] });
@@ -118,6 +134,15 @@ function PersonForm({ member, isMe, onDone }: { member?: TeamMember; isMe?: bool
           </div>
         </div>
       )}
+      {askLimit && (
+        <div role="radiogroup" aria-label="Largest discount they can give" className="space-y-2">
+          <p className="text-sm font-medium">Largest discount they can give</p>
+          <div className="flex flex-wrap gap-2">
+            {[...limits, null].map((max) => <Choice key={limitLabel(max)} on={maxDiscount === max} onClick={() => setMaxDiscount(max)} className="px-3 py-2">{limitLabel(max)}</Choice>)}
+          </div>
+          <p className="text-xs text-muted-foreground">{maxDiscount === null ? "They can sell at any price without asking." : "Above this, an admin has to approve the sale."}</p>
+        </div>
+      )}
       <Button type="submit" className="w-full" disabled={save.isPending || (!member && !email.trim())}>
         {save.isPending ? "Saving..." : member ? "Save" : "Add to the team"}
       </Button>
@@ -145,8 +170,8 @@ function InviteActions({ email }: { email: string }) {
 
 type Ask = { kind: "remove" | "pause" | "cancel"; member: TeamMember };
 
-function PersonDetails({ member, isMe, branch, onEdit, onAsk }: {
-  member: TeamMember; isMe: boolean; branch: string; onEdit: () => void; onAsk: (ask: Ask) => void;
+function PersonDetails({ member, isMe, branch, limit, onEdit, onAsk }: {
+  member: TeamMember; isMe: boolean; branch: string; limit?: number | null; onEdit: () => void; onAsk: (ask: Ask) => void;
 }) {
   const queryClient = useQueryClient();
   const job = JOBS[jobOf(member.roles)];
@@ -159,6 +184,10 @@ function PersonDetails({ member, isMe, branch, onEdit, onAsk }: {
     onError: (e: Error) => toast.error(e.message),
   });
   const onTeam = !!member.user_id;
+  const discount = limit === undefined || !job.roles.includes("staff") ? null
+    : limit === null ? "Give any discount" : limit > 0 ? `Give discounts up to ${limit}%` : "Give discounts";
+  const can = discount && limit !== 0 ? [job.can[0], discount, ...job.can.slice(1)] : job.can;
+  const cannot = discount && limit === 0 ? [discount, ...job.cannot] : job.cannot;
 
   return (
     <div className="space-y-4">
@@ -189,14 +218,14 @@ function PersonDetails({ member, isMe, branch, onEdit, onAsk }: {
       <div>
         <h3 className="mb-1 text-sm font-medium text-muted-foreground">Can do</h3>
         <ul className="divide-y text-sm">
-          {job.can.map((t) => <li key={t} className="flex gap-2 py-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-green-700" />{t}</li>)}
+          {can.map((t) => <li key={t} className="flex gap-2 py-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-green-700" />{t}</li>)}
         </ul>
       </div>
-      {job.cannot.length > 0 && (
+      {cannot.length > 0 && (
         <div>
           <h3 className="mb-1 text-sm font-medium text-muted-foreground">Cannot do</h3>
           <ul className="divide-y text-sm">
-            {job.cannot.map((t) => <li key={t} className="flex gap-2 py-2"><X className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />{t}</li>)}
+            {cannot.map((t) => <li key={t} className="flex gap-2 py-2"><X className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />{t}</li>)}
             {member.location_id && <li className="flex gap-2 py-2"><X className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />Change the stock count of another branch</li>}
           </ul>
         </div>
@@ -248,6 +277,8 @@ export default function Staff() {
   const [ask, setAsk] = useState<Ask | null>(null);
 
   const { data, isLoading, error } = useQuery({ queryKey: ["staff", "team"], queryFn: loadTeam, retry: false });
+  const { data: limits } = useQuery({ queryKey: ["staff", "limits"], queryFn: loadLimits, retry: false });
+  const limitOf = (m: TeamMember) => limits && (limits.get(m.user_id ?? m.email.toLowerCase()) ?? null);
   const team = useMemo(() => sortTeam(data ?? [], user?.id), [data, user?.id]);
   // On a wide screen someone is always open next to the list; on a phone only after a tap.
   const current = team.find((m) => keyOf(m) === selected) ?? (narrow ? undefined : team[0]);
@@ -267,7 +298,7 @@ export default function Staff() {
   });
 
   const details = current && (
-    <PersonDetails key={keyOf(current)} member={current} isMe={isMe(current)} branch={branchOf(current)} onEdit={() => setDialog("edit")} onAsk={setAsk} />
+    <PersonDetails key={keyOf(current)} member={current} isMe={isMe(current)} branch={branchOf(current)} limit={limitOf(current)} onEdit={() => setDialog("edit")} onAsk={setAsk} />
   );
 
   return (
@@ -320,8 +351,8 @@ export default function Staff() {
           </DialogHeader>
           {dialog === "history" && <StaffHistory />}
           {dialog === "add" && (invited ? <InviteActions email={invited} />
-            : <PersonForm onDone={(email) => { if (email) setInvited(email); else setDialog(null); }} />)}
-          {dialog === "edit" && current && <PersonForm member={current} isMe={isMe(current)} onDone={() => setDialog(null)} />}
+            : <PersonForm limit={limits && 10} onDone={(email) => { if (email) setInvited(email); else setDialog(null); }} />)}
+          {dialog === "edit" && current && <PersonForm member={current} isMe={isMe(current)} limit={limitOf(current)} onDone={() => setDialog(null)} />}
         </DialogContent>
       </Dialog>
 

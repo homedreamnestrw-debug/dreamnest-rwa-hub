@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Search, CheckCircle2, XCircle, Eye, Clock, ShieldCheck } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
+import { DiscountRequests } from "@/components/admin/DiscountRequests";
 import { OrderDetailDialog } from "@/components/admin/OrderDetailDialog";
 import { autoCreateReceiptForOrder } from "@/lib/receiptUtils";
 import { sendCancellationEmail } from "@/lib/cancellationEmail";
@@ -145,6 +146,8 @@ export default function Finance() {
           {orders.length} pending
         </Badge>
       </div>
+
+      <DiscountRequests />
 
       <div className="relative max-w-sm">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />

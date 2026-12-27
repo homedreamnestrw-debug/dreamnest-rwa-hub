@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import POS from "./POS";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), writes: vi.fn(), stock: 3 }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), writes: vi.fn(), stock: 3, request: null as Record<string, unknown> | null }));
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({ user: { id: "seller", email: "test@example.invalid" }, isBranchLocked: false, assignedLocationId: null }),
 }));
@@ -25,6 +25,7 @@ vi.mock("@/integrations/supabase/client", () => ({
         limit: () => query,
         order: () => query,
         single: () => Promise.resolve(result()),
+        maybeSingle: () => Promise.resolve({ data: table === "pos_discount_requests" ? mocks.request : null, error: null }),
         then: (resolve: (value: unknown) => unknown) => Promise.resolve(result()).then(resolve),
         insert: mocks.writes,
         delete: mocks.writes,
@@ -39,6 +40,7 @@ beforeEach(() => {
   sessionStorage.clear();
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   mocks.stock = 3;
+  mocks.request = null;
   mocks.writes.mockReset();
   mocks.rpc.mockReset().mockImplementation(async (name: string) => {
     if (name === "complete_pos_sale") {
@@ -86,5 +88,33 @@ describe("POS checkout interaction", () => {
     fireEvent.click(retry);
     await waitFor(() => expect(mocks.rpc.mock.calls.filter(([name]) => name === "complete_pos_sale")).toHaveLength(2));
     expect(mocks.writes).not.toHaveBeenCalled();
+  });
+
+  it("stops a discount above the seller's limit until an admin approves it", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => ({
+      data: name === "my_discount_limit" ? 10 : name === "request_pos_discount" ? "request"
+        : name === "complete_pos_sale" ? [{ id: "order", order_number: 203 }] : [{ business_name: "DreamNest", vat_percentage: 18 }],
+      error: null,
+    }));
+    const complete = await addTowel();
+    const setPrice = (value: string) => {
+      fireEvent.click(screen.getByRole("button", { name: /each/ }));
+      const field = screen.getByLabelText("Unit price of Test towel");
+      fireEvent.change(field, { target: { value } });
+      fireEvent.blur(field);
+    };
+    setPrice("900");
+    expect(complete).toBeEnabled();
+    setPrice("700");
+    expect(screen.getByText(/30% below the normal price. You can give up to 10%/)).toBeInTheDocument();
+    expect(complete).toBeDisabled();
+
+    mocks.request = { id: "request", location_id: "main", net_total: 700, status: "approved", decided_name: "Boss", items: [{ product_id: "product", variant_id: null, quantity: 1 }] };
+    fireEvent.click(screen.getByRole("button", { name: "Ask an admin" }));
+    await screen.findByText(/Boss approved this discount/);
+    expect(mocks.rpc).toHaveBeenCalledWith("request_pos_discount", expect.objectContaining({ p_location: "main", p_net: 700 }));
+    expect(complete).toBeEnabled();
+    setPrice("600"); // lower than what was approved
+    expect(complete).toBeDisabled();
   });
 });

@@ -1,6 +1,7 @@
 /** Rules and data for the admin Dashboard: what happened today and what is waiting for someone. */
 import { endOfDay, format, startOfDay, subDays } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
+import { waitingSince } from "@/lib/discountLimit";
 import { fetchAll } from "@/lib/fetchAll";
 import { posTable } from "@/lib/pos";
 import { isMissingTable } from "@/lib/salesReportData";
@@ -140,6 +141,11 @@ export async function loadMenuCounts(): Promise<Record<string, number>> {
     ["/admin/messages", supabase.from("contact_submissions").select("id", { count: "exact", head: true }).eq("is_read", false)],
     ["/admin/reviews", supabase.from("reviews").select("id", { count: "exact", head: true }).eq("is_approved", false)],
   ];
-  const counts = await Promise.all(pages.map(async ([url, query]) => [url, (await query).count ?? 0] as const));
-  return Object.fromEntries(counts);
+  // Only an admin sees requests of others, and only an admin sees this page in the menu.
+  const discounts = (supabase.from as any)("pos_discount_requests").select("id", { count: "exact", head: true })
+    .eq("status", "pending").gte("created_at", waitingSince()) as PromiseLike<{ count: number | null }>;
+  const [waiting, ...counts] = await Promise.all([discounts, ...pages.map(([, query]) => query)]);
+  const result = Object.fromEntries(pages.map(([url], i) => [url, counts[i].count ?? 0]));
+  result["/admin/finance"] += waiting.count ?? 0;
+  return result;
 }
