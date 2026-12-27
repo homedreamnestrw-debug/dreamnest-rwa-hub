@@ -34,7 +34,7 @@ export function AdminLayout() {
             </div>
           </header>
 
-          <main className="flex-1 overflow-auto scroll-touch bg-background p-3 sm:p-6 safe-x safe-bottom min-w-0">
+          <main className="flex-1 overflow-auto scroll-touch bg-background px-[max(0.75rem,env(safe-area-inset-left),env(safe-area-inset-right))] py-3 sm:p-6 safe-bottom min-w-0">
             <Outlet />
           </main>
         </div>

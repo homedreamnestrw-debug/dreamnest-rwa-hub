@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { fetchAll } from "@/lib/fetchAll";
-import { isShopEntry, kigaliToday, nextDue, plusDays, daysBetween, type CalendarItem, type CalendarRows } from "./agenda";
+import { isDaysOff, isShopEntry, kigaliToday, nextDue, plusDays, daysBetween, type CalendarItem, type CalendarRows } from "./agenda";
 import type { CalendarEvent, CalendarTask } from "./types";
 
 export interface StaffMember { user_id: string; full_name: string }
@@ -163,7 +163,7 @@ export function useCalendarActions() {
   const canEdit = (item: CalendarItem) => !isShopEntry(item) && (isAdmin || (!item.event?.is_system && mine(item)));
   const canDelete = (item: CalendarItem) => canEdit(item) && (isAdmin || (item.event ?? item.task)?.created_by === user?.id);
   /** Same people as calendar_set_done() in the database. */
-  const canTick = (item: CalendarItem) => !item.planned && item.kind !== "holiday"
+  const canTick = (item: CalendarItem) => !item.planned && item.kind !== "holiday" && !isDaysOff(item)
     && (isAdmin || mine(item) || item.forTeam || ["purchase_order", "product"].includes((isShopEntry(item) && item.event?.linked_entity_type) || ""));
   const canMove = (item: CalendarItem) => canEdit(item) && !item.planned && !item.done;
 

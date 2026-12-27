@@ -1584,7 +1584,7 @@ export default function POS() {
 
   return (
     <>
-      <div className={cn("print:hidden", !compact && "h-[calc(100dvh-6.5rem)]")}>
+      <div className={cn("print:hidden", compact ? "max-sm:-mx-3" : "h-[calc(100dvh-6.5rem)]")}>
         {compact ? (showCheckout && cart.length > 0 ? checkoutPane : productsPane) : (
           <ResizablePanelGroup direction="horizontal" className="h-full min-h-0 min-w-0">
             <ResizablePanel defaultSize={60} minSize={35}>{productsPane}</ResizablePanel>

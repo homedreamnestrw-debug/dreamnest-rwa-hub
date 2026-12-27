@@ -120,6 +120,8 @@ export const undatedTasks = ({ tasks }: CalendarRows) =>
 
 const isLinked = (e: CalendarEvent) => e.is_system && !!e.linked_entity_type;
 export const isRestock = (i: CalendarItem) => !!i.event && isLinked(i.event) && i.event.linked_entity_type === "product";
+/** Approved days off of one person. They are changed on the Staff page or by the person, not on the calendar. */
+export const isDaysOff = (i: CalendarItem) => !!i.event && isLinked(i.event) && i.event.linked_entity_type === "staff_days_off";
 /** Made by the shop system for one invoice, delivery or product. It follows that record. */
 export const isShopEntry = (i: CalendarItem) => !!i.event && isLinked(i.event);
 

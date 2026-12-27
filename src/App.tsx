@@ -3,7 +3,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AuthProvider } from "@/contexts/AuthContext";
+import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import ScrollToTop from "@/components/ScrollToTop";
@@ -32,6 +32,7 @@ import Unsubscribe from "./pages/Unsubscribe";
 import Catalogue from "./pages/Catalogue";
 
 // Admin pages
+import StaffHome from "./pages/admin/StaffHome";
 import Dashboard from "./pages/admin/Dashboard";
 import Orders from "./pages/admin/Orders";
 import Customers from "./pages/admin/Customers";
@@ -58,6 +59,9 @@ import Campaigns from "./pages/admin/Campaigns";
 import { Navigate } from "react-router-dom";
 
 const queryClient = new QueryClient();
+
+/** /admin opens the POS for an admin, as before, and the home page for the rest of the team. */
+const AdminStart = () => (useAuth().isAdmin ? <POS /> : <Navigate to="/admin/home" replace />);
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -111,7 +115,8 @@ const App = () => (
                 </ProtectedRoute>
               }
             >
-              <Route index element={<ProtectedRoute requiredRole="sales"><POS /></ProtectedRoute>} />
+              <Route index element={<AdminStart />} />
+              <Route path="home" element={<StaffHome />} />
               <Route path="pos" element={<ProtectedRoute requiredRole="sales"><POS /></ProtectedRoute>} />
               <Route path="orders" element={<ProtectedRoute requiredRole="sales"><Orders /></ProtectedRoute>} />
               <Route path="customers" element={<ProtectedRoute requiredRole="sales"><Customers /></ProtectedRoute>} />
