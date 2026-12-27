@@ -29,9 +29,10 @@ const greeting = (now: Date) => {
   return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 };
 
+/** The same sales as staff_results in the database counts for the Staff page. */
 async function countMySales(user: string): Promise<number> {
   const { count, error } = await supabase.from("orders").select("id", { count: "exact", head: true })
-    .eq("served_by", user).eq("channel", "in_store").neq("status", "cancelled").gte("created_at", kigaliDayStart().toISOString());
+    .eq("served_by", user).neq("channel", "online").neq("status", "cancelled").neq("payment_status", "refunded").gte("created_at", kigaliDayStart().toISOString());
   if (error) throw error;
   return count ?? 0;
 }
