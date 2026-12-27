@@ -40,7 +40,8 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
-type Visibility = "admin" | "staff" | "both" | "stockPlus";
+/** "sales" pages hold orders and customers, which someone who is only a stock manager cannot open. */
+type Visibility = "admin" | "sales" | "both" | "stockPlus";
 
 type NavItem = {
   title: string;
@@ -54,15 +55,15 @@ const homeItems: NavItem[] = [
 ];
 
 const studioItems: NavItem[] = [
-  { title: "Creative Studio", url: "/admin/creative-studio", icon: Sparkles, visibility: "both" },
+  { title: "Creative Studio", url: "/admin/creative-studio", icon: Sparkles, visibility: "sales" },
 ];
 
 const salesItems: NavItem[] = [
-  { title: "POS Terminal", url: "/admin/pos", icon: Monitor, visibility: "both" },
-  { title: "Orders", url: "/admin/orders", icon: ShoppingCart, visibility: "both" },
-  { title: "WhatsApp Orders", url: "/admin/whatsapp-orders", icon: MessageCircle, visibility: "both" },
-  { title: "Invoices", url: "/admin/invoices", icon: FileText, visibility: "both" },
-  { title: "Gift Vouchers", url: "/admin/gift-vouchers", icon: Gift, visibility: "both" },
+  { title: "POS Terminal", url: "/admin/pos", icon: Monitor, visibility: "sales" },
+  { title: "Orders", url: "/admin/orders", icon: ShoppingCart, visibility: "sales" },
+  { title: "WhatsApp Orders", url: "/admin/whatsapp-orders", icon: MessageCircle, visibility: "sales" },
+  { title: "Invoices", url: "/admin/invoices", icon: FileText, visibility: "sales" },
+  { title: "Gift Vouchers", url: "/admin/gift-vouchers", icon: Gift, visibility: "sales" },
 ];
 
 const catalogItems: NavItem[] = [
@@ -70,9 +71,9 @@ const catalogItems: NavItem[] = [
 ];
 
 const peopleItems: NavItem[] = [
-  { title: "Customers", url: "/admin/customers", icon: Users, visibility: "both" },
-  { title: "Messages", url: "/admin/messages", icon: MessageSquare, visibility: "both" },
-  { title: "Reviews", url: "/admin/reviews", icon: Star, visibility: "both" },
+  { title: "Customers", url: "/admin/customers", icon: Users, visibility: "sales" },
+  { title: "Messages", url: "/admin/messages", icon: MessageSquare, visibility: "sales" },
+  { title: "Reviews", url: "/admin/reviews", icon: Star, visibility: "sales" },
   { title: "Campaigns", url: "/admin/campaigns", icon: Megaphone, visibility: "admin" },
   { title: "Staff", url: "/admin/staff", icon: Users, visibility: "admin" },
 ];
@@ -94,14 +95,12 @@ const insightsItems: NavItem[] = [
 function VisibilityTag({ visibility }: { visibility: Visibility }) {
   const label =
     visibility === "admin" ? "Ad"
-    : visibility === "staff" ? "St"
+    : visibility === "both" ? "All"
     : visibility === "stockPlus" ? "Ad+SM"
     : "Ad+St";
   const cls =
     visibility === "admin"
       ? "bg-primary/15 text-primary"
-      : visibility === "staff"
-      ? "bg-accent/30 text-accent-foreground"
       : visibility === "stockPlus"
       ? "bg-primary/10 text-primary"
       : "bg-muted text-muted-foreground";
@@ -122,7 +121,7 @@ export function AdminSidebar({ calendarOverdueCount = 0 }: AdminSidebarProps) {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
   const location = useLocation();
-  const { signOut, isAdmin, canManageStock } = useAuth();
+  const { signOut, isAdmin, canSell, canManageStock } = useAuth();
 
   const { data: counts = {}, refetch } = useQuery({ queryKey: ["admin-menu-counts"], queryFn: loadMenuCounts, refetchInterval: 60_000 });
   // Work is often finished on the page just left, so count again on the next one.
@@ -142,6 +141,7 @@ export function AdminSidebar({ calendarOverdueCount = 0 }: AdminSidebarProps) {
   const filterItems = (items: NavItem[]) =>
     items.filter((item) => {
       if (item.visibility === "admin") return isAdmin;
+      if (item.visibility === "sales") return canSell;
       if (item.visibility === "stockPlus") return canManageStock;
       return true;
     });

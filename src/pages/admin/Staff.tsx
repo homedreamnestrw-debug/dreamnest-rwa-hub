@@ -1,331 +1,344 @@
-import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { format, formatDistanceToNow } from "date-fns";
+import { Check, Copy, History, MessageCircle, UserPlus, X } from "lucide-react";
+import { toast } from "sonner";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { toast } from "sonner";
-import { UserPlus, Shield, Users } from "lucide-react";
-import type { Database } from "@/integrations/supabase/types";
+import { useAuth } from "@/contexts/AuthContext";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useLocations } from "@/hooks/useLocations";
+import {
+  addMember, cancelInvite, initials, inviteMessage, jobOf, JOBS, JOB_KEYS, loadStaffHistory, loadTeam, memberName, removeMember, setPaused, sortTeam, updateMember,
+  type JobKey, type TeamMember,
+} from "@/lib/staffTeam";
+import { cn } from "@/lib/utils";
 
-type AppRole = Database["public"]["Enums"]["app_role"];
+const JOB_STYLE: Record<JobKey, string> = {
+  admin: "bg-primary text-primary-foreground",
+  sales: "bg-sky-100 text-sky-900",
+  stock: "bg-green-100 text-green-900",
+  both: "bg-teal-100 text-teal-900",
+};
+// Not the user id: an invited person has none until they join.
+const keyOf = (m: TeamMember) => m.email;
 
-export default function Staff() {
-  const queryClient = useQueryClient();
+function Tag({ member }: { member: TeamMember }) {
+  const job = jobOf(member.roles);
+  const [text, style] =
+    member.state === "paused" ? ["Paused", "bg-muted text-foreground"]
+    : member.state === "invited" ? ["Invited", "bg-amber-100 text-amber-900"]
+    : member.state === "signed_up" ? ["Waiting for you", "bg-red-100 text-red-900"]
+    : [JOBS[job].label, JOB_STYLE[job]];
+  return <span className={cn("inline-block whitespace-nowrap rounded-md px-2 py-1 text-xs font-semibold", style)}>{text}</span>;
+}
+
+function seen(m: TeamMember, isMe: boolean): string {
+  const ago = (date: string) => formatDistanceToNow(new Date(date), { addSuffix: true });
+  if (isMe) return "Active now";
+  if (m.state === "invited") return `Invited ${ago(m.since)}`;
+  if (m.state === "signed_up") return "Has signed up";
+  return m.last_seen ? `Last seen ${ago(m.last_seen)}` : "Not signed in yet";
+}
+
+function Choice({ on, onClick, children, className }: { on: boolean; onClick: () => void; children: ReactNode; className?: string }) {
+  return (
+    <button type="button" role="radio" aria-checked={on} onClick={onClick}
+      className={cn("rounded-lg border bg-card text-left text-sm transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        on && "border-primary bg-primary/5 ring-1 ring-primary", className)}>
+      {children}
+    </button>
+  );
+}
+
+function PersonForm({ member, isMe, onDone }: { member?: TeamMember; isMe?: boolean; onDone: (invited?: string) => void }) {
   const { data: locations = [] } = useLocations();
-  const [addOpen, setAddOpen] = useState(false);
-  const [newEmail, setNewEmail] = useState("");
-  const [newRole, setNewRole] = useState<AppRole>("staff");
+  const queryClient = useQueryClient();
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState(member?.full_name ?? "");
+  const [phone, setPhone] = useState(member?.phone ?? "");
+  const [job, setJob] = useState<JobKey>(member ? jobOf(member.roles) : "sales");
+  const [branch, setBranch] = useState<string | null>(member?.location_id ?? null);
+  // A closed branch is not in the list, but stays visible for someone who still has it.
+  const branches = [{ id: null as string | null, name: "All branches" }, ...locations,
+    ...(member?.location_id && !locations.some((l) => l.id === member.location_id) ? [{ id: member.location_id, name: "Closed branch" }] : [])];
 
-  // Get all staff/admin users with their roles and profiles
-  const { data: staffUsers, isLoading } = useQuery({
-    queryKey: ["staff-users"],
-    queryFn: async () => {
-      const { data: roles } = await supabase
-        .from("user_roles")
-        .select("id, user_id, role, created_at")
-        .in("role", ["admin", "staff", "stock_manager"])
-        .order("created_at", { ascending: true });
-
-      if (!roles || roles.length === 0) return [];
-
-      const userIds = [...new Set(roles.map((r) => r.user_id))];
-      const { data: profiles } = await supabase
-        .from("profiles")
-        .select("user_id, full_name, phone, assigned_location_id")
-        .in("user_id", userIds);
-
-      const profileMap = new Map((profiles as any[])?.map((p) => [p.user_id, p]) ?? []);
-
-      return userIds.map((uid) => {
-        const userRoles = roles.filter((r) => r.user_id === uid);
-        const profile: any = profileMap.get(uid);
-        return {
-          user_id: uid,
-          full_name: profile?.full_name ?? "Unknown",
-          phone: profile?.phone,
-          assigned_location_id: (profile?.assigned_location_id ?? null) as string | null,
-          roles: userRoles.map((r) => r.role),
-          role_records: userRoles,
-        };
-      });
-    },
-  });
-
-  const updateRole = useMutation({
-    mutationFn: async ({ userId, oldRole, newRole }: { userId: string; oldRole: AppRole; newRole: AppRole }) => {
-      // Remove old role
-      await supabase.from("user_roles").delete().eq("user_id", userId).eq("role", oldRole);
-      // Add new role
-      const { error } = await supabase.from("user_roles").insert({ user_id: userId, role: newRole });
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["staff-users"] });
-      toast.success("Role updated");
-    },
-    onError: (err: any) => toast.error(err.message),
-  });
-
-  const removeStaff = useMutation({
-    mutationFn: async ({ userId, role }: { userId: string; role: AppRole }) => {
-      // Remove the staff/admin role, keep customer role
-      const { error } = await supabase.from("user_roles").delete().eq("user_id", userId).eq("role", role);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["staff-users"] });
-      toast.success("Staff access removed");
-    },
-    onError: (err: any) => toast.error(err.message),
-  });
-
-  const addStaff = useMutation({
+  const save = useMutation({
     mutationFn: async () => {
-      const email = newEmail.trim().toLowerCase();
-      if (!email) throw new Error("Please enter an email");
-
-      const { data: userId, error: lookupError } = await (supabase.rpc as any)(
-        "get_user_id_by_email",
-        { _email: email }
-      );
-
-      if (lookupError) throw lookupError;
-      if (!userId) {
-        throw new Error("No user found with that email. They must sign up first.");
-      }
-
-      const { data: existing } = await supabase
-        .from("user_roles")
-        .select("id")
-        .eq("user_id", userId)
-        .eq("role", newRole);
-
-      if (existing && existing.length > 0) {
-        throw new Error("User already has this role");
-      }
-
-      const { error } = await supabase.from("user_roles").insert({ user_id: userId, role: newRole });
-      if (error) throw error;
+      const location = job === "admin" ? null : branch;
+      if (member) { await updateMember(member.user_id!, JOBS[job].roles, location, name, phone); return "saved" as const; }
+      return addMember(email, JOBS[job].roles, location);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["staff-users"] });
-      toast.success("Staff member added");
-      setAddOpen(false);
-      setNewEmail("");
+    onSuccess: (result) => {
+      void queryClient.invalidateQueries({ queryKey: ["staff"] });
+      if (result === "saved") toast.success("Saved");
+      if (result === "added") toast.success("Added to the team");
+      onDone(result === "invited" ? email.trim().toLowerCase() : undefined);
     },
-    onError: (err: any) => toast.error(err.message),
+    onError: (e: Error) => toast.error(e.message),
   });
-
-  const roleBadgeVariant = (role: string) => {
-    if (role === "admin") return "destructive" as const;
-    if (role === "stock_manager") return "default" as const;
-    if (role === "staff") return "outline" as const;
-    return "secondary" as const;
-  };
-
-  const roleLabel = (role: string) =>
-    role === "stock_manager" ? "Stock Manager" : role.charAt(0).toUpperCase() + role.slice(1);
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="font-serif text-2xl font-semibold">Staff Management</h1>
-          <p className="text-muted-foreground">Manage staff members and their roles</p>
+    <form className="space-y-5" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}>
+      {member ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5"><Label htmlFor="staff-name">Name</Label><Input id="staff-name" value={name} onChange={(e) => setName(e.target.value)} /></div>
+          <div className="space-y-1.5"><Label htmlFor="staff-phone">Phone</Label><Input id="staff-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
         </div>
-        <Dialog open={addOpen} onOpenChange={setAddOpen}>
-          <DialogTrigger asChild>
-            <Button><UserPlus className="mr-2 h-4 w-4" /> Add Staff</Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Add Staff Member</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <Label>User Email</Label>
-                <Input
-                  placeholder="staff@example.com"
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                />
-                <p className="text-xs text-muted-foreground">The user must have an account first.</p>
-              </div>
-              <div className="space-y-2">
-                <Label>Role</Label>
-                <Select value={newRole} onValueChange={(v) => setNewRole(v as AppRole)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="staff">Staff</SelectItem>
-                    <SelectItem value="stock_manager">Stock Manager</SelectItem>
-                    <SelectItem value="admin">Admin</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <Button className="w-full" onClick={() => addStaff.mutate()} disabled={!newEmail || addStaff.isPending}>
-                {addStaff.isPending ? "Adding..." : "Add Staff Member"}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+      ) : (
+        <div className="space-y-1.5">
+          <Label htmlFor="staff-email">Email</Label>
+          <Input id="staff-email" type="email" required autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <p className="text-xs text-muted-foreground">No account yet? They join the team when they sign up with this email.</p>
+        </div>
+      )}
+      {isMe ? (
+        <p className="text-sm text-muted-foreground">You are an admin. Only another admin can change that.</p>
+      ) : (
+        <div role="radiogroup" aria-label="What will they do?" className="space-y-2">
+          <p className="text-sm font-medium">What will they do?</p>
+          {JOB_KEYS.map((key) => (
+            <Choice key={key} on={job === key} onClick={() => setJob(key)} className="block w-full p-3">
+              <span className="block font-semibold">{JOBS[key].label}</span>
+              <span className="text-xs text-muted-foreground">{JOBS[key].summary}</span>
+            </Choice>
+          ))}
+        </div>
+      )}
+      {job !== "admin" && branches.length > 2 && (
+        <div role="radiogroup" aria-label="Branch" className="space-y-2">
+          <p className="text-sm font-medium">Branch</p>
+          <div className="flex flex-wrap gap-2">
+            {branches.map((l) => <Choice key={l.id ?? "all"} on={branch === l.id} onClick={() => setBranch(l.id)} className="px-3 py-2">{l.name}</Choice>)}
+          </div>
+        </div>
+      )}
+      <Button type="submit" className="w-full" disabled={save.isPending || (!member && !email.trim())}>
+        {save.isPending ? "Saving..." : member ? "Save" : "Add to the team"}
+      </Button>
+    </form>
+  );
+}
+
+function InviteActions({ email }: { email: string }) {
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(inviteMessage(email)); toast.success("Invitation copied"); }
+    catch { toast.error("Could not copy. Use WhatsApp instead."); }
+  };
+  return (
+    <div className="space-y-3">
+      <p className="whitespace-pre-line break-words rounded-lg bg-muted p-3 text-sm">{inviteMessage(email)}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild className="flex-1">
+          <a href={`https://wa.me/?text=${encodeURIComponent(inviteMessage(email))}`} target="_blank" rel="noopener noreferrer"><MessageCircle className="mr-2 h-4 w-4" />Send on WhatsApp</a>
+        </Button>
+        <Button variant="outline" className="flex-1" onClick={copy}><Copy className="mr-2 h-4 w-4" />Copy</Button>
+      </div>
+    </div>
+  );
+}
+
+type Ask = { kind: "remove" | "pause" | "cancel"; member: TeamMember };
+
+function PersonDetails({ member, isMe, branch, onEdit, onAsk }: {
+  member: TeamMember; isMe: boolean; branch: string; onEdit: () => void; onAsk: (ask: Ask) => void;
+}) {
+  const queryClient = useQueryClient();
+  const job = JOBS[jobOf(member.roles)];
+  const letIn = useMutation({
+    mutationFn: async () => {
+      if (member.state === "paused") await setPaused(member.user_id!, false);
+      else await addMember(member.email, member.roles, member.location_id);
+    },
+    onSuccess: () => { toast.success(member.state === "paused" ? "Access given back" : "Added to the team"); void queryClient.invalidateQueries({ queryKey: ["staff"] }); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const onTeam = !!member.user_id;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="break-words font-semibold">{memberName(member)}{isMe && " (you)"}</h2>
+          <p className="text-sm text-muted-foreground">{job.label} · {branch}</p>
+          {member.full_name?.trim() && <p className="break-all text-sm text-muted-foreground">{member.email}</p>}
+          {member.phone && <a href={`tel:${member.phone}`} className="text-sm underline underline-offset-2">{member.phone}</a>}
+        </div>
+        {onTeam && <Button size="sm" variant="outline" onClick={onEdit}>Edit</Button>}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <Users className="h-8 w-8 text-primary" />
-              <div>
-                <p className="text-2xl font-bold">{staffUsers?.length ?? 0}</p>
-                <p className="text-sm text-muted-foreground">Total Team</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <Shield className="h-8 w-8 text-destructive" />
-              <div>
-                <p className="text-2xl font-bold">{staffUsers?.filter((u) => u.roles.includes("admin")).length ?? 0}</p>
-                <p className="text-sm text-muted-foreground">Admins</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <Shield className="h-8 w-8 text-primary" />
-              <div>
-                <p className="text-2xl font-bold">{staffUsers?.filter((u) => u.roles.includes("stock_manager")).length ?? 0}</p>
-                <p className="text-sm text-muted-foreground">Stock Managers</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <UserPlus className="h-8 w-8 text-muted-foreground" />
-              <div>
-                <p className="text-2xl font-bold">{staffUsers?.filter((u) => u.roles.includes("staff") && !u.roles.includes("admin") && !u.roles.includes("stock_manager")).length ?? 0}</p>
-                <p className="text-sm text-muted-foreground">Staff Only</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      {member.state === "paused" && (
+        <div className="space-y-3 rounded-lg bg-muted p-3 text-sm">
+          <p>Access is paused. {memberName(member)} can still shop, but cannot open the admin pages.</p>
+          <Button className="w-full" onClick={() => letIn.mutate()} disabled={letIn.isPending}>Give access back</Button>
+        </div>
+      )}
+      {member.state === "signed_up" && (
+        <div className="space-y-3 rounded-lg bg-muted p-3 text-sm">
+          <p>Someone signed up with this email. Check with the person that it was them, then let them in.</p>
+          <Button className="w-full" onClick={() => letIn.mutate()} disabled={letIn.isPending}>Let them in</Button>
+        </div>
+      )}
+      {member.state === "invited" && <InviteActions email={member.email} />}
+
+      <div>
+        <h3 className="mb-1 text-sm font-medium text-muted-foreground">Can do</h3>
+        <ul className="divide-y text-sm">
+          {job.can.map((t) => <li key={t} className="flex gap-2 py-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-green-700" />{t}</li>)}
+        </ul>
+      </div>
+      {job.cannot.length > 0 && (
+        <div>
+          <h3 className="mb-1 text-sm font-medium text-muted-foreground">Cannot do</h3>
+          <ul className="divide-y text-sm">
+            {job.cannot.map((t) => <li key={t} className="flex gap-2 py-2"><X className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />{t}</li>)}
+            {member.location_id && <li className="flex gap-2 py-2"><X className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />Change the stock count of another branch</li>}
+          </ul>
+        </div>
+      )}
+
+      {!isMe && (
+        <div className="flex gap-2">
+          {!onTeam && <Button variant="outline" className="flex-1 text-destructive" onClick={() => onAsk({ kind: "cancel", member })}>Cancel invitation</Button>}
+          {member.state === "active" && <Button variant="outline" className="flex-1" onClick={() => onAsk({ kind: "pause", member })}>Pause access</Button>}
+          {onTeam && <Button variant="outline" className="flex-1 text-destructive" onClick={() => onAsk({ kind: "remove", member })}>Remove from team</Button>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const ASK_TEXT: Record<Ask["kind"], { title: (name: string) => string; text: string; button: string; done: string }> = {
+  remove: { title: (n) => `Remove ${n} from the team?`, text: "They lose access to the admin pages now. Their shop account and past sales stay.", button: "Remove", done: "Removed from the team" },
+  pause: { title: (n) => `Pause access for ${n}?`, text: "They cannot open the admin pages until you give access back. Their job and branch are kept.", button: "Pause", done: "Access paused" },
+  cancel: { title: (n) => `Cancel the invitation for ${n}?`, text: "If they sign up later, they will be a normal customer.", button: "Cancel invitation", done: "Invitation cancelled" },
+};
+
+function StaffHistory() {
+  const { data, isError, isLoading } = useQuery({ queryKey: ["staff", "history"], queryFn: loadStaffHistory });
+  if (isLoading) return <p className="py-6 text-sm text-muted-foreground">Loading...</p>;
+  if (isError) return <p className="py-6 text-sm">The history could not be loaded.</p>;
+  if (!data?.length) return <p className="py-6 text-sm text-muted-foreground">Changes made on this page from now on are listed here.</p>;
+  return (
+    <ul className="divide-y text-sm">
+      {data.map((c) => (
+        <li key={c.id} className="py-3">
+          <p><span className="font-semibold">{c.person}</span> · {c.action}</p>
+          {c.detail && <p>{c.detail}</p>}
+          <p className="text-xs text-muted-foreground">{format(new Date(c.created_at), "d MMM yyyy, HH:mm")}{c.changed_by && ` · by ${c.changed_by}`}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function Staff() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const narrow = useIsMobile(1024);
+  const { data: locations = [] } = useLocations();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"add" | "edit" | "history" | null>(null);
+  const [invited, setInvited] = useState<string | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
+
+  const { data, isLoading, error } = useQuery({ queryKey: ["staff", "team"], queryFn: loadTeam, retry: false });
+  const team = useMemo(() => sortTeam(data ?? [], user?.id), [data, user?.id]);
+  // On a wide screen someone is always open next to the list; on a phone only after a tap.
+  const current = team.find((m) => keyOf(m) === selected) ?? (narrow ? undefined : team[0]);
+  const isMe = (m: TeamMember) => !!m.user_id && m.user_id === user?.id;
+  const branchOf = (m: TeamMember) => m.roles.includes("admin") || !m.location_id
+    ? "All branches" : locations.find((l) => l.id === m.location_id)?.name ?? "Closed branch";
+
+  const confirm = useMutation({
+    mutationFn: async ({ kind, member }: Ask) => {
+      if (kind === "remove") await removeMember(member.user_id!);
+      else if (kind === "pause") await setPaused(member.user_id!, true);
+      else await cancelInvite(member.email);
+    },
+    onSuccess: (_d, { kind }) => { toast.success(ASK_TEXT[kind].done); if (kind !== "pause") setSelected(null); },
+    onError: (e: Error) => toast.error(e.message),
+    onSettled: () => { setAsk(null); void queryClient.invalidateQueries({ queryKey: ["staff"] }); },
+  });
+
+  const details = current && (
+    <PersonDetails key={keyOf(current)} member={current} isMe={isMe(current)} branch={branchOf(current)} onEdit={() => setDialog("edit")} onAsk={setAsk} />
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="mr-auto basis-full font-serif sm:basis-auto text-2xl font-semibold">Your team</h1>
+        <Button variant="outline" onClick={() => setDialog("history")}><History className="mr-2 h-4 w-4" />History</Button>
+        <Button onClick={() => { setInvited(null); setDialog("add"); }}><UserPlus className="mr-2 h-4 w-4" />Add a person</Button>
       </div>
 
-      <Card>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Phone</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Branch</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {isLoading ? (
-                <TableRow><TableCell colSpan={5} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
-              ) : staffUsers && staffUsers.length > 0 ? (
-                staffUsers.map((staff) => (
-                  <TableRow key={staff.user_id}>
-                    <TableCell className="font-medium">{staff.full_name}</TableCell>
-                    <TableCell>{staff.phone || "—"}</TableCell>
-                    <TableCell>
-                      <div className="flex gap-1 flex-wrap">
-                        {staff.roles.map((role) => (
-                          <Badge key={role} variant={roleBadgeVariant(role)}>{roleLabel(role)}</Badge>
-                        ))}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {staff.roles.includes("admin") ? (
-                        <span className="text-xs text-muted-foreground">All branches (admin)</span>
-                      ) : (
-                        <Select
-                          value={staff.assigned_location_id ?? "all"}
-                          onValueChange={async (v) => {
-                            const { error } = await supabase
-                              .from("profiles")
-                              .update({ assigned_location_id: v === "all" ? null : v } as any)
-                              .eq("user_id", staff.user_id);
-                            if (error) toast.error(error.message);
-                            else {
-                              toast.success("Branch updated");
-                              queryClient.invalidateQueries({ queryKey: ["staff-users"] });
-                            }
-                          }}
-                        >
-                          <SelectTrigger className="h-8 w-44"><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="all">All branches</SelectItem>
-                            {locations.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
-                          </SelectContent>
-                        </Select>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-2 flex-wrap">
-                        {(["staff", "stock_manager", "admin"] as AppRole[]).map((role) =>
-                          !staff.roles.includes(role) ? (
-                            <Button
-                              key={`add-${role}`}
-                              size="sm"
-                              variant="outline"
-                              onClick={async () => {
-                                const { error } = await supabase
-                                  .from("user_roles")
-                                  .insert({ user_id: staff.user_id, role });
-                                if (error) toast.error(error.message);
-                                else {
-                                  toast.success(`${roleLabel(role)} granted`);
-                                  queryClient.invalidateQueries({ queryKey: ["staff-users"] });
-                                }
-                              }}
-                            >
-                              + {roleLabel(role)}
-                            </Button>
-                          ) : null
-                        )}
-                        {staff.roles.map((role) =>
-                          role !== "customer" ? (
-                            <Button
-                              key={`rm-${role}`}
-                              size="sm"
-                              variant="ghost"
-                              className="text-destructive"
-                              onClick={() => removeStaff.mutate({ userId: staff.user_id, role: role as AppRole })}
-                            >
-                              Remove {roleLabel(role)}
-                            </Button>
-                          ) : null
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
-              ) : (
-                <TableRow><TableCell colSpan={5} className="text-center py-8 text-muted-foreground">No staff members found</TableCell></TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      {error ? (
+        <div className="rounded-xl border bg-card p-6 text-sm">{(error as Error).message}</div>
+      ) : isLoading ? (
+        <p className="py-10 text-center text-muted-foreground">Loading...</p>
+      ) : (
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <ul className="rounded-xl border bg-card p-1.5">
+            {team.map((m) => (
+              <li key={keyOf(m)} className="border-t first:border-t-0">
+                <button type="button" onClick={() => setSelected(keyOf(m))} aria-current={m === current || undefined}
+                  className={cn("flex w-full items-center gap-3 rounded-lg p-3 text-left hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", !narrow && m === current && "bg-muted")}>
+                  <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{initials(memberName(m))}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{memberName(m)}{isMe(m) && " (you)"}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{branchOf(m)} · {seen(m, isMe(m))}</span>
+                  </span>
+                  <Tag member={m} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {!narrow && details && <aside className="rounded-xl border bg-card p-4">{details}</aside>}
+        </div>
+      )}
+
+      <Dialog open={narrow && !!current && dialog === null && !ask} onOpenChange={(open) => { if (!open) setSelected(null); }}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+          <DialogHeader className="sr-only"><DialogTitle>Team member</DialogTitle><DialogDescription>Access and details</DialogDescription></DialogHeader>
+          <div className="pt-4">{details}</div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={dialog !== null} onOpenChange={(open) => { if (!open) setDialog(null); }}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{dialog === "history" ? "History of changes" : dialog === "edit" ? "Edit" : invited ? "Send the invitation" : "Add a person"}</DialogTitle>
+            <DialogDescription className={invited && dialog === "add" ? undefined : "sr-only"}>
+              {invited ? "They have no account yet. Send them this message:" : "Team access"}
+            </DialogDescription>
+          </DialogHeader>
+          {dialog === "history" && <StaffHistory />}
+          {dialog === "add" && (invited ? <InviteActions email={invited} />
+            : <PersonForm onDone={(email) => { if (email) setInvited(email); else setDialog(null); }} />)}
+          {dialog === "edit" && current && <PersonForm member={current} isMe={isMe(current)} onDone={() => setDialog(null)} />}
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!ask} onOpenChange={(open) => { if (!open) setAsk(null); }}>
+        {ask && (
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{ASK_TEXT[ask.kind].title(memberName(ask.member))}</AlertDialogTitle>
+              <AlertDialogDescription>{ASK_TEXT[ask.kind].text}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Go back</AlertDialogCancel>
+              <AlertDialogAction disabled={confirm.isPending} onClick={(e) => { e.preventDefault(); confirm.mutate(ask); }}>{ASK_TEXT[ask.kind].button}</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        )}
+      </AlertDialog>
     </div>
   );
 }

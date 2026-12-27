@@ -13,6 +13,8 @@ interface AuthContextType {
   hasRole: (role: AppRole) => boolean;
   isAdmin: boolean;
   isStaff: boolean;
+  /** Works with orders and customers: sales staff and admins, not someone who is only a stock manager. */
+  canSell: boolean;
   isStockManager: boolean;
   canManageStock: boolean;
   /** Branch the signed-in staff member is assigned to (null = all branches). */
@@ -74,6 +76,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, []);
 
+  // Someone whose access is changed or paused while the page is open finds out when they come back to it.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    const check = () => { if (document.visibilityState === "visible") void fetchRoles(userId); };
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, [userId]);
+
   const signOut = async () => {
     await supabase.auth.signOut();
     setRoles([]);
@@ -85,11 +96,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const isAdmin = hasRole("admin");
   const isStockManager = hasRole("stock_manager");
   const isStaff = hasRole("staff") || isStockManager || isAdmin;
+  const canSell = isAdmin || hasRole("staff");
   const canManageStock = isAdmin || isStockManager;
   const isBranchLocked = !isAdmin && !!assignedLocationId;
 
   return (
-    <AuthContext.Provider value={{ session, user, roles, loading, signOut, hasRole, isAdmin, isStaff, isStockManager, canManageStock, assignedLocationId, isBranchLocked }}>
+    <AuthContext.Provider value={{ session, user, roles, loading, signOut, hasRole, isAdmin, isStaff, canSell, isStockManager, canManageStock, assignedLocationId, isBranchLocked }}>
       {children}
     </AuthContext.Provider>
   );
