@@ -1,18 +1,18 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
-import type { PosterDraft } from "@/components/admin/studio/posterDraft";
 import type { ProductActivity } from "@/components/admin/studio/postIdeas";
-import type { StudioLanguage } from "@/lib/studioLanguage";
 
 export type PostStatus = "draft" | "planned" | "posted";
 
 export interface StudioPost {
   id: string;
+  asset_type: "product_card" | "announcement";
   title: string | null;
   status: PostStatus;
   product_id: string | null;
-  config: Partial<PosterDraft> & { language?: StudioLanguage };
+  /** The PosterDraft or AnnouncementDraft it was made from. */
+  config: Record<string, unknown>;
   thumbnail: string | null;
   planned_for: string | null;
   posted_at: string | null;
@@ -23,6 +23,7 @@ export interface StudioPost {
 export type PostChanges = Partial<
   Omit<StudioPost, "id" | "updated_at"> & {
     caption: string;
+    template_key: string;
     style_variant: string;
     platform_format: string;
   }
@@ -35,7 +36,7 @@ export interface PostResult {
 }
 
 const PAGE = 24;
-const COLUMNS = "id, title, status, product_id, config, thumbnail, planned_for, posted_at, posted_on, updated_at";
+const COLUMNS = "id, asset_type, title, status, product_id, config, thumbnail, planned_for, posted_at, posted_on, updated_at";
 
 // The generated types don't know the "My posts" columns yet.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -135,11 +136,20 @@ export function useStudioPostActions() {
         if (data.length) return id;
       }
       const { data, error } = await assets()
-        .insert({ asset_type: "product_card", created_by: user?.id ?? null, status: "draft", ...changes })
+        .insert({ created_by: user?.id ?? null, status: "draft", ...changes })
         .select("id")
         .single();
       if (error) throw error;
       return data.id;
+    },
+    onSuccess: refresh,
+  });
+
+  /** New posts, all of them or none. */
+  const addAll = useMutation({
+    mutationFn: async (posts: PostChanges[]) => {
+      const { error } = await assets().insert(posts.map((post) => ({ created_by: user?.id ?? null, ...post })));
+      if (error) throw error;
     },
     onSuccess: refresh,
   });
@@ -152,7 +162,7 @@ export function useStudioPostActions() {
     onSuccess: refresh,
   });
 
-  return { save, remove };
+  return { save, addAll, remove };
 }
 
 /** Whether a post in My posts uses this uploaded photo. When unsure it says yes, so the file is kept. */

@@ -71,3 +71,9 @@ export function luxuryInks() {
     emeraldDeep: ink("emerald-deep"), creamMuted: ink("cream-muted"), goldLight: ink("gold-light"), goldMid: ink("gold-mid"), goldDeep: ink("gold-deep"),
   };
 }
+
+/** Emerald Silk is green, Espresso Gold is chocolate. */
+export const luxuryGround = (style: StyleVariant, inks: ReturnType<typeof luxuryInks>) =>
+  style === "emerald_silk"
+    ? { ground: inks.emeraldWave, groundDeep: inks.emeraldDeep }
+    : { ground: inks.chocolate, groundDeep: inks.chocolateDeep };

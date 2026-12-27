@@ -213,7 +213,7 @@ export function PosterFooter({ bar, unit, inks, ground, price, address, phone, w
       wrap="none" fontFamily={FONTS.serif} fontStyle="700" fill={inks.cream}
       fontSize={fitLine(price, bar.priceW - unit * 0.03, bar.h * 0.7, priceSize, FONTS.serif, min, "700")}
       {...textHandlers("price", price)} />}
-    {[1, 2].map((index) => <Rect key={index} x={colX(index)} y={bar.h * 0.15} width={Math.max(1, unit * 0.0016)}
+    {[1, 2].filter((index) => colX(index) > 0).map((index) => <Rect key={index} x={colX(index)} y={bar.h * 0.15} width={Math.max(1, unit * 0.0016)}
       height={bar.h * 0.7} fill={inks.goldDeep} />)}
     {showAddress && <Group x={colX(1) + unit * 0.04} y={0}>
       <Group y={(bar.h - icon) / 2}><PinIcon size={icon} color={inks.cream} hole={ground} /></Group>
@@ -288,5 +288,70 @@ export function CategoryStrip({ text, w, height, unit, inks, baseSize, onDblClic
       fillLinearGradientEndPoint={{ x: w, y: 0 }}
       fillLinearGradientColorStops={[0, inks.goldDeep, 0.5, inks.goldLight, 1, inks.goldDeep]} />
     {nodes}
+  </Group>;
+}
+
+/** A photo that fills its box, cut off at the sides or at the top and bottom. */
+export function CoverPhoto({ image, w, h, zoom, offsetX, offsetY }: {
+  image?: HTMLImageElement; w: number; h: number; zoom: number; offsetX: number; offsetY: number;
+}) {
+  if (!image) return null;
+  const fit = Math.max(w / image.width, h / image.height) * zoom;
+  const iw = image.width * fit;
+  const ih = image.height * fit;
+  const x = (w - iw) / 2 + w * offsetX / 100;
+  const y = (h - ih) / 2 + h * offsetY / 100;
+  // Draw with high-quality resampling: the browser default ("low") makes large
+  // product photos look soft and grainy once they are scaled into the frame.
+  return <Shape x={x} y={y} width={iw} height={ih}
+    sceneFunc={(ctx) => {
+      ctx.setAttr("imageSmoothingEnabled", true);
+      ctx.setAttr("imageSmoothingQuality", "high");
+      ctx.drawImage(image, 0, 0, iw, ih);
+    }}
+    hitFunc={(ctx, shape) => { ctx.beginPath(); ctx.rect(0, 0, iw, ih); ctx.closePath(); ctx.fillStrokeShape(shape); }} />;
+}
+
+const goldStops = (inks: Inks) => [0, inks.goldLight, 0.45, inks.goldMid, 1, inks.goldDeep];
+
+/** Green or chocolate, darker towards the edges. */
+export function LuxuryGround({ w, h, ground, groundDeep }: { w: number; h: number; ground: string; groundDeep: string }) {
+  return <Rect width={w} height={h} fillRadialGradientStartPoint={{ x: w / 2, y: h * 0.42 }}
+    fillRadialGradientEndPoint={{ x: w / 2, y: h * 0.42 }} fillRadialGradientStartRadius={0}
+    fillRadialGradientEndRadius={Math.max(w, h) * 0.75}
+    fillRadialGradientColorStops={[0, ground, 1, groundDeep]} />;
+}
+
+/** Thick gold outer ring and fine cream inner line of the rounded frame. */
+export function GoldRing({ w, h, radius, unit, inks }: { w: number; h: number; radius: number; unit: number; inks: Inks }) {
+  const inset = unit * 0.0066;
+  return <>
+    <Rect width={w} height={h} cornerRadius={radius} strokeWidth={unit * 0.0075}
+      strokeLinearGradientStartPoint={{ x: 0, y: 0 }} strokeLinearGradientEndPoint={{ x: w, y: h }}
+      strokeLinearGradientColorStops={goldStops(inks)} />
+    <Rect x={inset} y={inset} width={w - inset * 2} height={h - inset * 2}
+      cornerRadius={radius - inset} stroke={inks.cream} strokeWidth={unit * 0.0022} opacity={0.9} />
+  </>;
+}
+
+const badgeLook = (label: string, unit: number) => {
+  const size = unit * 0.022;
+  const spacing = size * 0.06;
+  return { size, spacing, h: unit * 0.048,
+    w: measureLine(label, `500 ${size}px "${DETAIL_FONT}"`) + spacing * label.length + unit * 0.044 };
+};
+
+export const goldBadgeWidth = (label: string, unit: number) => badgeLook(label, unit).w;
+
+export function GoldBadge({ label, x = 0, y = 0, unit, inks, color }: {
+  label: string; x?: number; y?: number; unit: number; inks: Inks; color: string;
+}) {
+  const badge = badgeLook(label, unit);
+  return <Group x={x} y={y}>
+    <Rect width={badge.w} height={badge.h} cornerRadius={badge.h / 2}
+      fillLinearGradientStartPoint={{ x: 0, y: 0 }} fillLinearGradientEndPoint={{ x: badge.w, y: badge.h }}
+      fillLinearGradientColorStops={goldStops(inks)} />
+    <Text text={label} width={badge.w} height={badge.h} align="center" verticalAlign="middle" wrap="none"
+      fontSize={badge.size} letterSpacing={badge.spacing} fontFamily={DETAIL_FONT} fontStyle="500" fill={color} />
   </Group>;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { planFields, planMoment } from "./postDates";
-import { emptyDraft, hasUnsavedWork, restoreDraft, startFrom } from "./posterDraft";
+import { emptyDraft, hasUnsavedWork, restoreDraft } from "./posterDraft";
+import { startFrom } from "./savedDraft";
 
 describe("saved posters", () => {
   const poster = { ...emptyDraft(), productId: "p1" };

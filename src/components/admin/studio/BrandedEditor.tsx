@@ -189,19 +189,23 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
     const pricing = pricingFor(product, config.overlays, texts.price, config.language);
 
     const [mainImg, mainStatus] = useImage(mainImageUrl ?? "", "anonymous");
-    useEffect(() => {
-      onPhotoStatus?.(mainImageUrl ? mainStatus : "loaded");
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [mainImageUrl, mainStatus]);
     // Nest emblem + poster fonts shared with the luxury frames (logo lockup, strip, footer).
     const { emblem, fontsVersion } = usePosterAssets();
-    const [sat0] = useImage(satelliteUrls[0] ?? "", "anonymous");
-    const [sat1] = useImage(satelliteUrls[1] ?? "", "anonymous");
-    const [sat2] = useImage(satelliteUrls[2] ?? "", "anonymous");
-    const [sat3] = useImage(satelliteUrls[3] ?? "", "anonymous");
-    const [sat4] = useImage(satelliteUrls[4] ?? "", "anonymous");
-    const [sat5] = useImage(satelliteUrls[5] ?? "", "anonymous");
+    const [sat0, status0] = useImage(satelliteUrls[0] ?? "", "anonymous");
+    const [sat1, status1] = useImage(satelliteUrls[1] ?? "", "anonymous");
+    const [sat2, status2] = useImage(satelliteUrls[2] ?? "", "anonymous");
+    const [sat3, status3] = useImage(satelliteUrls[3] ?? "", "anonymous");
+    const [sat4, status4] = useImage(satelliteUrls[4] ?? "", "anonymous");
+    const [sat5, status5] = useImage(satelliteUrls[5] ?? "", "anonymous");
     const sats = [sat0, sat1, sat2, sat3, sat4, sat5];
+    // The small photos only have to be there when the poster shows them. One that fails is left out.
+    const satsLoading = config.overlays.galleryView && [status0, status1, status2, status3, status4, status5]
+      .some((status, i) => satelliteUrls[i] && status === "loading");
+    const photoStatus = mainImageUrl && mainStatus !== "loaded" ? mainStatus : emblem && !satsLoading ? "loaded" : "loading";
+    useEffect(() => {
+      onPhotoStatus?.(photoStatus);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [photoStatus]);
 
     // Element selection — selected element is movable/editable even if globally locked
     const [selectedKey, setSelectedKey] = useState<string | null>(null);
