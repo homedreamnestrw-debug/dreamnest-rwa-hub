@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import Konva from "konva";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
+  AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -29,7 +34,13 @@ import { ExportBar } from "@/components/admin/studio/ExportBar";
 import { AnnouncementsPanel } from "@/components/admin/studio/AnnouncementsPanel";
 import { FORMATS, StyleVariant } from "@/components/admin/studio/templates/brandTokens";
 import { DEFAULT_OVERLAYS, pricingFor, RenderConfig } from "@/components/admin/studio/templates/productCardRenderers";
-import { emptyDraft, loadDraft, PosterDraft, saveDraft } from "@/components/admin/studio/posterDraft";
+import {
+  emptyDraft, hasUnsavedWork, loadDraft, posterContent, PosterDraft, restoreDraft, saveDraft, startFrom,
+} from "@/components/admin/studio/posterDraft";
+import { posterThumbnail } from "@/components/admin/studio/exportPoster";
+import { MyPosts } from "@/components/admin/studio/MyPosts";
+import { PostPanel } from "@/components/admin/studio/PostPanel";
+import type { PostIdea } from "@/components/admin/studio/postIdeas";
 import { PURPOSES, withPurpose } from "@/components/admin/studio/postPurpose";
 import { ShowcaseTextPanel } from "@/components/admin/studio/ShowcaseTextPanel";
 import { isLuxuryFrame, posterAddress, restoreTemplatePositions } from "@/components/admin/studio/templates/luxuryFrameLayout";
@@ -38,31 +49,116 @@ import { useBrandAssets } from "@/hooks/useBrandAssets";
 import { useCreativeHistory } from "@/hooks/useCreativeHistory";
 import { useElementWidth } from "@/hooks/useElementWidth";
 import { StudioProduct, useStudioProductDetails, useStudioProducts } from "@/hooks/useStudioProducts";
+import { toast } from "@/hooks/use-toast";
+import { fetchPost, useMyPostsReady, useStudioPostActions, type PostChanges, type StudioPost } from "@/hooks/useStudioPosts";
 import { useUndoRedo } from "@/hooks/useUndoRedo";
-import { pickLocalizedDescription, useStudioLanguage } from "@/lib/studioLanguage";
+import { pickLocalizedDescription, useStudioLanguage, type StudioLanguage } from "@/lib/studioLanguage";
 import { Edit3, RotateCcw, Undo2, Redo2 } from "lucide-react";
 
+interface Waiting {
+  draft: PosterDraft;
+  language?: StudioLanguage;
+}
+
 export default function CreativeStudio() {
+  const { user } = useAuth();
+  const userId = user?.id ?? "";
+  const { setLanguage } = useStudioLanguage();
+  const ready = useMyPostsReady();
+  const [params, setParams] = useSearchParams();
+  const [tab, setTab] = useState("product");
+  const [opened, setOpened] = useState(0);
+  const [waiting, setWaiting] = useState<Waiting | null>(null);
+
+  const open = ({ draft, language }: Waiting) => {
+    saveDraft(userId, draft);
+    if (language) setLanguage(language);
+    setOpened((n) => n + 1); // the poster is read again from the saved draft
+    setTab("product");
+    setWaiting(null);
+  };
+  /** Never throws away a poster that is not saved without asking. */
+  const ask = (next: Waiting) => (hasUnsavedWork(loadDraft(userId)) ? setWaiting(next) : open(next));
+
+  const openPost = (post: StudioPost) => {
+    if (loadDraft(userId).postId === post.id && post.status !== "posted") return setTab("product");
+    ask({ draft: startFrom(restoreDraft(post.config), post.status === "posted" ? null : post.id), language: post.config.language });
+  };
+  const makeIdea = ({ product, purpose }: PostIdea) => {
+    const empty = emptyDraft();
+    ask({
+      draft: startFrom({
+        ...empty, productId: product.id, mainImageUrl: product.images?.[0] ?? null, purpose, overlays: withPurpose(empty.overlays, purpose),
+      }),
+    });
+  };
+
+  // A reminder or the Calendar leads straight to its post.
+  const linked = params.get("post");
+  const openLinked = useRef(openPost);
+  openLinked.current = openPost;
+  useEffect(() => {
+    if (!linked || !ready) return;
+    let current = true;
+    const leave = () => setParams({}, { replace: true });
+    fetchPost(linked).then(
+      (post) => {
+        if (!current) return;
+        leave();
+        if (!post) toast({ title: "This post was deleted" });
+        if (post && post.status !== "posted") openLinked.current(post);
+        else setTab("mine");
+      },
+      () => {
+        if (!current) return;
+        leave();
+        toast({ title: "The post could not be opened", description: "Look for it in My posts.", variant: "destructive" });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [linked, ready, setParams]);
+
   return (
     <div className="space-y-4">
       <h1 className="font-serif text-2xl font-semibold">Creative Studio</h1>
-      <Tabs defaultValue="product">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="product">Make a post</TabsTrigger>
+          <TabsTrigger value="mine">My posts</TabsTrigger>
           <TabsTrigger value="announce">Announcements</TabsTrigger>
         </TabsList>
         <TabsContent value="product" className="mt-4">
-          <PostMaker />
+          <PostMaker key={opened} canSave={ready} />
+        </TabsContent>
+        <TabsContent value="mine" className="mt-4">
+          {ready && <MyPosts onOpen={openPost} onMake={makeIdea} />}
+          {ready === false && (
+            <p className="text-sm text-muted-foreground">My posts starts working once its database update has been run.</p>
+          )}
         </TabsContent>
         <TabsContent value="announce" className="mt-4">
           <AnnouncementsPanel />
         </TabsContent>
       </Tabs>
+      <AlertDialog open={!!waiting} onOpenChange={(show) => !show && setWaiting(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Your last poster is not saved</AlertDialogTitle>
+            <AlertDialogDescription>If you open another one now, what you changed on it is lost.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setTab("product")}>Go back to it</AlertDialogCancel>
+            <AlertDialogAction onClick={() => waiting && open(waiting)}>Open without saving</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
 
-function PostMaker() {
+function PostMaker({ canSave }: { canSave?: boolean }) {
   const { user } = useAuth();
   const userId = user?.id ?? "";
   const { logo } = useBrandAssets();
@@ -114,13 +210,53 @@ function PostMaker() {
     });
   }, [shopAddress, shopPhone]);
 
+  // The row in My posts that belongs to the poster on screen. A new poster gets a new one.
+  const saved = useRef({ id: start.postId });
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  const { save } = useStudioPostActions();
+  const [shared, setShared] = useState(false);
+  const poster = { ...draft, positions, texts };
+
+  /** Saves the poster as it is now. One at a time, so that two quick taps never make two posts. */
+  const savePost = (changes: PostChanges = {}) => {
+    const row = saved.current;
+    const content = posterContent(poster);
+    const savedAs = JSON.stringify(content);
+    const thumbnail = stageRef.current && photo === "loaded" ? posterThumbnail(stageRef.current) : null;
+    const run = async () => {
+      const id = await save.mutateAsync({
+        id: row.id,
+        changes: {
+          title: texts.productName || product?.name || "My own photo",
+          product_id: product?.id ?? null,
+          style_variant: style,
+          platform_format: format,
+          config: { ...content, language },
+          caption,
+          ...(thumbnail && { thumbnail }),
+          ...changes,
+        },
+      });
+      row.id = id;
+      if (saved.current === row) setDraft((prev) => ({ ...prev, postId: id, savedAs }));
+      // Also when another tab was opened before the answer came.
+      const stored = loadDraft(userId);
+      if (JSON.stringify(posterContent(stored)) === savedAs) saveDraft(userId, { ...stored, postId: id, savedAs });
+    };
+    const result = saving.current.then(run, run);
+    saving.current = result;
+    return result;
+  };
+
   const setOverlays = (next: typeof overlays) => patch({ overlays: next });
   const setTexts = (next: ElementTexts) => canvas.set((prev) => ({ ...prev, texts: next }));
   const setPositions = (next: ElementPositions) => canvas.set((prev) => ({ ...prev, positions: next }));
   const choosePhoto = (url: string | null) => patch({ mainImageUrl: url, polishedUrl: null });
 
   const newPoster = (changes: Partial<typeof draft>) => {
-    patch({ captions: {}, captionPrice: "", polishedUrl: null, ...changes });
+    patch({ captions: {}, captionPrice: "", polishedUrl: null, ...changes, postId: null, savedAs: "" });
+    saved.current = { id: null };
+    setShared(false);
     canvas.reset({ positions: {}, texts: {} });
     positionCache.current = {};
     setChoosing(false);
@@ -168,15 +304,22 @@ function PostMaker() {
   const allImages = useMemo(() => [...productImages, ...uploads], [productImages, uploads]);
   const satellites = useMemo(() => allImages.filter((u) => u !== mainImageUrl).slice(0, 6), [allImages, mainImageUrl]);
 
-  const recordExport = () =>
+  /** Every picture that leaves the Studio is kept in My posts. */
+  const recordExport = () => {
+    if (canSave)
+      return savePost().then(
+        () => setShared(true),
+        () => toast({ title: "The picture is not in My posts yet", description: "Choose “Save for later” to try again.", variant: "destructive" }),
+      );
     log.mutate({
       asset_type: "product_card",
       product_id: product?.id ?? null,
       style_variant: style,
       platform_format: format,
-      config: { ...draft, positions, texts, language },
+      config: { ...posterContent(poster), language },
       caption,
     });
+  };
 
   const uploadsPanel = (
     <StudioUploads
@@ -497,6 +640,9 @@ function PostMaker() {
             ready={photo === "loaded"}
             onExported={recordExport}
           />
+          {canSave && (
+            <PostPanel postId={draft.postId} changed={hasUnsavedWork(poster)} shared={shared} onSave={savePost} />
+          )}
         </CardContent>
       </Card>
 

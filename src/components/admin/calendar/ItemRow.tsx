@@ -4,7 +4,7 @@ import { Repeat } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { daysBetween, isShopEntry, whoText, type CalendarItem } from "./agenda";
-import { LINKS, kindInfo } from "./types";
+import { kindInfo, shopLink } from "./types";
 import type { CalendarActions, StaffMember } from "./useCalendarData";
 
 interface Props {
@@ -24,7 +24,7 @@ export function ItemList({ items, today, staff, actions, onOpen, lead }: Props) 
       {items.map((item) => {
         const late = item.day && !item.done && !item.planned && item.endDay < today ? daysBetween(item.endDay, today) : 0;
         const kind = kindInfo(item.kind);
-        const shop = isShopEntry(item) ? LINKS[item.event!.linked_entity_type!] : undefined;
+        const shop = isShopEntry(item) ? shopLink(item.event!) : undefined;
         const facts = [lead?.(item), item.time, whoText(item, staff), shop ? "Added by the shop system" : kind.short].filter(Boolean);
         return (
           <li key={item.key} className="flex items-start gap-3 py-2.5 text-sm">
