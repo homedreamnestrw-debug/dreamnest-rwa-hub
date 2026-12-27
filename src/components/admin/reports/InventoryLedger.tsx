@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FileSpreadsheet, FileText, Loader2 } from "lucide-react";
 import { formatInt } from "@/lib/reportAggregations";
+import { adminProducts, adminVariants } from "@/lib/adminProducts";
 import { fetchAll } from "@/lib/fetchAll";
 import { buildLedger, LedgerRow, StockItem, Movement } from "@/lib/inventoryLedger";
 
@@ -40,15 +41,19 @@ export function InventoryLedger() {
     (async () => {
       setLoading(true);
       try {
-        const [ps, vs, mv] = await Promise.all([
+        const [ps, vs, mv, productCosts, variantCosts] = await Promise.all([
           fetchAll<any>((a, b) => supabase.from("product_stock")
-            .select("product_id, location_id, quantity, products!inner(name, sku, cost_price, price, category_id, categories(name))").range(a, b)),
+            .select("product_id, location_id, quantity, products!inner(name, sku, price, category_id, categories(name))").range(a, b)),
           fetchAll<any>((a, b) => supabase.from("variant_stock")
-            .select("variant_id, location_id, quantity, product_variants!inner(product_id, variant_name, sku, cost_price, price_override, products!inner(name, sku, cost_price, price, category_id, categories(name)))").range(a, b)),
+            .select("variant_id, location_id, quantity, product_variants!inner(product_id, variant_name, sku, price_override, products!inner(name, sku, price, category_id, categories(name)))").range(a, b)),
           fetchAll<any>((a, b) => supabase.from("stock_movements")
             .select("product_id, variant_id, location_id, movement_type, quantity, previous_stock, new_stock, created_at")
             .gte("created_at", from.toISOString()).order("created_at").range(a, b)),
+          fetchAll<any>((a, b) => adminProducts("id, cost_price").order("id").range(a, b)),
+          fetchAll<any>((a, b) => adminVariants("id, cost_price", (q) => q.order("id").range(a, b))),
         ]);
+        const productCost = new Map(productCosts.map((p) => [p.id, p.cost_price]));
+        const variantCost = new Map(variantCosts.map((v) => [v.id, v.cost_price]));
         const variantProducts = new Set(vs.map((v: any) => v.product_variants.product_id));
         const list: StockItem[] = [];
         ps.forEach((r: any) => {
@@ -57,7 +62,7 @@ export function InventoryLedger() {
             key: r.product_id, product_id: r.product_id, variant_id: null, location_id: r.location_id,
             name: r.products.name, sku: r.products.sku, category_id: r.products.category_id,
             category: r.products.categories?.name ?? "Uncategorized",
-            cost: Number(r.products.cost_price || 0), price: Number(r.products.price || 0), quantity: r.quantity || 0,
+            cost: Number(productCost.get(r.product_id) || 0), price: Number(r.products.price || 0), quantity: r.quantity || 0,
           });
         });
         vs.forEach((r: any) => {
@@ -66,7 +71,7 @@ export function InventoryLedger() {
             key: r.variant_id, product_id: v.product_id, variant_id: r.variant_id, location_id: r.location_id,
             name: `${p.name} — ${v.variant_name}`, sku: v.sku ?? p.sku, category_id: p.category_id,
             category: p.categories?.name ?? "Uncategorized",
-            cost: Number(v.cost_price ?? p.cost_price ?? 0), price: Number(v.price_override ?? p.price ?? 0), quantity: r.quantity || 0,
+            cost: Number(variantCost.get(r.variant_id) ?? productCost.get(v.product_id) ?? 0), price: Number(v.price_override ?? p.price ?? 0), quantity: r.quantity || 0,
           });
         });
         if (active) { setItems(list); setMovements(mv); }

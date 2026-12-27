@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { adminProducts } from "@/lib/adminProducts";
 import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -49,7 +50,7 @@ export default function PurchaseOrders() {
     const [poRes, supRes, prodRes] = await Promise.all([
       supabase.from("purchase_orders").select("*").order("created_at", { ascending: false }),
       supabase.from("suppliers").select("*").order("name"),
-      supabase.from("products").select("id, name, sku, cost_price").order("name"),
+      adminProducts("id, name, sku, cost_price").order("name"),
     ]);
     const sups = supRes.data || [];
     setSuppliers(sups);

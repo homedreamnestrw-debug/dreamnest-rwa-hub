@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { posTable } from "@/lib/pos";
+import { adminProducts, adminVariants } from "@/lib/adminProducts";
 import { fetchAll } from "@/lib/fetchAll";
 import type { Catalog, CatalogProduct, Period, SaleItem, SaleOrder, SalesData } from "@/lib/salesReport";
 
@@ -51,10 +52,8 @@ export const isMissingTable = (error: unknown) =>
 
 export async function loadCatalog(): Promise<Catalog> {
   const [products, variants, productStock, variantStock] = await Promise.all([
-    fetchAll<any>((a, b) => supabase.from("products")
-      .select("id, name, price, cost_price, low_stock_threshold, category_id, is_active, categories(name)").order("id").range(a, b)),
-    fetchAll<any>((a, b) => supabase.from("product_variants")
-      .select("id, product_id, variant_name, price_override, cost_price, is_active").order("id").range(a, b)),
+    fetchAll<any>((a, b) => adminProducts("id, name, price, cost_price, low_stock_threshold, category_id, is_active, categories(name)").order("id").range(a, b)),
+    fetchAll<any>((a, b) => adminVariants("id, product_id, variant_name, price_override, cost_price, is_active", (q) => q.order("id").range(a, b))),
     fetchAll<any>((a, b) => supabase.from("product_stock").select("product_id, location_id, quantity").order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("variant_stock").select("variant_id, location_id, quantity").order("id").range(a, b)),
   ]);

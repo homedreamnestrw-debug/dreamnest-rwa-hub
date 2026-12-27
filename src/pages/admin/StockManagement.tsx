@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, Fragment } from "react";
 import { visibleImages } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { adminProducts } from "@/lib/adminProducts";
 import { useAuth } from "@/contexts/AuthContext";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -64,7 +65,7 @@ export default function StockManagement() {
 
   const fetchAll = useCallback(async () => {
     const [prodRes, movRes, locRes, stockRes, varRes, vStockRes] = await Promise.all([
-      supabase.from("products").select("*").order("name"),
+      adminProducts("*").order("name"),
       supabase.from("stock_movements").select("*").order("created_at", { ascending: false }).limit(100),
       supabase.from("stock_locations").select("*").eq("is_active", true).order("name"),
       supabase.from("product_stock").select("product_id, location_id, quantity"),

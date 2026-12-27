@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { adminVariants } from "@/lib/adminProducts";
 import { useAuth } from "@/contexts/AuthContext";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -57,7 +58,7 @@ export default function Stock() {
         const [{ data: prods }, { data: cats }, { data: vars }] = await Promise.all([
           supabase.rpc("get_admin_products_with_costs"),
           supabase.from("categories").select("id,name"),
-          supabase.from("product_variants").select("product_id,variant_name,price_override,cost_price,stock_quantity,is_active").eq("is_active", true),
+          adminVariants("product_id,variant_name,price_override,cost_price,stock_quantity,is_active", (q) => q.eq("is_active", true)),
         ]);
         const catMap = new Map((cats || []).map((c) => [c.id, c.name]));
         const varsByProduct = new Map<string, any[]>();
@@ -243,7 +244,12 @@ export default function Stock() {
               supplier_invoice: (header.supplier_invoice || batch.supplier_invoice || "").trim() || null,
             };
             if (variantRows.length > 0) payload.variant_attributes = schema;
-            const { data: prod, error } = await supabase.from("products").upsert(payload, { onConflict: "slug" }).select("id").single();
+            // Not an upsert: that has to read back the cost price, which the table no longer allows.
+            const { data: known, error: findErr } = await supabase.from("products").select("id").eq("slug", slug).maybeSingle();
+            if (findErr) throw findErr;
+            const { data: prod, error } = known
+              ? await supabase.from("products").update(payload).eq("id", known.id).select("id").single()
+              : await supabase.from("products").insert(payload).select("id").single();
             if (error) throw error;
             ok++;
             await (supabase.from("product_audit_log" as any) as any).insert({
@@ -545,9 +551,9 @@ export default function Stock() {
         location: lMap.get(s.location_id) || "",
         quantity: s.quantity,
         low_stock_threshold: p?.low_stock_threshold ?? 0,
-        unit_cost: p?.cost_price ?? 0,
         unit_price: p?.price ?? 0,
-        stock_value_at_cost: (p?.cost_price ?? 0) * s.quantity,
+        // Someone who only sells does not see costs.
+        ...(canManageStock && { unit_cost: p?.cost_price ?? 0, stock_value_at_cost: (p?.cost_price ?? 0) * s.quantity }),
       };
     });
     downloadCSV(`inventory-snapshot-${todayStr()}.csv`, serializeCSV(rows));
@@ -599,7 +605,8 @@ export default function Stock() {
       e.cost_value += p.stock_quantity * p.cost_price;
       e.retail_value += p.stock_quantity * p.price;
     });
-    const rows = Array.from(map.values()).filter((r) => r.product_count > 0);
+    const rows = Array.from(map.values()).filter((r) => r.product_count > 0)
+      .map(({ cost_value, ...r }) => (canManageStock ? { ...r, cost_value } : r));
     downloadCSV(`category-summary-${todayStr()}.csv`, serializeCSV(rows));
     toast({ title: "Category summary exported", description: `${rows.length} categories.` });
   };
