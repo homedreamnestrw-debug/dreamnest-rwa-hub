@@ -31,6 +31,8 @@ import {
   cartKey, formatRF as formatPrice, loadDraft, loadSalePayments, methodLabel, paymentsLabel, posTable, saveDraft, splitPayments, toAmount,
   type CartItem, type CounterMethod, type PaymentMethod, type PosDraft, type SalePayment,
 } from "@/lib/pos";
+import { askDiscount, cancelDiscount, coversSale, isOverLimit, loadMyLimit, loadRequest, percentBelow } from "@/lib/discountLimit";
+import { DiscountApproval } from "@/components/admin/pos/DiscountApproval";
 import { PaymentPanel, type PayMode } from "@/components/admin/pos/PaymentPanel";
 import { PosCartItems, type CartView } from "@/components/admin/pos/PosCartItems";
 import { HeldSalesDialog, type HeldSale } from "@/components/admin/pos/HeldSalesDialog";
@@ -142,6 +144,8 @@ export default function POS() {
   // Discount
   const [discountType, setDiscountType] = useState<"none" | "percent" | "amount">(savedDraft?.discountType ?? "none");
   const [discountValue, setDiscountValue] = useState<string>(savedDraft?.discountValue ?? "");
+  const [discountRequestId, setDiscountRequestId] = useState<string | null>(savedDraft?.discountRequestId ?? null);
+  const [askingDiscount, setAskingDiscount] = useState(false);
   // Voucher
   const [voucherCode, setVoucherCode] = useState(savedDraft?.voucherCode ?? "");
   const [voucherData, setVoucherData] = useState<{ id: string; code: string; balance: number; expires_at: string } | null>(null);
@@ -270,6 +274,17 @@ export default function POS() {
       if (error) throw error;
       return true;
     },
+  });
+
+  // No limit until an admin chooses one, and before the discount database update.
+  const { data: discountLimit = null } = useQuery({
+    queryKey: ["pos-discount-limit", user?.id], queryFn: loadMyLimit, retry: false, refetchInterval: 5 * 60_000,
+  });
+  const { data: discountRequest = null } = useQuery({
+    queryKey: ["pos-discount-request", discountRequestId],
+    queryFn: () => loadRequest(discountRequestId!),
+    enabled: !!discountRequestId,
+    refetchInterval: (query) => (query.state.data && query.state.data.status !== "pending" ? false : 4000),
   });
 
   const { data: heldSales = [] } = useQuery({
@@ -678,9 +693,13 @@ export default function POS() {
     setWaRequest(null); setCart([]); setCustomerNote(""); setIsCredit(false); setAmountPaid("");
     setDiscountType("none"); setDiscountValue(""); setVoucherCode(""); setVoucherData(null); clearCustomer();
     setPayMode("cash"); setCashReceived(""); setPaymentReference(""); setSplitAmounts({});
-    setOrderSource(null); setOpenExtras([]); setShowCheckout(false);
+    setOrderSource(null); setOpenExtras([]); setShowCheckout(false); setDiscountRequestId(null);
   };
-  const clearCart = () => { resetSale(); if (!compact) searchRef.current?.focus(); };
+  const dropDiscountRequest = () => {
+    if (discountRequestId) cancelDiscount(discountRequestId).catch(() => { /* it stops counting after a day */ });
+    setDiscountRequestId(null);
+  };
+  const clearCart = () => { dropDiscountRequest(); resetSale(); if (!compact) searchRef.current?.focus(); };
 
   const subtotal = cart.reduce((s, i) => s + i.selling_price * i.quantity, 0);
 
@@ -696,13 +715,32 @@ export default function POS() {
   // VAT included in price: extract VAT portion from the gross amount
   const taxAmount = Math.round(afterDiscount - afterDiscount / (1 + vatRate));
   const preVoucherTotal = afterDiscount;
+  // Compared with today's normal prices, not with the prices from when the sale was started or put on hold.
+  const normalTotal = cart.reduce((sum, i) => {
+    const variant = i.variant_id ? posVariants.find((v) => v.id === i.variant_id) : undefined;
+    return sum + i.quantity * Number(variant?.price_override ?? products?.find((p) => p.id === i.product_id)?.price ?? i.price);
+  }, 0);
+  const overLimit = isOverLimit(normalTotal, preVoucherTotal, discountLimit);
+  const requestStatus = discountRequest && coversSale(discountRequest, selectedLocation, cart, preVoucherTotal) ? discountRequest.status : null;
+  const discountBlocked = overLimit && requestStatus !== "approved";
+  const askForDiscount = async (reason: string) => {
+    setAskingDiscount(true);
+    try {
+      dropDiscountRequest(); // the sale changed since the earlier request
+      setDiscountRequestId(await askDiscount(selectedLocation, cart, preVoucherTotal, reason));
+    } catch (e: any) {
+      toast.error(e.message || "Could not ask. Check the connection.");
+    } finally {
+      setAskingDiscount(false);
+    }
+  };
   const voucherDiscount = voucherData ? Math.min(voucherData.balance, preVoucherTotal) : 0;
   const total = preVoucherTotal - voucherDiscount;
   const isFullyPaidByVoucher = voucherDiscount > 0 && total <= 0;
 
   const draft: PosDraft = {
     locationId: selectedLocation, cart, customer: selectedCustomer, customerName, customerPhone, customerEmail, customerAddress,
-    customerTin, note: customerNote, discountType, discountValue, voucherCode, isCredit, amountPaid, source: orderSource, waRequest,
+    customerTin, note: customerNote, discountType, discountValue, voucherCode, isCredit, amountPaid, source: orderSource, waRequest, discountRequestId,
   };
   const draftJson = JSON.stringify(draft);
   useEffect(() => { saveDraft(user?.id, JSON.parse(draftJson)); }, [user?.id, draftJson]);
@@ -752,6 +790,7 @@ export default function POS() {
       setDiscountType(held.discountType); setDiscountValue(held.discountValue);
       setVoucherCode(held.voucherCode); setVoucherData(null); setOpenExtras(held.voucherCode ? ["voucher"] : []);
       setIsCredit(held.isCredit); setAmountPaid(held.amountPaid); setOrderSource(held.source); setWaRequest(held.waRequest);
+      setDiscountRequestId(held.discountRequestId ?? null);
       setDialog(null);
       setShowCheckout(true);
     } finally {
@@ -835,6 +874,11 @@ export default function POS() {
     // Credit sale validation
     if (isCredit && !creditEligible) {
       toast.error("Credit sale requires a registered customer or full customer details (name + phone).");
+      return;
+    }
+
+    if (discountBlocked) {
+      toast.error("An admin has to approve this discount first.");
       return;
     }
 
@@ -934,6 +978,8 @@ export default function POS() {
       // The database rolls back every sale record and stock change together.
       void queryClient.invalidateQueries({ queryKey: ["pos-products"] });
       void queryClient.invalidateQueries({ queryKey: ["pos-product-variants"] });
+      void queryClient.invalidateQueries({ queryKey: ["pos-discount-limit"] });
+      void queryClient.invalidateQueries({ queryKey: ["pos-discount-request"] });
       toast.error(err.message || "Failed to process sale");
     } finally {
       checkoutPending.current = false;
@@ -1500,7 +1546,11 @@ export default function POS() {
                 <span className="text-2xl font-semibold tabular-nums">{formatPrice(Math.max(0, total))}</span>
               </div>
             </div>
-            {dueNow > 0 && (
+            {overLimit && (
+              <DiscountApproval percent={percentBelow(normalTotal, preVoucherTotal)} limit={discountLimit ?? 0} status={requestStatus}
+                answeredBy={discountRequest?.decided_name ?? null} busy={askingDiscount} onAsk={askForDiscount} onCancel={dropDiscountRequest} />
+            )}
+            {dueNow > 0 && !discountBlocked && (
               <PaymentPanel
                 mode={mode}
                 onMode={setPayMode}
@@ -1520,7 +1570,7 @@ export default function POS() {
             <Button
               className="h-12 w-full text-base"
               onClick={handleCheckout}
-              disabled={submitting || !stockReady || creditBlocked || !paymentReady || paidAmountTooHigh}
+              disabled={submitting || !stockReady || creditBlocked || discountBlocked || !paymentReady || paidAmountTooHigh}
             >
               {submitting ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing...</>)
                 : isFullyPaidByVoucher ? "Pay with Voucher"
