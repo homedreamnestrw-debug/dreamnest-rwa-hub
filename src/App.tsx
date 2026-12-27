@@ -111,20 +111,20 @@ const App = () => (
                 </ProtectedRoute>
               }
             >
-              <Route index element={<POS />} />
-              <Route path="pos" element={<POS />} />
-              <Route path="orders" element={<Orders />} />
-              <Route path="customers" element={<Customers />} />
+              <Route index element={<ProtectedRoute requiredRole="sales"><POS /></ProtectedRoute>} />
+              <Route path="pos" element={<ProtectedRoute requiredRole="sales"><POS /></ProtectedRoute>} />
+              <Route path="orders" element={<ProtectedRoute requiredRole="sales"><Orders /></ProtectedRoute>} />
+              <Route path="customers" element={<ProtectedRoute requiredRole="sales"><Customers /></ProtectedRoute>} />
               <Route path="stock" element={<Stock />} />
               <Route path="products" element={<Navigate to="/admin/stock?tab=products" replace />} />
               <Route path="categories" element={<Navigate to="/admin/stock?tab=categories" replace />} />
               <Route path="locations" element={<Navigate to="/admin/stock?tab=locations" replace />} />
-              <Route path="invoices" element={<Invoices />} />
-              <Route path="messages" element={<Messages />} />
-              <Route path="reviews" element={<Reviews />} />
-              <Route path="whatsapp-orders" element={<WhatsAppOrders />} />
-              <Route path="gift-vouchers" element={<AdminGiftVouchers />} />
-              <Route path="creative-studio" element={<CreativeStudio />} />
+              <Route path="invoices" element={<ProtectedRoute requiredRole="sales"><Invoices /></ProtectedRoute>} />
+              <Route path="messages" element={<ProtectedRoute requiredRole="sales"><Messages /></ProtectedRoute>} />
+              <Route path="reviews" element={<ProtectedRoute requiredRole="sales"><Reviews /></ProtectedRoute>} />
+              <Route path="whatsapp-orders" element={<ProtectedRoute requiredRole="sales"><WhatsAppOrders /></ProtectedRoute>} />
+              <Route path="gift-vouchers" element={<ProtectedRoute requiredRole="sales"><AdminGiftVouchers /></ProtectedRoute>} />
+              <Route path="creative-studio" element={<ProtectedRoute requiredRole="sales"><CreativeStudio /></ProtectedRoute>} />
               <Route path="calendar" element={<AdminCalendar />} />
 
               {/* Admin-only */}

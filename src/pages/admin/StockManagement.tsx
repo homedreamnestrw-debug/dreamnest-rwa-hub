@@ -42,6 +42,9 @@ export default function StockManagement() {
   }, [assignedLocationId]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
+  // Someone tied to one branch counts the stock of that branch only.
+  const myLocations = isBranchLocked ? locations.filter((l) => l.id === assignedLocationId) : locations;
+
   // Adjust dialog (works for product OR variant)
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustProduct, setAdjustProduct] = useState<Product | null>(null);
@@ -198,20 +201,20 @@ export default function StockManagement() {
   const openAdjustProduct = (p: Product) => {
     setAdjustProduct(p);
     setAdjustVariant(null);
-    setAdjustNewQty(productStockAtLocation(p.id, locations[0]?.id || ""));
+    setAdjustNewQty(productStockAtLocation(p.id, myLocations[0]?.id || ""));
     setAdjustType("adjustment");
     setAdjustReason("");
-    setAdjustLocation(locations[0]?.id || "");
+    setAdjustLocation(myLocations[0]?.id || "");
     setAdjustOpen(true);
   };
 
   const openAdjustVariant = (p: Product, v: Variant) => {
     setAdjustProduct(p);
     setAdjustVariant(v);
-    setAdjustNewQty(variantStockAtLocation(v.id, locations[0]?.id || ""));
+    setAdjustNewQty(variantStockAtLocation(v.id, myLocations[0]?.id || ""));
     setAdjustType("adjustment");
     setAdjustReason("");
-    setAdjustLocation(locations[0]?.id || "");
+    setAdjustLocation(myLocations[0]?.id || "");
     setAdjustOpen(true);
   };
 
@@ -605,7 +608,7 @@ export default function StockManagement() {
               <Select value={adjustLocation} onValueChange={setAdjustLocation}>
                 <SelectTrigger><SelectValue placeholder="Select location" /></SelectTrigger>
                 <SelectContent>
-                  {locations.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
+                  {myLocations.map((l) => <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

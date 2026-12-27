@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import loginBedroom from "@/assets/login-bedroom.jpg";
 
@@ -16,12 +17,18 @@ const LOCK_MS = 15 * 60 * 1000;
 
 export default function Login() {
   const navigate = useNavigate();
+  const { user, loading: rolesLoading, isStaff, isAdmin } = useAuth();
   const [params] = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(false);
   const [loading, setLoading] = useState(false);
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
+  // Once signed in, the team goes to work and customers go to the shop.
+  useEffect(() => {
+    if (user && !rolesLoading) navigate(isAdmin ? "/admin/dashboard" : isStaff ? "/admin" : "/", { replace: true });
+  }, [user, rolesLoading, isAdmin, isStaff, navigate]);
+
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -78,7 +85,6 @@ export default function Login() {
       localStorage.removeItem(LOCK_KEY);
       await logAuth("login", data.user?.id);
       toast.success("Welcome back!");
-      navigate("/");
     }
     setLoading(false);
   };
@@ -86,7 +92,7 @@ export default function Login() {
   const handleGoogleLogin = async () => {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: window.location.origin },
+      options: { redirectTo: `${window.location.origin}/auth/login` },
     });
     if (error) toast.error(error.message);
   };

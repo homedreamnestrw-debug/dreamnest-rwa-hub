@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +19,7 @@ const formatPrice = (price: number) =>
 
 export default function AdminGiftVouchers() {
   const queryClient = useQueryClient();
+  const { isAdmin } = useAuth();
   const [selectedVoucher, setSelectedVoucher] = useState<any>(null);
   const artRef = useRef<HTMLDivElement>(null);
 
@@ -203,7 +205,7 @@ export default function AdminGiftVouchers() {
                         <Button size="sm" variant="ghost" onClick={() => setSelectedVoucher(v)}>
                           <Eye className="h-4 w-4" />
                         </Button>
-                        {v.status === "pending" && (
+                        {isAdmin && v.status === "pending" && (
                           <>
                             <Button size="sm" variant="default" onClick={() => approveMutation.mutate(v.id)} disabled={approveMutation.isPending}>
                               <CheckCircle className="h-4 w-4" />

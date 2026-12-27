@@ -48,6 +48,7 @@ export default function Stock() {
   ];
   const productsBar = (
     <ImportExportBar
+      canImport={canManageStock}
       label="Products"
       exportFilename="products.csv"
       templateFilename="products-template.xlsx"
