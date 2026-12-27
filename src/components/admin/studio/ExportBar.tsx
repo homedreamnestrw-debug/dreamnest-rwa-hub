@@ -1,32 +1,26 @@
-import { RefObject, useMemo } from "react";
+import { RefObject, useMemo, useState } from "react";
 import Konva from "konva";
 import { Button } from "@/components/ui/button";
-import { Download, Copy, Share2 } from "lucide-react";
+import { Download, Copy, LayoutGrid, Share2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { saveAs } from "file-saver";
+import { AllSizesDialog, type AllSizesProps } from "./AllSizes";
 import { exportPoster } from "./exportPoster";
+import { canSharePictures, sharePictures } from "./sharePictures";
+import { FORMATS, type PlatformFormat } from "./templates/brandTokens";
 
-interface Props {
+interface Props extends AllSizesProps {
   stageRef: RefObject<Konva.Stage>;
-  filenameBase: string;
-  caption: string;
+  /** The size on screen. */
+  format: PlatformFormat;
   /** False while the photo is still loading or could not be loaded. */
   ready?: boolean;
-  /** Called once the picture has left the Studio. */
-  onExported?: () => void;
 }
 
-/** Phones and some computers can hand a picture straight to WhatsApp, Instagram and other apps. */
-function canSharePictures(): boolean {
-  try {
-    return Boolean(navigator.canShare?.({ files: [new File([], "poster.jpg", { type: "image/jpeg" })] }));
-  } catch {
-    return false;
-  }
-}
-
-export function ExportBar({ stageRef, filenameBase, caption, ready = true, onExported }: Props) {
+export function ExportBar({ stageRef, format, filenameBase, caption, ready = true, onExported, renderSize }: Props) {
   const canShare = useMemo(canSharePictures, []);
+  const [allSizes, setAllSizes] = useState(false);
+  const filename = `${filenameBase}-${FORMATS[format].short.toLowerCase()}`;
 
   const picture = (type: "image/png" | "image/jpeg") => {
     if (!stageRef.current) return null;
@@ -45,24 +39,13 @@ export function ExportBar({ stageRef, filenameBase, caption, ready = true, onExp
   const download = (type: "image/png" | "image/jpeg") => {
     const blob = picture(type);
     if (!blob) return;
-    saveAs(blob, `${filenameBase}.${type === "image/jpeg" ? "jpg" : "png"}`);
+    saveAs(blob, `${filename}.${type === "image/jpeg" ? "jpg" : "png"}`);
     onExported?.();
   };
 
   const share = async () => {
     const blob = picture("image/jpeg");
-    if (!blob) return;
-    // Instagram drops text that comes with a picture, so the caption waits in the
-    // clipboard. Not awaited: the share sheet must open within the same tap.
-    const copied = caption ? navigator.clipboard?.writeText(caption).then(() => true, () => false) : undefined;
-    try {
-      await navigator.share({ files: [new File([blob], `${filenameBase}.jpg`, { type: "image/jpeg" })] });
-      onExported?.();
-      if (await copied) toast({ title: "Caption copied", description: "Paste it under your post." });
-    } catch (e) {
-      if ((e as Error).name === "AbortError") return; // closed the share list
-      toast({ title: "Sharing did not open", description: "Download the picture instead.", variant: "destructive" });
-    }
+    if (blob && (await sharePictures([new File([blob], `${filename}.jpg`, { type: "image/jpeg" })], caption))) onExported?.();
   };
 
   const copyPicture = async () => {
@@ -109,6 +92,11 @@ export function ExportBar({ stageRef, filenameBase, caption, ready = true, onExp
           <Copy className="h-4 w-4" /> Copy picture
         </Button>
       </div>
+      <Button variant="outline" className="w-full" onClick={() => setAllSizes(true)} disabled={!ready}>
+        <LayoutGrid className="h-4 w-4" /> All 4 sizes at once
+      </Button>
+      <AllSizesDialog open={allSizes} onOpenChange={setAllSizes} renderSize={renderSize} filenameBase={filenameBase}
+        caption={caption} onExported={onExported} />
     </div>
   );
 }

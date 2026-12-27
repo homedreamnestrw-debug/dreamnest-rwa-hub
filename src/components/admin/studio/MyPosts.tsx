@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { MoreVertical } from "lucide-react";
+import { CalendarDays, MoreVertical } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle,
@@ -16,6 +16,7 @@ import {
 import { useStudioProducts } from "@/hooks/useStudioProducts";
 import { cn } from "@/lib/utils";
 import { dayAndTime } from "./postDates";
+import { PlanWeek } from "./PlanWeek";
 import { PlanDialog, PostedDialog } from "./PostDialogs";
 import { postIdeas, type PostIdea } from "./postIdeas";
 import { isLate, PostStatusBadge, postWhen } from "./PostStatusBadge";
@@ -35,6 +36,7 @@ interface Props {
 
 export function MyPosts({ onOpen, onMake }: Props) {
   const [filter, setFilter] = useState<PostStatus | "all">("all");
+  const [planning, setPlanning] = useState(false);
   const list = useStudioPostList(filter);
   const { save, remove } = useStudioPostActions();
   const [asking, setAsking] = useState<{ what: "plan" | "posted" | "delete"; post: StudioPost } | null>(null);
@@ -51,6 +53,14 @@ export function MyPosts({ onOpen, onMake }: Props) {
     });
   const closed = (open: boolean) => !open && setAsking(null);
 
+  if (planning)
+    return (
+      <PlanWeek onBack={() => setPlanning(false)} onDone={() => {
+        setFilter("planned");
+        setPlanning(false);
+      }} />
+    );
+
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[auto_1fr]">
       <Ideas onMake={onMake} />
@@ -63,6 +73,9 @@ export function MyPosts({ onOpen, onMake }: Props) {
               {f.label}
             </Button>
           ))}
+          <Button size="sm" variant="outline" className="sm:ml-auto" onClick={() => setPlanning(true)}>
+            <CalendarDays className="h-4 w-4" /> Plan my week
+          </Button>
         </div>
         {list.isError && <p role="alert" className="text-sm text-destructive">Your posts could not be loaded. Refresh the page to try again.</p>}
         {list.isLoading && <p className="py-6 text-sm text-muted-foreground">Loading your posts…</p>}
