@@ -11,8 +11,8 @@ export function PlatformFormatTabs({ value, onChange }: Props) {
     <Tabs value={value} onValueChange={(v) => onChange(v as PlatformFormat)}>
       <TabsList className="grid w-full grid-cols-4">
         {(Object.keys(FORMATS) as PlatformFormat[]).map((k) => (
-          <TabsTrigger key={k} value={k} className="text-[10px]">
-            {FORMATS[k].label.split(" ")[0]}
+          <TabsTrigger key={k} value={k} title={FORMATS[k].label} className="px-1 text-xs">
+            {FORMATS[k].short}
           </TabsTrigger>
         ))}
       </TabsList>

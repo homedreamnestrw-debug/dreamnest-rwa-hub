@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -14,20 +14,6 @@ export interface CreativeAssetInput {
 
 export function useCreativeHistory() {
   const { user } = useAuth();
-  const qc = useQueryClient();
-
-  const list = useQuery({
-    queryKey: ["creative-assets"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("creative_assets")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(100);
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
 
   const log = useMutation({
     mutationFn: async (input: CreativeAssetInput) => {
@@ -39,10 +25,7 @@ export function useCreativeHistory() {
       if (error) throw error;
       return data;
     },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["creative-assets"] });
-    },
   });
 
-  return { list, log };
+  return { log };
 }

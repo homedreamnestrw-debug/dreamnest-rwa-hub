@@ -1,11 +1,12 @@
 import { Group, Rect, Text, Line, Shape } from "react-konva";
 import Konva from "konva";
 import { FONTS, WHATSAPP_NUMBER, SITE_URL } from "./templates/brandTokens";
-import { DEFAULT_PRICE_SIZE, luxuryInks, luxuryPriceText, luxuryFrameLayout } from "./templates/luxuryFrameLayout";
+import { DEFAULT_PRICE_SIZE, luxuryInks, luxuryFrameLayout } from "./templates/luxuryFrameLayout";
 import { PillarIcon } from "./FrameIcons";
-import { BrandLockup, DETAIL_FONT, GoldWave, PosterFooter, WORDMARK_FONT, fitText as fitTextAt,
+import { BrandLockup, DETAIL_FONT, GoldWave, PosterFooter, WORDMARK_FONT, fitText as fitTextAt, measureLine,
   usePosterAssets } from "./PosterParts";
-import type { ProductData, RenderConfig } from "./templates/productCardRenderers";
+import { pricingFor, type ProductData, type RenderConfig } from "./templates/productCardRenderers";
+import { posterBadges } from "./templates/posterBadges";
 import type { ElementPositions, ElementTexts } from "./BrandedEditor";
 
 export interface LuxuryFrameProps {
@@ -83,7 +84,15 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
 
   const title = t("productName", product?.name ?? "");
   const description = t("description", product?.description ?? "");
-  const price = product ? luxuryPriceText(product.price, o.showSale, o.salePct, texts.price) : t("price", "");
+  const pricing = pricingFor(product, o, texts.price, config.language);
+  const price = pricing.poster;
+  const badgeSize = unit * 0.022;
+  const badgeH = unit * 0.048;
+  const badges = posterBadges(o, product, pricing, config.language).map(({ kind, label }) => {
+    const spacing = badgeSize * 0.06;
+    return { kind, label, spacing,
+      w: measureLine(label, `500 ${badgeSize}px "${DETAIL_FONT}"`) + spacing * label.length + unit * 0.044 };
+  });
   const address = t("address", o.addressText);
   const phone = t("actionPhone", o.phoneText ?? WHATSAPP_NUMBER);
   const web = t("actionWeb", SITE_URL);
@@ -141,12 +150,15 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
         cornerRadius={radius - inset * 0.55} stroke={inks.cream} strokeWidth={unit * 0.0022} opacity={0.9} />
     </Group>
 
-    {o.showSale && <Group x={frame.x + unit * 0.035} y={frame.y + unit * 0.035}>
-      <Rect width={unit * 0.15} height={unit * 0.048} cornerRadius={unit * 0.024}
-        fillLinearGradientStartPoint={{ x: 0, y: 0 }} fillLinearGradientEndPoint={{ x: unit * 0.15, y: unit * 0.048 }}
-        fillLinearGradientColorStops={goldStops} />
-      <Text text={`${o.salePct}% OFF`} width={unit * 0.15} height={unit * 0.048} align="center" verticalAlign="middle"
-        fontSize={unit * 0.022} fontFamily={DETAIL_FONT} fontStyle="500" fill={groundDeep} />
+    {/* Gold badges on the photo, one under the other. */}
+    {badges.length > 0 && <Group {...position("badges", frame.x + unit * 0.035, frame.y + unit * 0.035)} {...drag("badges")}>
+      {badges.map((badge, index) => <Group key={badge.kind} y={index * badgeH * 1.2}>
+        <Rect width={badge.w} height={badgeH} cornerRadius={badgeH / 2}
+          fillLinearGradientStartPoint={{ x: 0, y: 0 }} fillLinearGradientEndPoint={{ x: badge.w, y: badgeH }}
+          fillLinearGradientColorStops={goldStops} />
+        <Text text={badge.label} width={badge.w} height={badgeH} align="center" verticalAlign="middle" wrap="none"
+          fontSize={badgeSize} letterSpacing={badge.spacing} fontFamily={DETAIL_FONT} fontStyle="500" fill={groundDeep} />
+      </Group>)}
     </Group>}
 
     {o.showDescription && <Group {...position("description", L.pad, L.descriptionY)} {...drag("description")}>
