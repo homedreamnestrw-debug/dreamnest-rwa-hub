@@ -15,19 +15,28 @@ function dataURLtoBlob(dataUrl: string): Blob {
   return new Blob([bytes], { type: mime });
 }
 
-/** The poster as a picture file, without the dashed boxes and snap lines of the editor. */
-export function exportPoster(stage: Konva.Stage, type: "image/png" | "image/jpeg", scale = EXPORT_SCALE): Blob {
+/** The poster without the dashed boxes and snap lines of the editor. */
+function render(stage: Konva.Stage, type: "image/png" | "image/jpeg", quality: number, scale: number): string {
   const guides = stage.find(`.${EDIT_GUIDE}`).filter((node) => node.visible());
   guides.forEach((node) => node.visible(false));
   try {
-    return dataURLtoBlob(
-      stage.toDataURL({
-        mimeType: type,
-        quality: type === "image/jpeg" ? 0.95 : 1,
-        pixelRatio: scale / (stage.scaleX() || 1),
-      }),
-    );
+    return stage.toDataURL({ mimeType: type, quality, pixelRatio: scale / (stage.scaleX() || 1) });
   } finally {
     guides.forEach((node) => node.visible(true));
+  }
+}
+
+/** The poster as a picture file. */
+export const exportPoster = (stage: Konva.Stage, type: "image/png" | "image/jpeg", scale = EXPORT_SCALE): Blob =>
+  dataURLtoBlob(render(stage, type, type === "image/jpeg" ? 0.95 : 1, scale));
+
+const THUMBNAIL_WIDTH = 360;
+
+/** Small picture for the My posts list, or null when a photo does not allow it. */
+export function posterThumbnail(stage: Konva.Stage): string | null {
+  try {
+    return render(stage, "image/jpeg", 0.8, THUMBNAIL_WIDTH / (stage.width() / (stage.scaleX() || 1)));
+  } catch {
+    return null;
   }
 }

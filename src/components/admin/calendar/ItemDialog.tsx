@@ -14,7 +14,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { dayKey, isShopEntry, plusDays, whoText, type CalendarItem } from "./agenda";
-import { KINDS, LINKS, PRIORITIES, kindInfo, type Kind, type Priority, type Recurrence } from "./types";
+import { KINDS, LINKS, PRIORITIES, kindInfo, shopLink, type Kind, type Priority, type Recurrence } from "./types";
 import type { CalendarActions, StaffMember } from "./useCalendarData";
 
 const WEEKDAYS = [["Mon", 1], ["Tue", 2], ["Wed", 3], ["Thu", 4], ["Fri", 5], ["Sat", 6], ["Sun", 0]] as const;
@@ -83,7 +83,7 @@ export function ItemDialog(props: Props) {
 
 /** An entry that is only to be read: made by the shop system, or someone else's. */
 function Details({ item, staff }: Props & { item: CalendarItem }) {
-  const shop = isShopEntry(item) ? LINKS[item.event!.linked_entity_type!] : undefined;
+  const shop = isShopEntry(item) ? shopLink(item.event!) : undefined;
   const notes = item.event?.notes ?? item.task?.description;
   return (
     <>
@@ -95,7 +95,7 @@ function Details({ item, staff }: Props & { item: CalendarItem }) {
       </DialogHeader>
       {notes && <p className="whitespace-pre-wrap text-sm">{notes}</p>}
       {shop && <p className="text-sm text-muted-foreground">Added by the shop system. To change it, change the {shop.label.toLowerCase()} itself.</p>}
-      {shop && <DialogFooter><Button asChild><Link to={shop.to}>Open {shop.label.toLowerCase()}s</Link></Button></DialogFooter>}
+      {shop && <DialogFooter><Button asChild><Link to={shop.to}>{shop.open}</Link></Button></DialogFooter>}
     </>
   );
 }

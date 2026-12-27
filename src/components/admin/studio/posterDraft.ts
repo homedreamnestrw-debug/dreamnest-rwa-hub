@@ -26,6 +26,10 @@ export interface PosterDraft {
   captions: EditedCaptions;
   /** Price the edited captions were written with. */
   captionPrice: string;
+  /** Its row in My posts, once it is saved there. */
+  postId: string | null;
+  /** posterContent() when it was opened or last saved, to know whether anything changed since. */
+  savedAs: string;
 }
 
 export const emptyDraft = (): PosterDraft => ({
@@ -44,19 +48,39 @@ export const emptyDraft = (): PosterDraft => ({
   fullCaption: false,
   captions: {},
   captionPrice: "",
+  postId: null,
+  savedAs: "",
+});
+
+/** The poster itself, without where it is saved. */
+export const posterContent = ({ postId, savedAs, ...content }: PosterDraft) => content;
+
+export const hasUnsavedWork = (draft: PosterDraft) =>
+  Boolean(draft.productId || draft.ownPhoto) && JSON.stringify(posterContent(draft)) !== draft.savedAs;
+
+/** Fields added since the poster was saved get their default. */
+export function restoreDraft(saved: Partial<PosterDraft>): PosterDraft {
+  const empty = emptyDraft();
+  const known = Object.fromEntries(Object.entries(saved).filter(([field]) => field in empty));
+  return { ...empty, ...known, overlays: { ...empty.overlays, ...saved.overlays } };
+}
+
+/** A poster to open, with nothing to lose yet. */
+export const startFrom = (draft: PosterDraft, postId: string | null = null): PosterDraft => ({
+  ...draft,
+  postId,
+  savedAs: JSON.stringify(posterContent(draft)),
 });
 
 const key = (userId: string) => `dn_studio_draft:${userId}`;
 
-/** The poster being made survives a refresh. Fields added later get their default. */
+/** The poster being made survives a refresh. */
 export function loadDraft(userId: string): PosterDraft {
-  const empty = emptyDraft();
   try {
     const saved = JSON.parse(localStorage.getItem(key(userId)) ?? "null") as Partial<PosterDraft> | null;
-    if (!saved) return empty;
-    return { ...empty, ...saved, overlays: { ...empty.overlays, ...saved.overlays } };
+    return saved ? restoreDraft(saved) : emptyDraft();
   } catch {
-    return empty;
+    return emptyDraft();
   }
 }
 
