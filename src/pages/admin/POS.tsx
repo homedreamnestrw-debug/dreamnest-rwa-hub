@@ -1493,7 +1493,7 @@ export default function POS() {
   );
 
   const checkoutPane = (
-    <div className={cn("flex min-h-0 min-w-0 flex-col bg-card", compact ? "-mt-3 h-[calc(100dvh-3.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:-mt-6" : "h-full border-l")}>
+    <div className={cn("flex min-h-0 min-w-0 flex-col bg-card", compact ? "-my-3 h-[calc(100dvh-3.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:-my-6" : "h-full border-l")}>
       <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2">
         {compact && (
           <Button variant="ghost" size="sm" className="-ml-2 h-9 px-2" onClick={() => setShowCheckout(false)}><ArrowLeft className="mr-1 h-4 w-4" /> Products</Button>
@@ -1584,7 +1584,7 @@ export default function POS() {
 
   return (
     <>
-      <div className={cn("print:hidden", !compact && "h-[calc(100dvh-6.5rem)]")}>
+      <div className={cn("print:hidden", compact ? "-mx-3 sm:mx-0" : "h-[calc(100dvh-6.5rem)]")}>
         {compact ? (showCheckout && cart.length > 0 ? checkoutPane : productsPane) : (
           <ResizablePanelGroup direction="horizontal" className="h-full min-h-0 min-w-0">
             <ResizablePanel defaultSize={60} minSize={35}>{productsPane}</ResizablePanel>

@@ -120,10 +120,10 @@ export default function CreativeStudio() {
     <div className="space-y-4">
       <h1 className="font-serif text-2xl font-semibold">Creative Studio</h1>
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="product">Make a post</TabsTrigger>
-          <TabsTrigger value="mine">My posts</TabsTrigger>
-          <TabsTrigger value="announce">Announcements</TabsTrigger>
+        <TabsList className="flex w-full sm:inline-flex sm:w-auto">
+          <TabsTrigger className="flex-1 px-2 sm:px-3" value="product">Make a post</TabsTrigger>
+          <TabsTrigger className="flex-1 px-2 sm:px-3" value="mine">My posts</TabsTrigger>
+          <TabsTrigger className="flex-1 px-2 sm:px-3" value="announce">Announcements</TabsTrigger>
         </TabsList>
         <TabsContent value="product" className="mt-4">
           <PostMaker key={opened} canSave={ready} />

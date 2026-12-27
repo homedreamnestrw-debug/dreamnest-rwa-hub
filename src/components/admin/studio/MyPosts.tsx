@@ -133,8 +133,8 @@ function PostCard({ post, onOpen, onAsk, onDraft }: {
   const action = post.status === "posted" ? "Use again" : "Open";
   return (
     <Card className="flex h-full flex-col gap-2 p-2">
-      <button type="button" onClick={onOpen} aria-label={`${action}: ${title}`} className="block aspect-square overflow-hidden rounded-md bg-muted">
-        {post.thumbnail && <img src={post.thumbnail} alt="" loading="lazy" className="h-full w-full object-contain" />}
+      <button type="button" onClick={onOpen} aria-label={`${action}: ${title}`} className="relative block aspect-square w-full overflow-hidden rounded-md bg-muted">
+        {post.thumbnail && <img src={post.thumbnail} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-contain" />}
       </button>
       <div className="min-w-0 flex-1 px-1">
         <div className="break-words text-sm font-medium leading-snug">{title}</div>
