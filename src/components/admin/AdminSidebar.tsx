@@ -129,7 +129,7 @@ export function AdminSidebar({ calendarOverdueCount = 0 }: AdminSidebarProps) {
   useEffect(() => { void refetch(); }, [location.pathname, refetch]);
   const badge = (url: string): { count: number; label: string } =>
     url === "/admin/calendar"
-      ? { count: calendarOverdueCount, label: `${calendarOverdueCount} overdue calendar tasks` }
+      ? { count: calendarOverdueCount, label: `${calendarOverdueCount} late in the calendar` }
       : { count: counts[url] ?? 0, label: `${counts[url] ?? 0} waiting` };
 
   const isActive = (path: string) => {
