@@ -12,15 +12,17 @@ describe("saved posters", () => {
     const opened = startFrom(poster, "post-1");
     expect(hasUnsavedWork(opened)).toBe(false);
     expect(hasUnsavedWork({ ...opened, purpose: "sale" })).toBe(true);
+    expect(hasUnsavedWork({ ...opened, language: "rw" })).toBe(true);
     // The same after a refresh.
     expect(hasUnsavedWork(restoreDraft(JSON.parse(JSON.stringify(opened))))).toBe(false);
   });
 
   it("gives an older poster the newer settings and drops what is not part of it", () => {
     const { overlays } = emptyDraft();
-    const back = restoreDraft({ productId: "p1", overlays: { showSale: true }, language: "fr" } as never);
+    const back = restoreDraft({ productId: "p1", overlays: { showSale: true }, language: "fr", old: 1 } as never);
     expect(back.overlays).toEqual({ ...overlays, showSale: true });
-    expect(back).not.toHaveProperty("language");
+    expect(back.language).toBe("fr");
+    expect(back).not.toHaveProperty("old");
   });
 });
 

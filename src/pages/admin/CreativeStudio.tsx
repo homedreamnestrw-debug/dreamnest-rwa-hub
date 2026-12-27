@@ -53,13 +53,12 @@ import { StudioProduct, useStudioProductDetails, useStudioProducts } from "@/hoo
 import { toast } from "@/hooks/use-toast";
 import { fetchPost, useMyPostsReady, type StudioPost } from "@/hooks/useStudioPosts";
 import { useUndoRedo } from "@/hooks/useUndoRedo";
-import { pickLocalizedDescription, useStudioLanguage, type StudioLanguage } from "@/lib/studioLanguage";
+import { pickLocalizedDescription, useStudioLanguage } from "@/lib/studioLanguage";
 import { Edit3, RotateCcw, Undo2, Redo2 } from "lucide-react";
 
 export default function CreativeStudio() {
   const { user } = useAuth();
   const userId = user?.id ?? "";
-  const { setLanguage } = useStudioLanguage();
   const ready = useMyPostsReady();
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState("product");
@@ -76,11 +75,8 @@ export default function CreativeStudio() {
   /** Never throws away work that is not saved without asking. */
   const ask = (target: string, unsaved: boolean, write: () => void) =>
     unsaved ? setWaiting({ tab: target, write }) : open(target, write);
-  const openPoster = (draft: PosterDraft, language?: StudioLanguage) =>
-    ask("product", hasUnsavedWork(loadDraft(userId)), () => {
-      saveDraft(userId, draft);
-      if (language) setLanguage(language);
-    });
+  const openPoster = (draft: PosterDraft) =>
+    ask("product", hasUnsavedWork(loadDraft(userId)), () => saveDraft(userId, draft));
 
   const openPost = (post: StudioPost) => {
     const id = post.status === "posted" ? null : post.id;
@@ -90,7 +86,7 @@ export default function CreativeStudio() {
       return ask("announce", isChanged(current), () => saveAnnouncement(userId, startFrom(restoreAnnouncement(post.config), id)));
     }
     if (id && loadDraft(userId).postId === id) return setTab("product");
-    openPoster(startFrom(restoreDraft(post.config), id), post.config.language as StudioLanguage | undefined);
+    openPoster(startFrom(restoreDraft(post.config), id));
   };
 
   // A reminder or the Calendar leads straight to its post.
@@ -133,7 +129,7 @@ export default function CreativeStudio() {
           <PostMaker key={opened} canSave={ready} />
         </TabsContent>
         <TabsContent value="mine" className="mt-4">
-          {ready && <MyPosts onOpen={openPost} onMake={(idea) => openPoster(startFrom(draftForIdea(idea)))} />}
+          {ready && <MyPosts onOpen={openPost} onMake={(idea) => openPoster(startFrom({ ...draftForIdea(idea), language: loadDraft(userId).language }))} />}
           {ready === false && (
             <p className="text-sm text-muted-foreground">My posts starts working once its database update has been run.</p>
           )}
@@ -162,7 +158,7 @@ function PostMaker({ canSave }: { canSave?: boolean }) {
   const { user } = useAuth();
   const userId = user?.id ?? "";
   const { logo } = useBrandAssets();
-  const { language, setLanguage } = useStudioLanguage();
+  const { setLanguage: rememberLanguage } = useStudioLanguage();
   const { data: products } = useStudioProducts();
 
   const [start] = useState(() => loadDraft(userId));
@@ -174,7 +170,7 @@ function PostMaker({ canSave }: { canSave?: boolean }) {
     texts: start.texts,
   });
   const { positions, texts } = canvas.value;
-  const { style, format, overlays, purpose, mainImageUrl, uploads } = draft;
+  const { style, format, overlays, purpose, language, mainImageUrl, uploads } = draft;
   useEffect(() => saveDraft(userId, { ...draft, positions, texts }), [userId, draft, positions, texts]);
 
   // Always today's product: its price or stock may have changed since the draft was made.
@@ -215,7 +211,7 @@ function PostMaker({ canSave }: { canSave?: boolean }) {
         product_id: product?.id ?? null,
         style_variant: style,
         platform_format: format,
-        config: { ...contentOf(poster), language },
+        config: contentOf(poster),
         caption,
         ...(thumbnail && { thumbnail }),
       };
@@ -389,7 +385,7 @@ function PostMaker({ canSave }: { canSave?: boolean }) {
               </Button>
             )}
             <Button size="sm" variant="ghost" className="ml-auto" onClick={() => {
-              newPoster(emptyDraft());
+              newPoster({ ...emptyDraft(), language });
               setEditMode(false);
             }}>
               Start again
@@ -590,7 +586,10 @@ function PostMaker({ canSave }: { canSave?: boolean }) {
             onEdited={(captions, captionPrice) => patch({ captions, captionPrice })}
             onCaptionChange={setCaption}
             language={language}
-            onLanguageChange={setLanguage}
+            onLanguageChange={(next) => {
+              patch({ language: next });
+              rememberLanguage(next); // Plan my week uses it too
+            }}
           />
           <ExportBar
             stageRef={stageRef}
@@ -601,7 +600,7 @@ function PostMaker({ canSave }: { canSave?: boolean }) {
             onExported={recordExport}
             // What was moved by hand is only moved in the size it was moved in.
             renderSize={(size, slot) => (
-              <DraftPoster {...slot} draft={poster} product={posterProduct} language={language} satelliteUrls={satellites} format={size}
+              <DraftPoster {...slot} draft={poster} product={posterProduct} satelliteUrls={satellites} format={size}
                 positions={size === format ? positions : positionCache.current[`${style}:${size}`] ?? {}} />
             )}
           />

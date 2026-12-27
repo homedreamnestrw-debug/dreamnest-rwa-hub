@@ -8,7 +8,7 @@ type PostContent = PostChanges & Required<Pick<PostChanges, "asset_type" | "conf
 
 interface Options<D extends SavedDraft> {
   draft: D;
-  /** False until the database update for My posts has been run. */
+  /** False until the database update for My posts has been run; undefined while that is not known yet. */
   canSave?: boolean;
   /** The post as it is on screen now. */
   content: () => PostContent;
@@ -47,7 +47,7 @@ export function useSavePost<D extends SavedDraft>({ draft, canSave, content, rea
 
   /** Every picture that leaves the Studio is kept in My posts. */
   const recordExport = () => {
-    if (canSave)
+    if (canSave !== false)
       return void savePost().then(
         () => setShared(true),
         () => toast({ title: "The picture is not in My posts yet", description: "Choose “Save for later” to try again.", variant: "destructive" }),

@@ -5,12 +5,10 @@ import { BrandedEditor, type ElementPositions } from "./BrandedEditor";
 import type { PosterDraft } from "./posterDraft";
 import type { PlatformFormat } from "./templates/brandTokens";
 import type { ProductData } from "./templates/productCardRenderers";
-import type { StudioLanguage } from "@/lib/studioLanguage";
 
 interface Props extends Pick<PosterSlot, "scale" | "onStatus"> {
   draft: PosterDraft;
   product: ProductData | null;
-  language: StudioLanguage;
   satelliteUrls?: string[];
   /** Another size than the one chosen in the draft, with the places that belong to it. */
   format?: PlatformFormat;
@@ -21,10 +19,10 @@ const nothing = () => undefined;
 
 /** A product poster to look at, not to edit. */
 export const DraftPoster = forwardRef<Konva.Stage, Props>(
-  ({ draft, product, language, satelliteUrls, scale, onStatus, format = draft.format, positions = draft.positions }, ref) => (
+  ({ draft, product, satelliteUrls, scale, onStatus, format = draft.format, positions = draft.positions }, ref) => (
     <BrandedEditor
       ref={ref}
-      config={{ style: draft.style, format, ...draft.styleValue, overlays: draft.overlays, language }}
+      config={{ style: draft.style, format, ...draft.styleValue, overlays: draft.overlays, language: draft.language }}
       product={product}
       logo={null}
       scale={scale}

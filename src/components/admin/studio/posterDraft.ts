@@ -17,6 +17,8 @@ export interface PosterDraft extends SavedDraft {
   polishedUrl: string | null;
   uploads: string[];
   purpose: PostPurpose;
+  /** Language of the badges and the caption. */
+  language: StudioLanguage;
   style: StyleVariant;
   format: PlatformFormat;
   styleValue: StyleControlsValue;
@@ -36,6 +38,7 @@ export const emptyDraft = (): PosterDraft => ({
   polishedUrl: null,
   uploads: [],
   purpose: "show",
+  language: "en",
   style: "emerald_silk",
   format: "ig_post",
   styleValue: { font: "maison", color: "terracotta", logoPosition: "top-left", textPosition: "bottom" },

@@ -9,7 +9,7 @@ import { dayLabel, kigaliToday } from "@/components/admin/calendar/agenda";
 import { toast } from "@/hooks/use-toast";
 import { useProductActivity, useStudioPostActions, useStudioPostList, type PostChanges } from "@/hooks/useStudioPosts";
 import { useStudioProducts, type StudioProduct } from "@/hooks/useStudioProducts";
-import { useStudioLanguage } from "@/lib/studioLanguage";
+import { type StudioLanguage, useStudioLanguage } from "@/lib/studioLanguage";
 import { type AnnouncementDraft, emptyAnnouncement, type LuxuryLook } from "./announcementDraft";
 import { AnnouncementPoster } from "./AnnouncementPoster";
 import type { PosterStatus } from "./AllSizes";
@@ -91,7 +91,7 @@ function WeekForm({ ideas, taken, onBack, onDone }: Props & { ideas: PostIdea[];
 
   const save = () => {
     const rows = posts.map((post): PostChanges => {
-      const draft = draftOf(post, contact, photo);
+      const draft = draftOf(post, contact, photo, language);
       const stage = stages.current[post.key];
       return {
         ...(post.idea
@@ -99,7 +99,7 @@ function WeekForm({ ideas, taken, onBack, onDone }: Props & { ideas: PostIdea[];
           : { asset_type: "announcement", product_id: null, title: announcementTemplate(post.special!).title }),
         style_variant: post.style,
         platform_format: draft.format,
-        config: { ...contentOf(draft), language },
+        config: contentOf(draft),
         thumbnail: stage ? posterThumbnail(stage) : null,
         status: "planned",
         planned_for: planMoment(post.day, post.time).toISOString(),
@@ -193,22 +193,22 @@ function WeekForm({ ideas, taken, onBack, onDone }: Props & { ideas: PostIdea[];
   );
 }
 
-function draftOf(post: PlannedPost, contact: ShopContact, photoUrl: string | null): PosterDraft | AnnouncementDraft {
+function draftOf(post: PlannedPost, contact: ShopContact, photoUrl: string | null, language: StudioLanguage): PosterDraft | AnnouncementDraft {
   if (!post.idea) return emptyAnnouncement({ templateKey: post.special!, style: post.style, photoUrl });
   const draft = draftForIdea(post.idea);
-  return { ...draft, style: post.style, overlays: withShopContact(draft.overlays, contact) };
+  return { ...draft, language, style: post.style, overlays: withShopContact(draft.overlays, contact) };
 }
 
 function PosterPreview({ post, contact, photo, language, stageRef, onStatus }: {
   post: PlannedPost;
   contact: ShopContact;
   photo: string | null;
-  language: ReturnType<typeof useStudioLanguage>["language"];
+  language: StudioLanguage;
   stageRef: (stage: Konva.Stage | null) => void;
   onStatus: (status: PosterStatus) => void;
 }) {
-  const draft = useMemo(() => draftOf(post, contact, photo), [post, contact, photo]);
+  const draft = useMemo(() => draftOf(post, contact, photo, language), [post, contact, photo, language]);
   const scale = PREVIEW / FORMATS[draft.format].w;
   if ("templateKey" in draft) return <AnnouncementPoster ref={stageRef} draft={draft} contact={contact} scale={scale} onStatus={onStatus} />;
-  return <DraftPoster ref={stageRef} draft={draft} product={post.idea!.product} language={language} scale={scale} onStatus={onStatus} />;
+  return <DraftPoster ref={stageRef} draft={draft} product={post.idea!.product} scale={scale} onStatus={onStatus} />;
 }
