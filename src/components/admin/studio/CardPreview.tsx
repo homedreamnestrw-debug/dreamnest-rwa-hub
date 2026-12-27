@@ -1,4 +1,4 @@
-import { forwardRef, useMemo } from "react";
+import { forwardRef } from "react";
 import {
   Stage,
   Layer,
@@ -14,18 +14,20 @@ import { LuxuryFrame } from "./LuxuryFrame";
 import { isLuxuryFrame, luxuryInks } from "./templates/luxuryFrameLayout";
 import { BrandLockup, type Inks, usePosterAssets } from "./PosterParts";
 import Konva from "konva";
+import { posterBadges } from "./templates/posterBadges";
 import {
   COLORS,
   ColorKey,
   FONTS,
   FORMATS,
   SOFT_GOLD,
+  TAGLINE,
 } from "./templates/brandTokens";
 import {
   fmtRWF,
+  pricingFor,
   ProductData,
   RenderConfig,
-  TAG,
   URL,
   BRAND,
   PHONE,
@@ -220,7 +222,7 @@ function FooterStrip({
         x={x}
         y={y}
         width={w}
-        text={TAG}
+        text={TAGLINE}
         fontFamily={FONTS.serif}
         fontSize={Math.round(w * 0.022)}
         fill={color}
@@ -1054,44 +1056,24 @@ export const CardPreview = forwardRef<Konva.Stage, CardPreviewProps>(
 
     const accent = COLORS[config.color] ?? COLORS.terracotta;
 
-    const finalPrice = useMemo(() => {
-      if (!product) return 0;
-      return config.overlays.showSale
-        ? Math.round(product.price * (1 - config.overlays.salePct / 100))
-        : product.price;
-    }, [product, config.overlays.showSale, config.overlays.salePct]);
-
-    const badges: { label: string; color: string }[] = [];
-    if (config.overlays.showNewArrival)
-      badges.push({ label: "NEW ARRIVAL", color: accent });
-    if (config.overlays.showBestSeller)
-      badges.push({ label: "BEST SELLER", color: COLORS.forest });
-    if (config.overlays.showSale)
-      badges.push({
-        label: `${config.overlays.salePct}% OFF`,
-        color: COLORS.terracotta,
-      });
-    if (
-      config.overlays.showLowStock &&
-      product?.stock != null &&
-      product.stock > 0
-    )
-      badges.push({
-        label: `Only ${product.stock} left`,
-        color: COLORS.terracotta,
-      });
+    const pricing = pricingFor(product, config.overlays, undefined, config.language);
+    const finalPrice = pricing.now;
+    const badgeColors = { new: accent, restock: accent, best: COLORS.forest, sale: COLORS.terracotta, low: COLORS.terracotta };
+    const badges = posterBadges(config.overlays, product, pricing, config.language)
+      .map((b) => ({ label: b.label, color: badgeColors[b.kind] }));
 
     const ctx: LayoutCtx = {
       w,
       h,
-      product,
+      // The layouts print product.price as the crossed-out price of a sale.
+      product: product && { ...product, price: pricing.was ?? pricing.now },
       productImg,
       logo,
       config,
       accent,
       badges,
       finalPrice,
-      isOnSale: config.overlays.showSale,
+      isOnSale: pricing.was !== null,
       emblem,
       inks: luxuryInks(),
     };

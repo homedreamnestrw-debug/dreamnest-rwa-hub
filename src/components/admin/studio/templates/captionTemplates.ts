@@ -11,9 +11,13 @@ export type CaptionType = "launch" | "sale" | "restock" | "general" | "full";
 
 export interface CaptionInput {
   productName: string;
-  price: number;
-  originalPrice?: number;
+  /** Exactly the price on the poster, such as "RWF 18,000" or "From RWF 65,000"; empty when it has none. */
+  priceText: string;
+  /** Price before the discount, when one is true for the whole product. */
+  wasText?: string;
   discountPct?: number;
+  /** The options have different discounts. */
+  upTo?: boolean;
   type: CaptionType;
   categoryName?: string | null;
   description?: string | null;
@@ -24,8 +28,6 @@ export interface CaptionInput {
   phone?: string;
   language?: StudioLanguage;
 }
-
-const fmt = (n: number) => `RWF ${n.toLocaleString("en-US")}`;
 
 const HASHTAG = /#[\p{L}\p{N}_]+/gu;
 
@@ -196,24 +198,64 @@ function summarizeBlock(text: string, max: number): string {
   return lines.join("\n").slice(0, max).trim();
 }
 
-export function generateCaption(input: CaptionInput): string {
-  const { productName, price, originalPrice, discountPct, type } = input;
-  const tags = hashtagsFor(input);
+const isBedding = (i: TagInput) =>
+  /pillow|duvet|sheet|mattress|bedding|bedroom|bedcover|comforter/i.test(`${i.productName} ${i.categoryName ?? ""}`);
 
-  switch (type) {
-    case "full":
-      return fullCaption(input);
-    case "launch":
-      return `Introducing ${productName} ✨\nTransform your bedroom into a cozy sanctuary.\n${fmt(price)} — Shop now at ${CAPTION_WEBSITE} 🛒\n\n${tags}`;
-    case "sale": {
-      const off = discountPct ?? 10;
-      const orig = originalPrice ?? price;
-      return `🔥 ${off}% OFF ${productName} — Today only!\n${fmt(orig)} → ${fmt(price)}\nLink in bio 👆\n\n${tags}`;
-    }
-    case "restock":
-      return `It's BACK! 🎉\n${productName} is back in stock. Don't miss it this time — ${CAPTION_WEBSITE}\n\n${tags}`;
-    case "general":
-    default:
-      return `Sweet dreams start with the perfect bedding ✨\n${productName} — ${fmt(price)}\n${CAPTION_WEBSITE}\n\n${tags}`;
-  }
+type ShortWords = {
+  general: (bedding: boolean) => string;
+  launch: (name: string, bedding: boolean) => string;
+  shopAt: string;
+  sale: (pct: number, name: string, upTo: boolean) => string;
+  bio: string;
+  restock: (name: string) => string;
+};
+
+const SHORT: Record<StudioLanguage, ShortWords> = {
+  en: {
+    general: (b) => (b ? "Sweet dreams start with the perfect bedding ✨" : "Small touches make a house feel like home ✨"),
+    launch: (n, b) =>
+      `Introducing ${n} ✨\n${b ? "Transform your bedroom into a cozy sanctuary." : "A new favourite for your home."}`,
+    shopAt: "Shop now at",
+    sale: (pct, n, upTo) => `🔥 ${upTo ? "Up to " : ""}${pct}% OFF ${n}`,
+    bio: "Link in bio 👆",
+    restock: (n) => `It's BACK! 🎉\n${n} is back in stock. Don't miss it this time`,
+  },
+  fr: {
+    general: (b) =>
+      b ? "Les beaux rêves commencent avec une literie parfaite ✨" : "Les petits détails font un beau chez-soi ✨",
+    launch: (n, b) =>
+      `Découvrez ${n} ✨\n${b ? "Transformez votre chambre en un cocon douillet." : "Le nouveau coup de cœur de votre maison."}`,
+    shopAt: "Achetez sur",
+    sale: (pct, n, upTo) => `🔥 ${upTo ? "Jusqu'à " : ""}-${pct}% sur ${n}`,
+    bio: "Lien dans la bio 👆",
+    restock: (n) => `De RETOUR ! 🎉\n${n} est de nouveau en stock. Ne le manquez pas cette fois`,
+  },
+  rw: {
+    general: (b) =>
+      b ? "Inzozi nziza zitangirana n'uburiri bwiza ✨" : "Utuntu duto dutuma urugo rurushaho kuba rwiza ✨",
+    launch: (n, b) =>
+      `Gishya: ${n} ✨\n${b ? "Hindura icyumba cyawe ahantu heza ho kuruhukira." : "Ikintu gishya cyiza mu rugo rwawe."}`,
+    shopAt: "Gura kuri",
+    sale: (pct, n, upTo) => `🔥 Twagabanyije ${upTo ? "kugeza kuri " : ""}${pct}% kuri ${n}`,
+    bio: "Link iri muri bio 👆",
+    restock: (n) => `Byagarutse! 🎉\n${n} yongeye kuboneka. Ntucikwe`,
+  },
+};
+
+export function generateCaption(input: CaptionInput): string {
+  const { productName, priceText, wasText, discountPct, type } = input;
+  if (type === "full") return fullCaption(input);
+  const s = SHORT[input.language ?? "en"];
+  const bedding = isBedding(input);
+  const lines: Record<Exclude<CaptionType, "full">, (string | false | undefined)[]> = {
+    launch: [s.launch(productName, bedding), [priceText, `${s.shopAt} ${CAPTION_WEBSITE} 🛒`].filter(Boolean).join(" — ")],
+    sale: [
+      discountPct ? s.sale(discountPct, productName, Boolean(input.upTo)) : productName,
+      wasText && priceText ? `${wasText} → ${priceText}` : priceText,
+      s.bio,
+    ],
+    restock: [`${s.restock(productName)} — ${CAPTION_WEBSITE}`],
+    general: [s.general(bedding), [productName, priceText].filter(Boolean).join(" — "), CAPTION_WEBSITE],
+  };
+  return `${lines[type].filter(Boolean).join("\n")}\n\n${hashtagsFor(input)}`;
 }

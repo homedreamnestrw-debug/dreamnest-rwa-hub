@@ -12,11 +12,12 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { Search, Package } from "lucide-react";
-import { ProductData } from "./templates/productCardRenderers";
+import { useStudioProducts, type StudioProduct } from "@/hooks/useStudioProducts";
+import { posterPricing } from "./templates/posterPrice";
 
 interface ProductPickerProps {
   selectedId?: string | null;
-  onSelect: (p: ProductData) => void;
+  onSelect: (p: StudioProduct) => void;
 }
 
 export function ProductPicker({ selectedId, onSelect }: ProductPickerProps) {
@@ -34,25 +35,12 @@ export function ProductPicker({ selectedId, onSelect }: ProductPickerProps) {
     },
   });
 
-  const { data: products = [], isLoading } = useQuery({
-    queryKey: ["studio-products"],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("products")
-        .select(
-          "id, name, description, price, sku, stock_quantity, low_stock_threshold, images, category_id, categories(name)",
-        )
-        .eq("is_active", true)
-        .order("name")
-        .limit(500);
-      return data ?? [];
-    },
-  });
+  const { data: products = [], isLoading, isError } = useStudioProducts();
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter((p: any) => {
-      if (categoryId !== "all" && p.category_id !== categoryId) return false;
+    return products.filter((p) => {
+      if (categoryId !== "all" && p.categoryId !== categoryId) return false;
       if (!q) return true;
       return (
         p.name?.toLowerCase().includes(q) ||
@@ -86,38 +74,31 @@ export function ProductPicker({ selectedId, onSelect }: ProductPickerProps) {
         </SelectContent>
       </Select>
 
-      <ScrollArea className="h-[420px] rounded-md border">
-        <div className="grid grid-cols-2 gap-2 p-2">
+      <ScrollArea className="h-[min(420px,55vh)] rounded-md border">
+        <div className="grid grid-cols-2 gap-2 p-2 sm:grid-cols-3">
           {isLoading && (
-            <div className="col-span-2 py-8 text-center text-sm text-muted-foreground">
+            <div className="col-span-full py-8 text-center text-sm text-muted-foreground">
               Loading…
             </div>
           )}
-          {!isLoading && filtered.length === 0 && (
-            <div className="col-span-2 py-8 text-center text-sm text-muted-foreground">
+          {isError && (
+            <div className="col-span-full py-8 text-center text-sm text-destructive">
+              Products could not be loaded. Check the connection and refresh the page.
+            </div>
+          )}
+          {!isLoading && !isError && filtered.length === 0 && (
+            <div className="col-span-full py-8 text-center text-sm text-muted-foreground">
               No products
             </div>
           )}
-          {filtered.map((p: any) => {
-            const img = p.images?.[0] ?? "";
+          {filtered.map((p) => {
+            const img = p.imageUrl;
             const isSel = selectedId === p.id;
             return (
               <button
                 key={p.id}
-                onClick={() =>
-                  onSelect({
-                    id: p.id,
-                    name: p.name,
-                    description: p.description,
-                    price: p.price,
-                    sku: p.sku,
-                    stock: p.stock_quantity,
-                    lowStockThreshold: p.low_stock_threshold,
-                    imageUrl: img,
-                    images: Array.isArray(p.images) ? p.images : [],
-                    categoryName: (p as any).categories?.name ?? null,
-                  })
-                }
+                type="button"
+                onClick={() => onSelect(p)}
                 className={cn(
                   "group flex flex-col overflow-hidden rounded-md border text-left transition-colors hover:border-primary",
                   isSel && "border-primary ring-2 ring-primary/40",
@@ -141,9 +122,11 @@ export function ProductPicker({ selectedId, onSelect }: ProductPickerProps) {
                   <div className="line-clamp-1 text-xs font-medium">
                     {p.name}
                   </div>
-                  <div className="text-[10px] text-muted-foreground">
-                    RWF {Number(p.price).toLocaleString()} · stock{" "}
-                    {p.stock_quantity}
+                  <div className="text-xs text-muted-foreground">
+                    {posterPricing(p.prices ?? []).caption || "No price yet"}
+                  </div>
+                  <div className={cn("text-xs", p.stock ? "text-muted-foreground" : "font-medium text-destructive")}>
+                    {p.stock ? `${p.stock} in stock` : "Out of stock"}
                   </div>
                 </div>
               </button>

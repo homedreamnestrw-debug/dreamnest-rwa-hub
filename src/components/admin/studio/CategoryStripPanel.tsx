@@ -20,7 +20,7 @@ export function CategoryStripPanel({ value, onChange }: Props) {
     onChange({ ...value, [k]: v });
   return (
     <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">Shown across the top of every frame in chocolate and gold.</p>
+      <p className="text-xs text-muted-foreground">Shown across the top of the frame in chocolate and gold.</p>
       <div className="flex items-center justify-between rounded border px-2 py-1.5 text-xs">
         <Label htmlFor="showCategoryStrip" className="flex-1 cursor-pointer">
           Show category strip

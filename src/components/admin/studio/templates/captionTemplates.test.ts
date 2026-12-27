@@ -13,7 +13,7 @@ import {
 
 const input: CaptionInput = {
   productName: "Clean Cotton Duvet Cover Set",
-  price: 70000,
+  priceText: "RWF 70,000",
   type: "full",
   categoryName: "Bedding",
   description: "Soft 100% cotton that breathes all night. Made for calm, bright bedrooms. " + "More words here. ".repeat(30),
@@ -64,6 +64,32 @@ describe("full product caption", () => {
     expect(c).toContain("Link in bio");
     expect(countHashtags(c)).toBe(5);
     expect(finishAiCaption("long line\n".repeat(600), input).length).toBeLessThanOrEqual(MAX_CAPTION_LENGTH);
+  });
+});
+
+describe("short captions", () => {
+  const short = (o: Partial<CaptionInput>) => generateCaption({ ...input, type: "general", ...o });
+  it("prints exactly the price of the poster", () => {
+    expect(short({ priceText: "From RWF 65,000" })).toContain("Clean Cotton Duvet Cover Set — From RWF 65,000");
+    expect(short({ priceText: "" })).toContain("Clean Cotton Duvet Cover Set\nwww");
+  });
+  it("shows the old price only when there is one", () => {
+    expect(short({ type: "sale", discountPct: 18, wasText: "RWF 22,000", priceText: "RWF 18,000" })).toContain(
+      "18% OFF Clean Cotton Duvet Cover Set\nRWF 22,000 → RWF 18,000",
+    );
+    expect(short({ type: "sale", discountPct: 20, upTo: true, priceText: "From RWF 8,000" })).toContain(
+      "Up to 20% OFF Clean Cotton Duvet Cover Set\nFrom RWF 8,000",
+    );
+  });
+  it("writes every type in the chosen language", () => {
+    for (const type of ["general", "launch", "sale", "restock"] as CaptionType[]) {
+      const [en, fr, rw] = (["en", "fr", "rw"] as const).map((language) => short({ type, language, discountPct: 10 }).split("\n")[0]);
+      expect(new Set([en, fr, rw]).size).toBe(3);
+    }
+  });
+  it("talks about bedding only for bedding", () => {
+    expect(short({})).toContain("perfect bedding");
+    expect(short({ productName: "Bath Towel", categoryName: "Bath" })).not.toContain("bedding ✨");
   });
 });
 

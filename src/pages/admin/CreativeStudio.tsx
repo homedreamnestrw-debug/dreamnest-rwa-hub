@@ -3,21 +3,18 @@ import Konva from "konva";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import {
-  Accordion,
-  AccordionItem,
-  AccordionTrigger,
-  AccordionContent,
-} from "@/components/ui/accordion";
+import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Toggle } from "@/components/ui/toggle";
 import { ProductPicker } from "@/components/admin/studio/ProductPicker";
 import { ProductImageStrip } from "@/components/admin/studio/ProductImageStrip";
-import { StyleControls, StyleControlsValue } from "@/components/admin/studio/StyleControls";
+import { StyleControls } from "@/components/admin/studio/StyleControls";
 import { OverlayTogglesPanel } from "@/components/admin/studio/OverlayToggles";
 import { LogoControlsPanel } from "@/components/admin/studio/LogoControlsPanel";
 import { CategoryStripPanel } from "@/components/admin/studio/CategoryStripPanel";
-import { ActionBarPanel } from "@/components/admin/studio/ActionBarPanel";
 import { FeatureBadgesPanel } from "@/components/admin/studio/FeatureBadgesPanel";
 import { PolishPanel } from "@/components/admin/studio/PolishPanel";
 import { StudioUploads } from "@/components/admin/studio/StudioUploads";
@@ -25,480 +22,496 @@ import { CustomTextPanel } from "@/components/admin/studio/CustomTextPanel";
 import { MainImageAdjustPanel } from "@/components/admin/studio/MainImageAdjustPanel";
 import { VariationGrid } from "@/components/admin/studio/VariationGrid";
 import { PlatformFormatTabs } from "@/components/admin/studio/PlatformFormatTabs";
-import {
-  BrandedEditor,
-  ElementPositions,
-  ElementTexts,
-} from "@/components/admin/studio/BrandedEditor";
+import { BrandedEditor, ElementPositions, ElementTexts } from "@/components/admin/studio/BrandedEditor";
 import { InlineTextEditor } from "@/components/admin/studio/InlineTextEditor";
 import { CaptionPanel } from "@/components/admin/studio/CaptionPanel";
 import { ExportBar } from "@/components/admin/studio/ExportBar";
 import { AnnouncementsPanel } from "@/components/admin/studio/AnnouncementsPanel";
-import {
-  FORMATS,
-  PlatformFormat,
-  StyleVariant,
-} from "@/components/admin/studio/templates/brandTokens";
-import {
-  DEFAULT_OVERLAYS,
-  ProductData,
-  RenderConfig,
-} from "@/components/admin/studio/templates/productCardRenderers";
-import { useBrandAssets } from "@/hooks/useBrandAssets";
-import { useCreativeHistory } from "@/hooks/useCreativeHistory";
-import { Sparkles, Edit3, Lock, Unlock, RotateCcw, Undo2, Redo2 } from "lucide-react";
-import { useUndoRedo } from "@/hooks/useUndoRedo";
-import { LanguageSelector } from "@/components/admin/studio/LanguageSelector";
-import { useStudioLanguage } from "@/lib/studioLanguage";
+import { FORMATS, StyleVariant } from "@/components/admin/studio/templates/brandTokens";
+import { DEFAULT_OVERLAYS, pricingFor, RenderConfig } from "@/components/admin/studio/templates/productCardRenderers";
+import { emptyDraft, loadDraft, PosterDraft, saveDraft } from "@/components/admin/studio/posterDraft";
+import { PURPOSES, withPurpose } from "@/components/admin/studio/postPurpose";
 import { ShowcaseTextPanel } from "@/components/admin/studio/ShowcaseTextPanel";
 import { isLuxuryFrame, posterAddress, restoreTemplatePositions } from "@/components/admin/studio/templates/luxuryFrameLayout";
+import { useAuth } from "@/contexts/AuthContext";
+import { useBrandAssets } from "@/hooks/useBrandAssets";
+import { useCreativeHistory } from "@/hooks/useCreativeHistory";
+import { useElementWidth } from "@/hooks/useElementWidth";
+import { StudioProduct, useStudioProductDetails, useStudioProducts } from "@/hooks/useStudioProducts";
+import { useUndoRedo } from "@/hooks/useUndoRedo";
+import { pickLocalizedDescription, useStudioLanguage } from "@/lib/studioLanguage";
+import { Edit3, RotateCcw, Undo2, Redo2 } from "lucide-react";
 
 export default function CreativeStudio() {
+  return (
+    <div className="space-y-4">
+      <h1 className="font-serif text-2xl font-semibold">Creative Studio</h1>
+      <Tabs defaultValue="product">
+        <TabsList>
+          <TabsTrigger value="product">Make a post</TabsTrigger>
+          <TabsTrigger value="announce">Announcements</TabsTrigger>
+        </TabsList>
+        <TabsContent value="product" className="mt-4">
+          <PostMaker />
+        </TabsContent>
+        <TabsContent value="announce" className="mt-4">
+          <AnnouncementsPanel />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function PostMaker() {
+  const { user } = useAuth();
+  const userId = user?.id ?? "";
   const { logo } = useBrandAssets();
   const { log } = useCreativeHistory();
+  const { language, setLanguage } = useStudioLanguage();
+  const { data: products } = useStudioProducts();
 
-  const [product, setProduct] = useState<ProductData | null>(null);
-  const [mainImageUrl, setMainImageUrl] = useState<string | null>(null);
-  const [style, setStyle] = useState<StyleVariant>("emerald_silk");
-  const [format, setFormat] = useState<PlatformFormat>("ig_post");
-  const [styleValue, setStyleValue] = useState<StyleControlsValue>({
-    font: "maison",
-    color: "terracotta",
-    overlayOpacity: 30,
-    logoPosition: "top-left",
-    textPosition: "bottom",
+  const [start] = useState(() => loadDraft(userId));
+  // Texts and places on the poster have undo; everything else lives in the draft.
+  const [draft, setDraft] = useState<Omit<PosterDraft, "positions" | "texts">>(start);
+  const patch = (changes: Partial<typeof draft>) => setDraft((prev) => ({ ...prev, ...changes }));
+  const canvas = useUndoRedo<{ positions: ElementPositions; texts: ElementTexts }>({
+    positions: start.positions,
+    texts: start.texts,
   });
-  const [overlays, setOverlays] = useState({ ...DEFAULT_OVERLAYS });
-  // Keep the poster address in step with the shop address set in admin Settings,
-  // unless the user has already typed a custom one in the studio.
-  const { content: siteContent } = useWebsiteContent();
-  const shopAddress = siteContent.contact_address;
-  useEffect(() => {
-    if (!shopAddress) return;
-    setOverlays((prev) =>
-      prev.addressText === DEFAULT_OVERLAYS.addressText ? { ...prev, addressText: posterAddress(shopAddress) } : prev,
-    );
-  }, [shopAddress]);
-  const shopPhone = siteContent.contact_phone;
-  useEffect(() => {
-    if (!shopPhone) return;
-    setOverlays((prev) =>
-      prev.phoneText === DEFAULT_OVERLAYS.phoneText ? { ...prev, phoneText: shopPhone } : prev,
-    );
-  }, [shopPhone]);
-  const [caption, setCaption] = useState("");
-  const canvasHistory = useUndoRedo<{ positions: ElementPositions; texts: ElementTexts }>(
-    { positions: {}, texts: {} },
-  );
-  const { positions, texts } = canvasHistory.value;
-  const positionCache = useRef<Record<string, ElementPositions>>({});
-  const selectTemplate = (nextStyle: StyleVariant, nextFormat = format) => {
-    positionCache.current[`${style}:${format}`] = positions;
-    canvasHistory.set((prev) => restoreTemplatePositions(prev, positionCache.current[`${nextStyle}:${nextFormat}`]));
-    setStyle(nextStyle);
-    setFormat(nextFormat);
-    setEditing(null);
-  };
-  const setPositions = (p: ElementPositions) =>
-    canvasHistory.set((prev) => ({ ...prev, positions: p }));
-  const setTexts = (t: ElementTexts) =>
-    canvasHistory.set((prev) => ({ ...prev, texts: t }));
+  const { positions, texts } = canvas.value;
+  const { style, format, overlays, purpose, mainImageUrl, uploads } = draft;
+  useEffect(() => saveDraft(userId, { ...draft, positions, texts }), [userId, draft, positions, texts]);
+
+  // Always today's product: its price or stock may have changed since the draft was made.
+  const product = useMemo(() => products?.find((p) => p.id === draft.productId) ?? null, [products, draft.productId]);
+  const { data: details, isLoading: detailsLoading } = useStudioProductDetails(product?.id);
+  const pricing = pricingFor(product, overlays, texts.price, language);
+  const description = pickLocalizedDescription({ ...details, description: product?.description }, language);
+  const posterProduct = useMemo(() => product && { ...product, description }, [product, description]);
+
+  const [choosing, setChoosing] = useState(false);
   const [editMode, setEditMode] = useState(false);
-  const [locked, setLocked] = useState(false);
-  const [polishedUrl, setPolishedUrl] = useState<string | null>(null);
-  const [customUploads, setCustomUploads] = useState<string[]>([]);
+  const [caption, setCaption] = useState("");
+  const [photo, setPhoto] = useState<"loading" | "loaded" | "failed">("loading");
   const [editing, setEditing] = useState<
-    | { key: string; value: string; rect: { x: number; y: number; w: number; h: number } }
-    | null
+    { key: string; value: string; rect: { x: number; y: number; w: number; h: number } } | null
   >(null);
   const stageRef = useRef<Konva.Stage>(null);
-  const { language, setLanguage } = useStudioLanguage();
+  const positionCache = useRef<Record<string, ElementPositions>>({});
 
-  // When product changes, default main image
+  // Keep the poster address and phone in step with the shop's own in admin Settings,
+  // unless the user has already typed others in the studio.
+  const { content } = useWebsiteContent();
+  const { contact_address: shopAddress, contact_phone: shopPhone } = content;
   useEffect(() => {
-    if (product?.images?.length) {
-      setMainImageUrl(product.images[0]);
-    } else {
-      setMainImageUrl(product?.imageUrl ?? null);
-    }
-    canvasHistory.reset({ positions: {}, texts: {} });
+    setDraft((prev) => {
+      const o = prev.overlays;
+      const addressText = shopAddress && o.addressText === DEFAULT_OVERLAYS.addressText ? posterAddress(shopAddress) : o.addressText;
+      const phoneText = shopPhone && o.phoneText === DEFAULT_OVERLAYS.phoneText ? shopPhone : o.phoneText;
+      return addressText === o.addressText && phoneText === o.phoneText
+        ? prev
+        : { ...prev, overlays: { ...o, addressText, phoneText } };
+    });
+  }, [shopAddress, shopPhone]);
+
+  const setOverlays = (next: typeof overlays) => patch({ overlays: next });
+  const setTexts = (next: ElementTexts) => canvas.set((prev) => ({ ...prev, texts: next }));
+  const setPositions = (next: ElementPositions) => canvas.set((prev) => ({ ...prev, positions: next }));
+  const choosePhoto = (url: string | null) => patch({ mainImageUrl: url, polishedUrl: null });
+
+  const newPoster = (changes: Partial<typeof draft>) => {
+    patch({ captions: {}, captionPrice: "", polishedUrl: null, ...changes });
+    canvas.reset({ positions: {}, texts: {} });
     positionCache.current = {};
-  }, [product?.id]);
+    setChoosing(false);
+    setEditing(null);
+  };
+  const chooseProduct = (p: StudioProduct) => {
+    if (p.id === draft.productId) return setChoosing(false);
+    newPoster({ productId: p.id, ownPhoto: false, mainImageUrl: p.images?.[0] ?? null });
+  };
+
+  const selectTemplate = (nextStyle: StyleVariant, nextFormat = format) => {
+    positionCache.current[`${style}:${format}`] = positions;
+    canvas.set((prev) => restoreTemplatePositions(prev, positionCache.current[`${nextStyle}:${nextFormat}`]));
+    patch({ style: nextStyle, format: nextFormat });
+    setEditing(null);
+  };
 
   // Keyboard shortcuts: Cmd/Ctrl+Z = undo, Cmd/Ctrl+Shift+Z (or +Y) = redo
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && /input|textarea/i.test(target.tagName)) return;
-      const meta = e.metaKey || e.ctrlKey;
-      if (!meta) return;
-      if (e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        if (e.shiftKey) canvasHistory.redo();
-        else canvasHistory.undo();
-      } else if (e.key.toLowerCase() === "y") {
-        e.preventDefault();
-        canvasHistory.redo();
-      }
+      if (!(e.metaKey || e.ctrlKey)) return;
+      const key = e.key.toLowerCase();
+      if (key !== "z" && key !== "y") return;
+      e.preventDefault();
+      if (key === "y" || e.shiftKey) canvas.redo();
+      else canvas.undo();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [canvasHistory]);
+  }, [canvas]);
 
   const config: RenderConfig = useMemo(
-    () => ({
-      style,
-      format,
-      ...styleValue,
-      overlays,
-    }),
-    [style, format, styleValue, overlays],
+    () => ({ style, format, ...draft.styleValue, overlays, language }),
+    [style, format, draft.styleValue, overlays, language],
   );
+  const luxury = isLuxuryFrame(style);
 
   const dim = FORMATS[format];
-  const previewContainer = useRef<HTMLDivElement>(null);
-  const [availableWidth, setAvailableWidth] = useState(560);
-  useEffect(() => {
-    const element = previewContainer.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setAvailableWidth(Math.max(100, entry.contentRect.width));
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  const maxW = Math.min(560, availableWidth);
-  const maxH = 640;
-  const scaleW = maxW / dim.w;
-  const scaleH = maxH / dim.h;
-  const previewScale = Math.min(scaleW, scaleH);
+  const { ref: previewBox, width: boxWidth } = useElementWidth(470);
+  const scale = Math.min(Math.min(560, boxWidth) / dim.w, 640 / dim.h);
 
-  const productImages = product?.images ?? (product?.imageUrl ? [product.imageUrl] : []);
-  const allImages = useMemo(
-    () => [...productImages, ...customUploads],
-    [productImages, customUploads],
-  );
-  const satellites = useMemo(
-    () => allImages.filter((u) => u !== mainImageUrl).slice(0, 6),
-    [allImages, mainImageUrl],
-  );
-  const displayedMainUrl = polishedUrl ?? mainImageUrl;
+  const productImages = useMemo(() => product?.images ?? [], [product]);
+  const allImages = useMemo(() => [...productImages, ...uploads], [productImages, uploads]);
+  const satellites = useMemo(() => allImages.filter((u) => u !== mainImageUrl).slice(0, 6), [allImages, mainImageUrl]);
 
-  // Reset polish when main source changes
-  useEffect(() => {
-    setPolishedUrl(null);
-  }, [mainImageUrl]);
-
-  const handleLog = () => {
-    if (!product) return;
+  const recordExport = () =>
     log.mutate({
       asset_type: "product_card",
-      product_id: product.id ?? null,
+      product_id: product?.id ?? null,
       style_variant: style,
       platform_format: format,
-      config: { ...styleValue, overlays, positions, texts },
+      config: { ...draft, positions, texts, language },
       caption,
     });
-  };
+
+  const uploadsPanel = (
+    <StudioUploads
+      uploaded={uploads}
+      selected={mainImageUrl}
+      onUploaded={(url) =>
+        setDraft((prev) => ({ ...prev, uploads: [...prev.uploads, url], mainImageUrl: url, polishedUrl: null }))
+      }
+      onSelect={choosePhoto}
+      onRemove={(url) =>
+        setDraft((prev) => ({
+          ...prev,
+          uploads: prev.uploads.filter((u) => u !== url),
+          ...(prev.mainImageUrl === url ? { mainImageUrl: productImages[0] ?? null, polishedUrl: null } : {}),
+        }))
+      }
+    />
+  );
+
+  if (draft.productId && !products) return <p className="py-10 text-sm text-muted-foreground">Opening your poster…</p>;
+
+  if (!product && !draft.ownPhoto)
+    return (
+      <Card className="max-w-2xl">
+        <CardContent className="space-y-3 p-4">
+          <h2 className="text-base font-semibold">Choose a product to post</h2>
+          <ProductPicker onSelect={chooseProduct} />
+          <Button variant="link" className="h-auto p-0" onClick={() => newPoster({ productId: null, ownPhoto: true, mainImageUrl: null })}>
+            Use my own photo without a product
+          </Button>
+        </CardContent>
+      </Card>
+    );
+
+  const notes = [
+    product && !product.stock && "This product is out of stock. Customers who see the post cannot buy it.",
+    details?.is_online === false && "This product is not switched online, so customers won't find it on the website yet.",
+    product && !pricing.caption && "This product has no price yet, so none is shown.",
+  ].filter(Boolean);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <Sparkles className="h-5 w-5 text-primary" />
-        <div>
-          <h1 className="font-serif text-2xl font-semibold">Creative Studio</h1>
-          <p className="text-sm text-muted-foreground">
-            DreamNest-branded social posts in seconds — no Canva required.
-          </p>
-        </div>
-      </div>
-
-      <Tabs defaultValue="product">
-        <TabsList>
-          <TabsTrigger value="product">Product Cards</TabsTrigger>
-          <TabsTrigger value="announce">Announcements</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="product" className="mt-4">
-          <div className="grid gap-4 lg:grid-cols-[340px,1fr]">
-            {/* LEFT controls */}
-            <Card>
-              <CardContent className="p-3">
-                <Accordion type="multiple" defaultValue={["product", "showcase", "canvas"]}>
-                  <AccordionItem value="product">
-                    <AccordionTrigger className="text-sm">1. Product & Images</AccordionTrigger>
-                    <AccordionContent className="space-y-3">
-                      <ProductPicker selectedId={product?.id} onSelect={setProduct} />
-                      {product && (
-                        <ProductImageStrip
-                          images={allImages}
-                          selected={mainImageUrl}
-                          onSelect={setMainImageUrl}
-                          galleryView={overlays.galleryView}
-                          onToggleGallery={(v) => setOverlays({ ...overlays, galleryView: v })}
-                          galleryPosition={overlays.galleryPosition}
-                          onGalleryPositionChange={(v) => setOverlays({ ...overlays, galleryPosition: v })}
-                          gallerySatCount={overlays.gallerySatCount}
-                          onGallerySatCountChange={(n) => setOverlays({ ...overlays, gallerySatCount: n })}
-                          gallerySatSize={overlays.gallerySatSize}
-                          onGallerySatSizeChange={(n) => setOverlays({ ...overlays, gallerySatSize: n })}
-                          gallerySatShape={overlays.gallerySatShape}
-                          onGallerySatShapeChange={(s) => setOverlays({ ...overlays, gallerySatShape: s })}
-                          gallerySatGap={overlays.gallerySatGap}
-                          onGallerySatGapChange={(n) => setOverlays({ ...overlays, gallerySatGap: n })}
-                        />
-                      )}
-                      <StudioUploads
-                        uploaded={customUploads}
-                        selected={mainImageUrl}
-                        onUploaded={(url) => {
-                          setCustomUploads((prev) => [...prev, url]);
-                          setMainImageUrl(url);
-                        }}
-                        onSelect={setMainImageUrl}
-                        onRemove={(url) => {
-                          setCustomUploads((prev) => prev.filter((u) => u !== url));
-                          if (mainImageUrl === url) setMainImageUrl(productImages[0] ?? null);
-                        }}
-                      />
-                      <MainImageAdjustPanel value={overlays} onChange={setOverlays} />
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  <AccordionItem value="format">
-                    <AccordionTrigger className="text-sm">2. Platform format</AccordionTrigger>
-                    <AccordionContent>
-                      <PlatformFormatTabs value={format} onChange={(next) => selectTemplate(style, next)} />
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  <AccordionItem value="showcase">
-                    <AccordionTrigger className="text-sm">3. Product title & description</AccordionTrigger>
-                    <AccordionContent>
-                      <ShowcaseTextPanel product={product} texts={texts} onTextsChange={setTexts}
-                        value={overlays} onChange={setOverlays} luxury={isLuxuryFrame(style)} />
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  <AccordionItem value="style">
-                    <AccordionTrigger className="text-sm">4. Style controls</AccordionTrigger>
-                    <AccordionContent>
-                      <StyleControls value={styleValue} onChange={setStyleValue} />
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  <AccordionItem value="features">
-                    <AccordionTrigger className="text-sm">5. Feature badges (Special Deal, etc.)</AccordionTrigger>
-                    <AccordionContent>
-                      <FeatureBadgesPanel value={overlays} onChange={setOverlays} />
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  <AccordionItem value="polish">
-                    <AccordionTrigger className="text-sm">✨ AI Polish (Cloudinary)</AccordionTrigger>
-                    <AccordionContent>
-                      <PolishPanel
-                        sourceUrl={mainImageUrl}
-                        productId={product?.id}
-                        onPolished={setPolishedUrl}
-                        onReset={() => setPolishedUrl(null)}
-                      />
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  <AccordionItem value="logo">
-                    <AccordionTrigger className="text-sm">6. Logo</AccordionTrigger>
-                    <AccordionContent>
-                      <LogoControlsPanel value={overlays} onChange={setOverlays} />
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  <AccordionItem value="catstrip">
-                    <AccordionTrigger className="text-sm">7. Category strip</AccordionTrigger>
-                    <AccordionContent>
-                      <CategoryStripPanel value={overlays} onChange={setOverlays} />
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  <AccordionItem value="overlays">
-                    <AccordionTrigger className="text-sm">8. Overlays</AccordionTrigger>
-                    <AccordionContent>
-                      <OverlayTogglesPanel value={overlays} onChange={setOverlays} />
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  <AccordionItem value="actionbar">
-                    <AccordionTrigger className="text-sm">9. Action bar & address</AccordionTrigger>
-                    <AccordionContent>
-                      <ActionBarPanel value={overlays} onChange={setOverlays} />
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  <AccordionItem value="customtext">
-                    <AccordionTrigger className="text-sm">10. Custom free text</AccordionTrigger>
-                    <AccordionContent>
-                      <CustomTextPanel value={overlays} onChange={setOverlays} />
-                    </AccordionContent>
-                  </AccordionItem>
-
-                  <AccordionItem value="canvas">
-                    <AccordionTrigger className="text-sm">11. Canvas controls</AccordionTrigger>
-                    <AccordionContent className="space-y-2">
-                      <div className="flex flex-wrap gap-2">
-                        <Toggle pressed={editMode} onPressedChange={setEditMode} size="sm" variant="outline">
-                          <Edit3 className="h-3.5 w-3.5" /> Edit Mode
-                        </Toggle>
-                        <Toggle pressed={locked} onPressedChange={setLocked} size="sm" variant="outline">
-                          {locked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
-                          {locked ? "Locked" : "Unlocked"}
-                        </Toggle>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={!canvasHistory.canUndo}
-                          onClick={canvasHistory.undo}
-                        >
-                          <Undo2 className="h-3.5 w-3.5" /> Undo
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={!canvasHistory.canRedo}
-                          onClick={canvasHistory.redo}
-                        >
-                          <Redo2 className="h-3.5 w-3.5" /> Redo
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() =>
-                            canvasHistory.set((prev) => ({ ...prev, positions: {} }))
-                          }
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" /> Reset positions
-                        </Button>
-                      </div>
-                      <p className="text-[11px] text-muted-foreground">
-                        Double-click any text in Edit Mode to edit. Drag to reposition (when unlocked).
-                        Cmd/Ctrl+Z to undo, Shift+Cmd/Ctrl+Z to redo.
-                      </p>
-                    </AccordionContent>
-                  </AccordionItem>
-                </Accordion>
-              </CardContent>
-            </Card>
-
-            {/* RIGHT canvas */}
-            <div className="min-w-0 space-y-4">
-              <Card>
-                <CardContent className="space-y-2 p-3">
-                  <div className="text-xs font-medium text-muted-foreground">Platform format</div>
-                  <PlatformFormatTabs value={format} onChange={(next) => selectTemplate(style, next)} />
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="space-y-2 p-3">
-                  <div className="text-xs font-medium text-muted-foreground">Frame layout</div>
-                  <VariationGrid
-                    baseConfig={config}
-                    product={product}
-                    logo={logo}
-                    selected={style}
-                    onSelect={selectTemplate}
-                    orientation="row"
-                  />
-                </CardContent>
-              </Card>
-              <Card>
-                <CardContent className="space-y-3 p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="text-sm font-medium capitalize">
-                        {dim.label}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {dim.w} × {dim.h} px · {editMode ? "Editing" : "Preview"} · {locked ? "Locked" : "Drag enabled"}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <LanguageSelector value={language} onChange={setLanguage} size="xs" />
-                      <ExportBar
-                        stageRef={stageRef}
-                        filenameBase={
-                          product
-                            ? `dreamnest-${(product.name || "card")
-                                .toLowerCase()
-                                .replace(/[^a-z0-9]+/g, "-")}-${format}`
-                            : `dreamnest-${format}`
-                        }
-                        caption={caption}
-                        onLogged={handleLog}
-                      />
-                    </div>
-                  </div>
-                  <div className="rounded-md border bg-muted/30 p-2 sm:p-4">
-                    <div ref={previewContainer} className="flex min-w-0 justify-center">
-                    <div
-                      className="relative overflow-hidden rounded-sm shadow-lg"
-                      style={{
-                        width: dim.w * previewScale,
-                        height: dim.h * previewScale,
-                      }}
-                    >
-                      <BrandedEditor
-                        ref={stageRef}
-                        config={config}
-                        product={product}
-                        logo={logo}
-                        scale={previewScale}
-                        mainImageUrl={displayedMainUrl}
-                        satelliteUrls={satellites}
-                        positions={positions}
-                        onPositionsChange={setPositions}
-                        texts={texts}
-                        onTextsChange={setTexts}
-                        editMode={editMode}
-                        locked={locked}
-                        onEditElement={(key, value, rect) =>
-                          setEditing({ key, value, rect })
-                        }
-                        onSwapMainImage={(u) => setMainImageUrl(u)}
-                        language={language}
-                      />
-                      {editing && (
-                        <InlineTextEditor
-                          value={editing.value}
-                          rect={editing.rect}
-                          onCommit={(v) => {
-                            setTexts({ ...texts, [editing.key]: v });
-                            setEditing(null);
-                          }}
-                          onCancel={() => setEditing(null)}
-                        />
-                      )}
-                    </div>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardContent className="p-3">
-                  <CaptionPanel
-                    product={product}
-                    salePct={overlays.salePct}
-                    onCaptionChange={setCaption}
-                  />
-                </CardContent>
-              </Card>
+    <div className="grid items-start gap-4 lg:grid-cols-[290px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_280px]">
+      {/* Poster: first on a phone, in the middle on a wide screen */}
+      <Card className="min-w-0 lg:col-start-2 lg:row-start-1">
+        <CardContent className="space-y-3 p-3">
+          <PlatformFormatTabs value={format} onChange={(next) => selectTemplate(style, next)} />
+          <div ref={previewBox} className="flex min-w-0 justify-center">
+            <div
+              className="relative overflow-hidden rounded-sm shadow-lg"
+              style={{ width: dim.w * scale, height: dim.h * scale }}
+            >
+              <BrandedEditor
+                ref={stageRef}
+                config={config}
+                product={posterProduct}
+                logo={logo}
+                scale={scale}
+                mainImageUrl={draft.polishedUrl ?? mainImageUrl}
+                satelliteUrls={satellites}
+                positions={positions}
+                onPositionsChange={setPositions}
+                texts={texts}
+                onTextsChange={setTexts}
+                editMode={editMode}
+                locked={!editMode}
+                onEditElement={(key, value, rect) => setEditing({ key, value, rect })}
+                onSwapMainImage={choosePhoto}
+                onPhotoStatus={setPhoto}
+              />
+              {editing && (
+                <InlineTextEditor
+                  value={editing.value}
+                  rect={editing.rect}
+                  onCommit={(v) => {
+                    setTexts({ ...texts, [editing.key]: v });
+                    setEditing(null);
+                  }}
+                  onCancel={() => setEditing(null)}
+                />
+              )}
             </div>
           </div>
-        </TabsContent>
+          {photo === "failed" && (
+            <p role="alert" className="rounded-md bg-destructive/10 p-2 text-sm text-destructive">
+              The photo could not be loaded.{" "}
+              {draft.polishedUrl ? (
+                <button type="button" className="font-medium underline" onClick={() => patch({ polishedUrl: null })}>
+                  Go back to the original photo
+                </button>
+              ) : (
+                "Choose another photo below."
+              )}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Toggle pressed={editMode} onPressedChange={setEditMode} size="sm" variant="outline" className="gap-1.5">
+              <Edit3 className="h-3.5 w-3.5" /> {editMode ? "Done editing" : "Edit on the poster"}
+            </Toggle>
+            <Button size="sm" variant="outline" aria-label="Undo" disabled={!canvas.canUndo} onClick={canvas.undo}>
+              <Undo2 className="h-3.5 w-3.5" />
+            </Button>
+            <Button size="sm" variant="outline" aria-label="Redo" disabled={!canvas.canRedo} onClick={canvas.redo}>
+              <Redo2 className="h-3.5 w-3.5" />
+            </Button>
+            {editMode && (
+              <Button size="sm" variant="outline" onClick={() => setPositions({})}>
+                <RotateCcw className="h-3.5 w-3.5" /> Reset places
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => {
+              newPoster(emptyDraft());
+              setEditMode(false);
+            }}>
+              Start again
+            </Button>
+          </div>
+          {editMode && (
+            <p className="text-xs text-muted-foreground">Drag anything to move it. Double-tap a text to change it.</p>
+          )}
+        </CardContent>
+      </Card>
 
-        <TabsContent value="announce" className="mt-4">
-          <AnnouncementsPanel />
-        </TabsContent>
-      </Tabs>
+      {/* Choices */}
+      <Card className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+        <CardContent className="space-y-5 p-4">
+          <div className="flex items-center gap-3">
+            {product?.imageUrl && <img src={product.imageUrl} alt="" className="h-12 w-12 shrink-0 rounded-md object-cover" />}
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium">{product?.name ?? "My own photo"}</div>
+              {product && <div className="text-xs text-muted-foreground">{product.stock ?? 0} in stock</div>}
+            </div>
+            <Button size="sm" variant="outline" onClick={() => setChoosing(true)}>
+              Change
+            </Button>
+          </div>
+          {notes.map((note) => (
+            <p key={String(note)} className="rounded-md bg-amber-100 p-2 text-xs text-amber-950">{note}</p>
+          ))}
+          {!product && uploadsPanel}
+
+          <fieldset className="space-y-2">
+            <legend className="mb-2 text-sm font-medium">What is the post about?</legend>
+            <div className="flex flex-wrap gap-2">
+              {PURPOSES.map((p) => (
+                <Button
+                  key={p.key}
+                  size="sm"
+                  variant={purpose === p.key ? "default" : "outline"}
+                  aria-pressed={purpose === p.key}
+                  onClick={() =>
+                    p.key !== purpose &&
+                    patch({ purpose: p.key, overlays: withPurpose(overlays, p.key), captions: {}, captionPrice: "" })
+                  }
+                >
+                  {p.label}
+                </Button>
+              ))}
+            </div>
+            {purpose === "sale" && product && pricing.websitePct > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Your website sells it at {pricing.upTo ? "up to " : ""}{pricing.websitePct}% off. The post says the same.
+              </p>
+            )}
+            {purpose === "sale" && product && pricing.websitePct === 0 && (
+              <div className="space-y-2 rounded-md bg-amber-100 p-2 text-xs text-amber-950">
+                <p>
+                  This product has no discount on the website, so customers would pay the full price there. Set the
+                  discount in Products first.
+                </p>
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="sale-pct" className="text-xs">Discount on this post, %</Label>
+                  <Input id="sale-pct" type="number" min={1} max={90} value={overlays.salePct} className="h-9 w-20 bg-background"
+                    onChange={(e) =>
+                      setOverlays({ ...overlays, salePct: Math.max(1, Math.min(90, Number(e.target.value) || 1)) })
+                    } />
+                </div>
+              </div>
+            )}
+          </fieldset>
+
+          {product && (
+            <div className="space-y-1">
+              <Label htmlFor="post-price">Price</Label>
+              <Input id="post-price" value={pricing.poster} disabled={!overlays.showPrice}
+                onChange={(e) => setTexts({ ...texts, price: e.target.value })} />
+              {texts.price !== undefined ? (
+                <Button variant="link" className="h-auto p-0 text-xs" onClick={() => {
+                  const next = { ...texts };
+                  delete next.price;
+                  setTexts(next);
+                }}>
+                  Use the website price
+                </Button>
+              ) : (
+                <p className="text-xs text-muted-foreground">From your website. The poster and the caption use the same price.</p>
+              )}
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <h2 className="text-sm font-medium">Frame</h2>
+            <VariationGrid baseConfig={config} product={posterProduct} logo={logo} selected={style} onSelect={selectTemplate} />
+          </div>
+
+          <Accordion type="multiple" className="border-t">
+            <AccordionItem value="photo">
+              <AccordionTrigger className="text-sm">Photo</AccordionTrigger>
+              <AccordionContent className="space-y-3">
+                {product && (
+                  <ProductImageStrip
+                    images={allImages}
+                    selected={mainImageUrl}
+                    onSelect={choosePhoto}
+                    galleryView={overlays.galleryView}
+                    onToggleGallery={(v) => setOverlays({ ...overlays, galleryView: v })}
+                    galleryPosition={overlays.galleryPosition}
+                    onGalleryPositionChange={(v) => setOverlays({ ...overlays, galleryPosition: v })}
+                    gallerySatCount={overlays.gallerySatCount}
+                    onGallerySatCountChange={(n) => setOverlays({ ...overlays, gallerySatCount: n })}
+                    gallerySatSize={overlays.gallerySatSize}
+                    onGallerySatSizeChange={(n) => setOverlays({ ...overlays, gallerySatSize: n })}
+                    gallerySatShape={overlays.gallerySatShape}
+                    onGallerySatShapeChange={(s) => setOverlays({ ...overlays, gallerySatShape: s })}
+                    gallerySatGap={overlays.gallerySatGap}
+                    onGallerySatGapChange={(n) => setOverlays({ ...overlays, gallerySatGap: n })}
+                  />
+                )}
+                {product && uploadsPanel}
+                <MainImageAdjustPanel value={overlays} onChange={setOverlays} />
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="polish">
+              <AccordionTrigger className="text-sm">Improve the photo with AI</AccordionTrigger>
+              <AccordionContent>
+                <PolishPanel
+                  sourceUrl={mainImageUrl}
+                  productId={product?.id}
+                  onPolished={(url) => patch({ polishedUrl: url })}
+                  onReset={() => patch({ polishedUrl: null })}
+                />
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="showcase">
+              <AccordionTrigger className="text-sm">Title, description and contact</AccordionTrigger>
+              <AccordionContent>
+                <ShowcaseTextPanel product={product} texts={texts} onTextsChange={setTexts} description={description}
+                  value={overlays} onChange={setOverlays} luxury={luxury} language={language} />
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="badges">
+              <AccordionTrigger className="text-sm">More badges</AccordionTrigger>
+              <AccordionContent className="space-y-3">
+                <OverlayTogglesPanel value={overlays} onChange={setOverlays} luxury={luxury} />
+                {!luxury && <FeatureBadgesPanel value={overlays} onChange={setOverlays} />}
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="customtext">
+              <AccordionTrigger className="text-sm">Extra text</AccordionTrigger>
+              <AccordionContent>
+                <CustomTextPanel value={overlays} onChange={setOverlays} />
+              </AccordionContent>
+            </AccordionItem>
+            <AccordionItem value="logo">
+              <AccordionTrigger className="text-sm">Logo</AccordionTrigger>
+              <AccordionContent>
+                <LogoControlsPanel value={overlays} onChange={setOverlays} luxury={luxury} />
+              </AccordionContent>
+            </AccordionItem>
+            {!luxury && (
+              <>
+                <AccordionItem value="style">
+                  <AccordionTrigger className="text-sm">Font, colour and places</AccordionTrigger>
+                  <AccordionContent>
+                    <StyleControls value={draft.styleValue} onChange={(styleValue) => patch({ styleValue })} />
+                  </AccordionContent>
+                </AccordionItem>
+                <AccordionItem value="catstrip">
+                  <AccordionTrigger className="text-sm">“More available” strip</AccordionTrigger>
+                  <AccordionContent>
+                    <CategoryStripPanel value={overlays} onChange={setOverlays} />
+                  </AccordionContent>
+                </AccordionItem>
+              </>
+            )}
+          </Accordion>
+          {luxury && (
+            <p className="text-xs text-muted-foreground">
+              Emerald Silk and Espresso Gold keep their own fonts, colours and logo place. Other frames have more choices.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Caption and sharing */}
+      <Card className="min-w-0 lg:col-start-2 lg:row-start-2 xl:col-start-3 xl:row-start-1">
+        <CardContent className="space-y-4 p-4">
+          <CaptionPanel
+            product={product}
+            purpose={purpose}
+            pricing={pricing}
+            details={details}
+            detailsLoading={detailsLoading}
+            full={draft.fullCaption}
+            onFullChange={(fullCaption) =>
+              fullCaption !== draft.fullCaption && patch({ fullCaption, captions: {}, captionPrice: "" })
+            }
+            edited={draft.captions}
+            editedPrice={draft.captionPrice}
+            onEdited={(captions, captionPrice) => patch({ captions, captionPrice })}
+            onCaptionChange={setCaption}
+            language={language}
+            onLanguageChange={setLanguage}
+          />
+          <ExportBar
+            stageRef={stageRef}
+            filenameBase={`dreamnest-${(product?.name ?? "post").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${FORMATS[format].short.toLowerCase()}`}
+            caption={caption}
+            ready={photo === "loaded"}
+            onExported={recordExport}
+          />
+        </CardContent>
+      </Card>
+
+      <Dialog open={choosing} onOpenChange={setChoosing}>
+        <DialogContent className="max-h-[92dvh] max-w-2xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Choose a product</DialogTitle>
+          </DialogHeader>
+          <ProductPicker selectedId={product?.id} onSelect={chooseProduct} />
+          <Button variant="link" className="h-auto justify-self-start p-0"
+            onClick={() => newPoster({ productId: null, ownPhoto: true, mainImageUrl: null })}>
+            Use my own photo without a product
+          </Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

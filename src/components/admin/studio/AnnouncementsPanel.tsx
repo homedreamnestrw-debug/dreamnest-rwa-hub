@@ -16,6 +16,7 @@ import { PlatformFormatTabs } from "./PlatformFormatTabs";
 import { ExportBar } from "./ExportBar";
 import { FORMATS, PlatformFormat } from "./templates/brandTokens";
 import { useBrandAssets } from "@/hooks/useBrandAssets";
+import { useElementWidth } from "@/hooks/useElementWidth";
 import { useCreativeHistory } from "@/hooks/useCreativeHistory";
 
 export function AnnouncementsPanel() {
@@ -34,7 +35,8 @@ export function AnnouncementsPanel() {
   );
 
   const dim = FORMATS[format];
-  const previewW = 480;
+  const { ref: previewBox, width: boxWidth } = useElementWidth(480);
+  const previewW = Math.min(480, boxWidth);
   const previewScale = previewW / dim.w;
 
   const grouped = useMemo(() => {
@@ -54,7 +56,7 @@ export function AnnouncementsPanel() {
 
   return (
     <div className="grid gap-4 lg:grid-cols-[360px,1fr]">
-      <Card>
+      <Card className="min-w-0">
         <CardContent className="space-y-3 p-3">
           <div className="text-xs font-medium text-muted-foreground">
             Choose a template
@@ -148,7 +150,7 @@ export function AnnouncementsPanel() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="min-w-0">
         <CardContent className="space-y-3 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -157,12 +159,13 @@ export function AnnouncementsPanel() {
                 {dim.label} · {dim.w}×{dim.h}
               </div>
             </div>
-            <div className="w-[260px]">
+            <div className="w-full sm:w-[320px]">
               <PlatformFormatTabs value={format} onChange={setFormat} />
             </div>
           </div>
 
-          <div className="flex justify-center rounded-md border bg-muted/30 p-3">
+          <div className="rounded-md border bg-muted/30 p-3">
+          <div ref={previewBox} className="flex justify-center">
             <div
               className="overflow-hidden rounded-sm shadow"
               style={{ width: previewW, height: previewW * (dim.h / dim.w) }}
@@ -177,12 +180,13 @@ export function AnnouncementsPanel() {
               />
             </div>
           </div>
+          </div>
 
           <ExportBar
             stageRef={stageRef}
             filenameBase={`dreamnest-${tpl.key}-${format}`}
-            caption={`${values._headline?.trim() || tpl.buildHeadline?.(values) || tpl.defaultHeadline}\n${values._subline?.trim() || tpl.buildSubline?.(values) || tpl.defaultSubline || ""}\ndreamnestrw.com`}
-            onLogged={() =>
+            caption={`${values._headline?.trim() || tpl.buildHeadline?.(values) || tpl.defaultHeadline}\n${values._subline?.trim() || tpl.buildSubline?.(values) || tpl.defaultSubline || ""}\nwww.dreamnestrw.com`}
+            onExported={() =>
               log.mutate({
                 asset_type: "announcement",
                 template_key: tpl.key,

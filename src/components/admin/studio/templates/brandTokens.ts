@@ -68,12 +68,12 @@ export type PlatformFormat = "ig_post" | "ig_story" | "whatsapp" | "fb_post";
 
 export const FORMATS: Record<
   PlatformFormat,
-  { w: number; h: number; label: string }
+  { w: number; h: number; label: string; short: string }
 > = {
-  ig_post: { w: 1080, h: 1080, label: "Instagram Post" },
-  ig_story: { w: 1080, h: 1920, label: "IG Story / TikTok" },
-  whatsapp: { w: 800, h: 800, label: "WhatsApp Catalogue" },
-  fb_post: { w: 1200, h: 630, label: "Facebook Post" },
+  ig_post: { w: 1080, h: 1080, label: "Instagram Post", short: "Post" },
+  ig_story: { w: 1080, h: 1920, label: "IG Story / TikTok", short: "Story" },
+  whatsapp: { w: 800, h: 800, label: "WhatsApp Catalogue", short: "WhatsApp" },
+  fb_post: { w: 1200, h: 630, label: "Facebook Post", short: "Facebook" },
 };
 
 export type StyleVariant =

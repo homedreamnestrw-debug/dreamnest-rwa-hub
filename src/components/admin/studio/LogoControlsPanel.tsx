@@ -13,9 +13,11 @@ import { OverlayToggles } from "./templates/productCardRenderers";
 interface Props {
   value: OverlayToggles;
   onChange: (v: OverlayToggles) => void;
+  /** Emerald Silk and Espresso Gold keep the logo at its own size and place. */
+  luxury?: boolean;
 }
 
-export function LogoControlsPanel({ value, onChange }: Props) {
+export function LogoControlsPanel({ value, onChange, luxury = false }: Props) {
   const set = <K extends keyof OverlayToggles>(k: K, v: OverlayToggles[K]) =>
     onChange({ ...value, [k]: v });
   return (
@@ -30,6 +32,7 @@ export function LogoControlsPanel({ value, onChange }: Props) {
           onCheckedChange={(v) => set("showLogo", v)}
         />
       </div>
+      {!luxury && <>
       <div className="space-y-1.5">
         <Label className="text-xs">Logo size</Label>
         <Select value={value.logoSize} onValueChange={(v) => set("logoSize", v as any)}>
@@ -57,6 +60,7 @@ export function LogoControlsPanel({ value, onChange }: Props) {
           Drag the logo on the canvas to reposition. Use this slider to resize precisely.
         </p>
       </div>
+      </>}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
           <Label className="text-xs">Logo opacity</Label>
@@ -70,7 +74,7 @@ export function LogoControlsPanel({ value, onChange }: Props) {
           onValueChange={([v]) => set("logoOpacity", v)}
         />
       </div>
-      <div className="space-y-1.5">
+      {!luxury && <div className="space-y-1.5">
         <Label className="text-xs">Logo background</Label>
         <Select value={value.logoBg} onValueChange={(v) => set("logoBg", v as any)}>
           <SelectTrigger><SelectValue /></SelectTrigger>
@@ -80,7 +84,7 @@ export function LogoControlsPanel({ value, onChange }: Props) {
             <SelectItem value="dark">Dark pill</SelectItem>
           </SelectContent>
         </Select>
-      </div>
+      </div>}
     </div>
   );
 }

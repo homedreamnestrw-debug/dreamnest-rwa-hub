@@ -34,25 +34,50 @@ export function useStudioLanguage(initial: StudioLanguage = "en") {
   return { language, setLanguage };
 }
 
-// Canvas action bar / CTA strings per language
-export const CANVAS_STRINGS: Record<
+/** Tagline on the poster. */
+export const POSTER_TAGLINE: Record<StudioLanguage, string> = {
+  en: "Sweet dreams start with the perfect bedding...",
+  fr: "Les beaux rêves commencent avec une literie parfaite...",
+  rw: "Inzozi nziza zitangirana n'uburiri bwiza...",
+};
+
+/** "From" in front of the lowest price when a product has options at different prices. */
+export const PRICE_WORDS: Record<StudioLanguage, { from: string }> = {
+  en: { from: "From" },
+  fr: { from: "Dès" },
+  rw: { from: "Guhera kuri" },
+};
+
+export const BADGE_WORDS: Record<
   StudioLanguage,
-  { orderHere: string; shopOnline: string; tagline: string }
+  {
+    newArrival: string;
+    backInStock: string;
+    bestSeller: string;
+    sale: (pct: number, upTo: boolean) => string;
+    onlyLeft: (n: number) => string;
+  }
 > = {
   en: {
-    orderHere: "Order here",
-    shopOnline: "Shop online",
-    tagline: "Sweet dreams start with the perfect bedding…",
+    newArrival: "NEW ARRIVAL",
+    backInStock: "BACK IN STOCK",
+    bestSeller: "BEST SELLER",
+    sale: (pct, upTo) => `${upTo ? "UP TO " : ""}${pct}% OFF`,
+    onlyLeft: (n) => `ONLY ${n} LEFT`,
   },
   fr: {
-    orderHere: "Commander ici",
-    shopOnline: "Acheter en ligne",
-    tagline: "De beaux rêves commencent avec la literie parfaite…",
+    newArrival: "NOUVEAUTÉ",
+    backInStock: "DE RETOUR",
+    bestSeller: "MEILLEURE VENTE",
+    sale: (pct, upTo) => `${upTo ? "JUSQU'À " : ""}-${pct}%`,
+    onlyLeft: (n) => (n === 1 ? "LE DERNIER" : `PLUS QUE ${n}`),
   },
   rw: {
-    orderHere: "Tūra hano",
-    shopOnline: "Gura kuri interineti",
-    tagline: "Ibikebanye biroroshye bitangira n'ibitanda byiza…",
+    newArrival: "GISHYA",
+    backInStock: "CYAGARUTSE",
+    bestSeller: "GIKUNZWE CYANE",
+    sale: (pct, upTo) => `${upTo ? "KUGEZA KURI " : ""}-${pct}%`,
+    onlyLeft: (n) => `HASIGAYE ${n}`,
   },
 };
 
