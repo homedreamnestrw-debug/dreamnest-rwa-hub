@@ -1,5 +1,4 @@
 import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
 import {
   Select,
   SelectContent,
@@ -24,7 +23,6 @@ import {
 export interface StyleControlsValue {
   font: FontKey;
   color: ColorKey;
-  overlayOpacity: number;
   logoPosition: LogoPosition;
   textPosition: TextPosition;
 }
@@ -94,22 +92,6 @@ export function StyleControls({ value, onChange }: Props) {
             ))}
           </SelectContent>
         </Select>
-      </div>
-
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <Label className="text-xs">Overlay opacity</Label>
-          <span className="text-xs text-muted-foreground">
-            {value.overlayOpacity}%
-          </span>
-        </div>
-        <Slider
-          value={[value.overlayOpacity]}
-          min={0}
-          max={80}
-          step={5}
-          onValueChange={([v]) => set("overlayOpacity", v)}
-        />
       </div>
 
       <div className="space-y-1.5">

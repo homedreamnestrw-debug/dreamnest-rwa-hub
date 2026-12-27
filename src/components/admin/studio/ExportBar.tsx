@@ -1,94 +1,102 @@
-import { RefObject } from "react";
+import { RefObject, useMemo, useState } from "react";
 import Konva from "konva";
 import { Button } from "@/components/ui/button";
-import { Download, Image as ImageIcon, Copy, MessageCircle } from "lucide-react";
+import { Download, Copy, LayoutGrid, Share2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { saveAs } from "file-saver";
-import { SITE_URL } from "./templates/brandTokens";
+import { AllSizesDialog, type AllSizesProps } from "./AllSizes";
+import { exportPoster } from "./exportPoster";
+import { canSharePictures, sharePictures } from "./sharePictures";
+import { FORMATS, type PlatformFormat } from "./templates/brandTokens";
 
-interface Props {
+interface Props extends AllSizesProps {
   stageRef: RefObject<Konva.Stage>;
-  filenameBase: string;
-  caption: string;
-  onLogged?: () => void;
+  /** The size on screen. */
+  format: PlatformFormat;
+  /** False while the photo is still loading or could not be loaded. */
+  ready?: boolean;
 }
 
-function dataURLtoBlob(dataUrl: string): Blob {
-  const [header, b64] = dataUrl.split(",");
-  const mime = header.match(/:(.*?);/)?.[1] ?? "image/png";
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new Blob([bytes], { type: mime });
-}
+export function ExportBar({ stageRef, format, filenameBase, caption, ready = true, onExported, renderSize }: Props) {
+  const canShare = useMemo(canSharePictures, []);
+  const [allSizes, setAllSizes] = useState(false);
+  const filename = `${filenameBase}-${FORMATS[format].short.toLowerCase()}`;
 
-// Export at twice the post size (e.g. 2160×2160 for an Instagram post). Instagram and
-// WhatsApp shrink uploads themselves; starting from a larger, crisper image keeps text
-// edges and photo detail sharp after their compression instead of looking washed out.
-const EXPORT_SCALE = 2;
-
-export function ExportBar({ stageRef, filenameBase, caption, onLogged }: Props) {
-  const downloadAt = (mime: "image/png" | "image/jpeg") => {
-    const stage = stageRef.current;
-    if (!stage) return;
-    const ratio = EXPORT_SCALE / (stage.scaleX() || 1);
-    const dataUrl = stage.toDataURL({
-      mimeType: mime,
-      quality: mime === "image/jpeg" ? 0.95 : 1,
-      pixelRatio: ratio,
-    });
-    const blob = dataURLtoBlob(dataUrl);
-    const ext = mime === "image/jpeg" ? "jpg" : "png";
-    saveAs(blob, `${filenameBase}.${ext}`);
-    onLogged?.();
+  const picture = (type: "image/png" | "image/jpeg") => {
+    if (!stageRef.current) return null;
+    try {
+      return exportPoster(stageRef.current, type);
+    } catch {
+      toast({
+        title: "The picture could not be made",
+        description: "One of the photos does not allow it. Choose another photo or upload it again.",
+        variant: "destructive",
+      });
+      return null;
+    }
   };
 
-  const copyClipboard = async () => {
-    const stage = stageRef.current;
-    if (!stage) return;
+  const download = (type: "image/png" | "image/jpeg") => {
+    const blob = picture(type);
+    if (!blob) return;
+    saveAs(blob, `${filename}.${type === "image/jpeg" ? "jpg" : "png"}`);
+    onExported?.();
+  };
+
+  const share = async () => {
+    const blob = picture("image/jpeg");
+    if (blob && (await sharePictures([new File([blob], `${filename}.jpg`, { type: "image/jpeg" })], caption))) onExported?.();
+  };
+
+  const copyPicture = async () => {
+    const blob = picture("image/png");
+    if (!blob) return;
     try {
-      const ratio = EXPORT_SCALE / (stage.scaleX() || 1);
-      const dataUrl = stage.toDataURL({ mimeType: "image/png", pixelRatio: ratio });
-      const blob = dataURLtoBlob(dataUrl);
-      const ClipboardItemCtor = (window as any).ClipboardItem;
-      await (navigator.clipboard as any).write([
-        new ClipboardItemCtor({ "image/png": blob }),
-      ]);
-      toast({ title: "Image copied to clipboard" });
-    } catch (e) {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      toast({ title: "Picture copied", description: "Paste it into WhatsApp Web or a document." });
+      onExported?.();
+    } catch {
       toast({
         title: "Copy failed",
-        description: "Your browser blocked clipboard image copy.",
+        description: "This browser does not allow copying pictures. Download it instead.",
         variant: "destructive",
       });
     }
   };
 
-  const shareWhatsApp = () => {
-    const text = !caption ? SITE_URL : caption.includes(SITE_URL) ? caption : `${caption}\n${SITE_URL}`;
-    const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
-    window.open(url, "_blank", "noopener,noreferrer");
-    onLogged?.();
-  };
-
   return (
-    <div className="flex flex-wrap gap-2">
-      <Button size="sm" onClick={() => downloadAt("image/png")}>
-        <Download className="h-4 w-4" /> PNG
-      </Button>
-      <Button size="sm" variant="outline" onClick={() => downloadAt("image/jpeg")}>
-        <ImageIcon className="h-4 w-4" /> JPG
-      </Button>
-      <Button size="sm" variant="outline" onClick={copyClipboard}>
-        <Copy className="h-4 w-4" /> Copy
-      </Button>
+    <div className="space-y-2">
+      {canShare && (
+        <>
+          <Button className="h-11 w-full" onClick={share} disabled={!ready}>
+            <Share2 className="h-4 w-4" /> Share picture
+          </Button>
+          <p className="text-center text-xs text-muted-foreground">
+            Opens your device's list: WhatsApp, Instagram and others.{caption && " The caption is copied for you."}
+          </p>
+        </>
+      )}
       <Button
-        size="sm"
-        variant="outline"
-        onClick={shareWhatsApp}
+        className="h-11 w-full"
+        variant={canShare ? "outline" : "default"}
+        onClick={() => download("image/png")}
+        disabled={!ready}
       >
-        <MessageCircle className="h-4 w-4" /> WhatsApp
+        <Download className="h-4 w-4" /> Download picture
       </Button>
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="outline" onClick={() => download("image/jpeg")} disabled={!ready}>
+          Download JPG
+        </Button>
+        <Button variant="outline" onClick={copyPicture} disabled={!ready}>
+          <Copy className="h-4 w-4" /> Copy picture
+        </Button>
+      </div>
+      <Button variant="outline" className="w-full" onClick={() => setAllSizes(true)} disabled={!ready}>
+        <LayoutGrid className="h-4 w-4" /> All 4 sizes at once
+      </Button>
+      <AllSizesDialog open={allSizes} onOpenChange={setAllSizes} renderSize={renderSize} filenameBase={filenameBase}
+        caption={caption} onExported={onExported} />
     </div>
   );
 }

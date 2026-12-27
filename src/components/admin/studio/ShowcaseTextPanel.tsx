@@ -3,9 +3,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { StudioLanguage } from "@/lib/studioLanguage";
 import type { ElementTexts } from "./BrandedEditor";
-import { DEFAULT_PRICE_SIZE, luxuryPriceText } from "./templates/luxuryFrameLayout";
-import type { OverlayToggles, ProductData } from "./templates/productCardRenderers";
+import { DEFAULT_PRICE_SIZE } from "./templates/luxuryFrameLayout";
+import { pricingFor, type OverlayToggles, type ProductData } from "./templates/productCardRenderers";
 
 interface Props {
   product: ProductData | null;
@@ -14,9 +15,12 @@ interface Props {
   value: OverlayToggles;
   onChange: (value: OverlayToggles) => void;
   luxury?: boolean;
+  language?: StudioLanguage;
+  /** The product's own description in the chosen language. */
+  description: string;
 }
 
-export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChange, luxury = false }: Props) {
+export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChange, luxury = false, language, description }: Props) {
   const mode = value.showDescription ? (value.showFeatureBar ? "both" : "description") : value.showFeatureBar ? "features" : "none";
   return <div className="space-y-3">
     <div className="flex items-center justify-between gap-2">
@@ -32,9 +36,9 @@ export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChan
       </div>
       <div className="space-y-1">
         <Label htmlFor="showcase-price">Price text</Label>
-        <Input id="showcase-price" placeholder="10k" value={product ? luxuryPriceText(product.price, value.showSale, value.salePct, texts.price) : texts.price ?? ""}
+        <Input id="showcase-price" placeholder="10k" value={pricingFor(product, value, texts.price, language).poster}
           onChange={(e) => onTextsChange({ ...texts, price: e.target.value })} />
-        <p className="text-xs text-muted-foreground">Type 10k, 22K, or your own text. The product selling price stays unchanged.</p>
+        <p className="text-xs text-muted-foreground">Type 10k, 22K, or your own text. The caption follows it. The price on the website stays unchanged.</p>
         <button type="button" className="text-xs text-primary underline" onClick={() => {
           const next = { ...texts }; delete next.price; onTextsChange(next);
         }}>Use product price</button>
@@ -60,6 +64,13 @@ export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChan
           }} />
         <p className="text-xs text-muted-foreground">Address and phone start from Admin → Settings → Website Content → Contact.</p>
       </div>
+      {([
+        ["showActionPhone", "Show phone"],
+        ["showActionWeb", "Show website"],
+      ] as const).map(([key, label]) => <div key={key} className="flex items-center justify-between gap-2">
+        <Label htmlFor={`showcase-${key}`}>{label}</Label>
+        <Switch id={`showcase-${key}`} checked={value[key]} onCheckedChange={(on) => onChange({ ...value, [key]: on })} />
+      </div>)}
       <div className={`grid gap-2 ${luxury ? "grid-cols-3" : "grid-cols-1"}`}>
         {([
           ...(luxury ? [
@@ -84,7 +95,7 @@ export function ShowcaseTextPanel({ product, texts, onTextsChange, value, onChan
     </Tabs>
     {value.showDescription && <div className="space-y-1">
       <Label htmlFor="showcase-description">Description</Label>
-      <Textarea id="showcase-description" value={texts.description ?? product?.description ?? ""} rows={3}
+      <Textarea id="showcase-description" value={texts.description ?? description} rows={3}
         onChange={(e) => onTextsChange({ ...texts, description: e.target.value })} />
     </div>}
     {value.showFeatureBar && value.featureBarItems.map((label, index) => <Input key={index}

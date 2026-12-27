@@ -1,5 +1,7 @@
 import { DEFAULT_SHOP_ADDRESS } from "@/lib/storeAddress";
 import { posterAddress } from "./luxuryFrameLayout";
+import type { StudioLanguage } from "@/lib/studioLanguage";
+import { posterPricing, type SellingPrice } from "./posterPrice";
 import {
   COLORS,
   ColorKey,
@@ -10,7 +12,6 @@ import {
   StyleVariant,
   LogoPosition,
   TextPosition,
-  TAGLINE,
   SITE_URL,
   BRAND_NAME,
   WHATSAPP_NUMBER,
@@ -20,11 +21,11 @@ export interface OverlayToggles {
   showName: boolean;
   showPrice: boolean;
   showNewArrival: boolean;
+  showBackInStock: boolean;
   showBestSeller: boolean;
   showLowStock: boolean;
   showSale: boolean;
-  salePct: number;
-  showSku: boolean;
+  salePct: number; // used only when the website has no discount for the product
   showDescription: boolean;
   luxuryTitleSize?: number; // px relative to the shorter canvas dimension (1080-base)
   luxuryDescriptionSize?: number;
@@ -36,14 +37,11 @@ export interface OverlayToggles {
   categoryStripText: string;
   categoryStripStyle: "plain" | "terracotta" | "dark" | "underline";
   categoryStripFontSize: "sm" | "md";
-  showAddress: boolean;
   addressText: string;
   phoneText: string; // shop phone shown on posters; follows Settings → Contact phone
-  luxuryShowAddress?: boolean; // address column in the luxury frames' bottom bar (other templates use showAddress)
+  luxuryShowAddress?: boolean; // address column in the footer
   showActionPhone: boolean;
   showActionWeb: boolean;
-  showActionAddress: boolean;
-  actionBarBg: "dark" | "terracotta" | "transparent";
   // Logo controls
   logoSize: "sm" | "md" | "lg";
   logoOpacity: number; // 50-100
@@ -106,11 +104,11 @@ export const DEFAULT_OVERLAYS: OverlayToggles = {
   showName: true,
   showPrice: true,
   showNewArrival: false,
+  showBackInStock: false,
   showBestSeller: false,
   showLowStock: false,
   showSale: false,
   salePct: 10,
-  showSku: false,
   showDescription: false,
   showWatermarkUrl: false,
   showLogo: true,
@@ -119,14 +117,11 @@ export const DEFAULT_OVERLAYS: OverlayToggles = {
     "More Available: Duvet | Bedsheet | Bedcovers | Storage Box | Blankets | Mattress Topper | Bathrobes | Towels",
   categoryStripStyle: "terracotta",
   categoryStripFontSize: "sm",
-  showAddress: false,
   addressText: posterAddress(DEFAULT_SHOP_ADDRESS),
   phoneText: WHATSAPP_NUMBER,
   luxuryShowAddress: true,
   showActionPhone: true,
   showActionWeb: true,
-  showActionAddress: false,
-  actionBarBg: "dark",
   logoSize: "md",
   logoOpacity: 100,
   logoBg: "none",
@@ -164,6 +159,8 @@ export interface ProductData {
   name: string;
   description?: string | null;
   price: number;
+  /** Selling price of every active option, or of the product itself when it has none. */
+  prices?: SellingPrice[];
   sku?: string | null;
   stock?: number | null;
   lowStockThreshold?: number | null;
@@ -177,10 +174,16 @@ export interface RenderConfig {
   format: PlatformFormat;
   font: FontKey;
   color: ColorKey;
-  overlayOpacity: number;
   logoPosition: LogoPosition;
   textPosition: TextPosition;
   overlays: OverlayToggles;
+  language?: StudioLanguage;
+}
+
+/** Price of the post being made: poster, thumbnails and caption all use this. */
+export function pricingFor(product: ProductData | null, overlays: OverlayToggles, typed?: string, language?: StudioLanguage) {
+  const prices = !product ? [] : product.prices?.length ? product.prices : [{ price: product.price }];
+  return posterPricing(prices, { sale: overlays.showSale, studioPct: overlays.salePct, typed, language });
 }
 
 export function fmtRWF(n: number) {
@@ -195,7 +198,6 @@ export function fontFamily(key: FontKey) {
   return FONTS[key];
 }
 
-export const TAG = TAGLINE;
 export const URL = SITE_URL;
 export const BRAND = BRAND_NAME;
 export const PHONE = WHATSAPP_NUMBER;

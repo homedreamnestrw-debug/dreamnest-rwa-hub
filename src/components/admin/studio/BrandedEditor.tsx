@@ -20,16 +20,16 @@ import {
   SOFT_GOLD,
 } from "./templates/brandTokens";
 import {
-  fmtRWF,
+  pricingFor,
   ProductData,
   RenderConfig,
-  TAG,
   URL as SITE,
   PHONE,
 } from "./templates/productCardRenderers";
-import { CANVAS_STRINGS, StudioLanguage } from "@/lib/studioLanguage";
+import { POSTER_TAGLINE } from "@/lib/studioLanguage";
+import { posterBadges } from "./templates/posterBadges";
 import { LuxuryFrame } from "./LuxuryFrame";
-import { DEFAULT_PRICE_SIZE, isLuxuryFrame, luxuryInks, luxuryPriceText } from "./templates/luxuryFrameLayout";
+import { DEFAULT_PRICE_SIZE, isLuxuryFrame, luxuryInks } from "./templates/luxuryFrameLayout";
 import { BrandLockup, CategoryStrip, GoldWave, PosterFooter, lockupWidth, usePosterAssets } from "./PosterParts";
 
 export interface ElementPositions {
@@ -55,8 +55,12 @@ interface BrandedEditorProps {
   locked: boolean;
   onEditElement: (key: string, currentText: string, screenRect: { x: number; y: number; w: number; h: number }) => void;
   onSwapMainImage?: (newMain: string) => void;
-  language?: StudioLanguage;
+  /** Tells the page whether the main photo is ready to be exported. */
+  onPhotoStatus?: (status: "loading" | "loaded" | "failed") => void;
 }
+
+/** Dashed boxes and snap lines carry this name, so downloads can leave them out. */
+export const EDIT_GUIDE = "edit-guide";
 
 function coverRect(img: HTMLImageElement, w: number, h: number) {
   const ir = img.width / img.height;
@@ -168,11 +172,11 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
       locked,
       onEditElement,
       onSwapMainImage,
-      language = "en",
+      onPhotoStatus,
     },
     ref,
   ) => {
-    const L = CANVAS_STRINGS[language];
+    const TAG = POSTER_TAGLINE[config.language ?? "en"];
     const dim = FORMATS[config.format];
     const w = dim.w;
     const h = dim.h;
@@ -182,23 +186,26 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
     const accent = shade?.accent ?? COLORS[config.color] ?? COLORS.terracotta;
     const fontOption = FONT_OPTIONS.find((f) => f.key === config.font);
     const isMaison = config.font === "maison";
-    const finalPrice = useMemo(() => {
-      if (!product) return 0;
-      return config.overlays.showSale
-        ? Math.round(product.price * (1 - config.overlays.salePct / 100))
-        : product.price;
-    }, [product, config.overlays.showSale, config.overlays.salePct]);
+    const pricing = pricingFor(product, config.overlays, texts.price, config.language);
 
-    const [mainImg] = useImage(mainImageUrl ?? "", "anonymous");
+    const [mainImg, mainStatus] = useImage(mainImageUrl ?? "", "anonymous");
     // Nest emblem + poster fonts shared with the luxury frames (logo lockup, strip, footer).
     const { emblem, fontsVersion } = usePosterAssets();
-    const [sat0] = useImage(satelliteUrls[0] ?? "", "anonymous");
-    const [sat1] = useImage(satelliteUrls[1] ?? "", "anonymous");
-    const [sat2] = useImage(satelliteUrls[2] ?? "", "anonymous");
-    const [sat3] = useImage(satelliteUrls[3] ?? "", "anonymous");
-    const [sat4] = useImage(satelliteUrls[4] ?? "", "anonymous");
-    const [sat5] = useImage(satelliteUrls[5] ?? "", "anonymous");
+    const [sat0, status0] = useImage(satelliteUrls[0] ?? "", "anonymous");
+    const [sat1, status1] = useImage(satelliteUrls[1] ?? "", "anonymous");
+    const [sat2, status2] = useImage(satelliteUrls[2] ?? "", "anonymous");
+    const [sat3, status3] = useImage(satelliteUrls[3] ?? "", "anonymous");
+    const [sat4, status4] = useImage(satelliteUrls[4] ?? "", "anonymous");
+    const [sat5, status5] = useImage(satelliteUrls[5] ?? "", "anonymous");
     const sats = [sat0, sat1, sat2, sat3, sat4, sat5];
+    // The small photos only have to be there when the poster shows them. One that fails is left out.
+    const satsLoading = config.overlays.galleryView && [status0, status1, status2, status3, status4, status5]
+      .some((status, i) => satelliteUrls[i] && status === "loading");
+    const photoStatus = mainImageUrl && mainStatus !== "loaded" ? mainStatus : emblem && !satsLoading ? "loaded" : "loading";
+    useEffect(() => {
+      onPhotoStatus?.(photoStatus);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [photoStatus]);
 
     // Element selection — selected element is movable/editable even if globally locked
     const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -404,7 +411,7 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
     const T = (key: string, fallback: string) => texts[key] ?? fallback;
 
     // Edit-mode dashed border helper
-    const editStroke = editMode ? { stroke: accent, strokeWidth: 1, dash: [6, 4] } : {};
+    const editStroke = editMode ? { name: EDIT_GUIDE, listening: false, stroke: accent, strokeWidth: 1, dash: [6, 4] } : {};
 
     // Image area dimensions
     const galleryView = config.overlays.galleryView;
@@ -452,10 +459,9 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
     const footerBarW = w * 0.88;
     const footerBar = { x: w * 0.06, h: footerH * 0.72, priceW: footerBarW * 0.25, addressW: footerBarW * 0.4,
       contactW: footerBarW * 0.35 };
-    // Same editable poster price as the luxury frames: no "RWF", sale applied, typed text wins.
-    const footerPrice = product
-      ? luxuryPriceText(product.price, config.overlays.showSale, config.overlays.salePct, texts.price)
-      : texts.price ?? "";
+    const footerPrice = pricing.poster;
+    const badgeColors = { new: accent, restock: accent, best: COLORS.forest, sale: COLORS.terracotta, low: COLORS.terracotta };
+    const badges = posterBadges(config.overlays, product, pricing, config.language);
     const showFooter = (Boolean(product) && config.overlays.showPrice) || config.overlays.showActionPhone
       || config.overlays.showActionWeb || (config.overlays.luxuryShowAddress ?? true);
 
@@ -467,7 +473,7 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
 
     if (isLuxuryFrame(config.style)) {
       return <Stage ref={ref} width={w * scale} height={h * scale} scaleX={scale} scaleY={scale}>
-        <Layer>
+        <Layer listening={editMode}>
           <LuxuryFrame config={config} product={product} logo={logo} image={mainImg}
             satellites={sats} w={w} h={h} texts={texts} positions={positions}
             editMode={editMode} locked={locked} onPositionsChange={onPositionsChange}
@@ -488,7 +494,7 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
           scaleX={scale}
           scaleY={scale}
         >
-          <Layer>
+          <Layer listening={editMode}>
             {/* Style-driven background */}
             {(() => {
               const s = config.style;
@@ -858,8 +864,10 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
                 );
               })()}
 
-              {(editMode || selectedKey === "productImage") && (
+              {editMode && (
                 <Rect
+                  name={EDIT_GUIDE}
+                  listening={false}
                   width={galleryView ? imgAreaW : mainImgW}
                   height={imgAreaH}
                   stroke={selectedKey === "productImage" ? COLORS.terracotta : accent}
@@ -936,30 +944,16 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
             )}
 
             {/* Badges */}
-            {(config.overlays.showNewArrival ||
-              config.overlays.showBestSeller ||
-              config.overlays.showSale ||
-              (config.overlays.showLowStock && product?.stock != null && product.stock > 0)) && (
+            {badges.length > 0 && (
               <Group x={P("badges").x} y={P("badges").y} {...makeDragHandlers("badges")}>
-                {[
-                  config.overlays.showNewArrival && { label: "NEW ARRIVAL", color: accent },
-                  config.overlays.showBestSeller && { label: "BEST SELLER", color: COLORS.forest },
-                  config.overlays.showSale && {
-                    label: `${config.overlays.salePct}% OFF`,
-                    color: COLORS.terracotta,
-                  },
-                  config.overlays.showLowStock && product?.stock
-                    ? { label: `Only ${product.stock} left`, color: COLORS.terracotta }
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .map((b: any, i) => {
+                {badges
+                  .map((b, i) => {
                     const bw = Math.round(w * 0.26);
                     const bh = Math.round(w * 0.055);
                     const gap = Math.round(w * 0.015);
                     return (
                       <Group key={i} x={i * (bw + gap)}>
-                        <Rect width={bw} height={bh} fill={b.color} cornerRadius={bh / 2} />
+                        <Rect width={bw} height={bh} fill={badgeColors[b.kind]} cornerRadius={bh / 2} />
                         <Text
                           text={b.label}
                           width={bw}
@@ -1323,10 +1317,10 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
 
             {/* Snap guides overlay */}
             {guides.x !== undefined && (
-              <Line points={[guides.x, 0, guides.x, h]} stroke="#3b82f6" strokeWidth={1} dash={[8, 6]} />
+              <Line points={[guides.x, 0, guides.x, h]} name={EDIT_GUIDE} stroke="#3b82f6" strokeWidth={1} dash={[8, 6]} />
             )}
             {guides.y !== undefined && (
-              <Line points={[0, guides.y, w, guides.y]} stroke="#3b82f6" strokeWidth={1} dash={[8, 6]} />
+              <Line points={[0, guides.y, w, guides.y]} name={EDIT_GUIDE} stroke="#3b82f6" strokeWidth={1} dash={[8, 6]} />
             )}
           </Layer>
         </Stage>

@@ -75,10 +75,19 @@ export const PRIORITIES: { value: Priority; label: string }[] = [
   { value: "urgent", label: "Urgent" },
 ];
 
-/** Where an entry made by the shop system, or linked by hand, leads to. */
+/** What an entry can be linked to by hand, and where that leads. */
 export const LINKS: Record<string, { label: string; to: string }> = {
   invoice: { label: "Invoice", to: "/admin/invoices" },
   purchase_order: { label: "Purchase order", to: "/admin/purchase-orders" },
   product: { label: "Product", to: "/admin/stock?view=low-stock" },
   customer: { label: "Customer", to: "/admin/customers" },
 };
+
+/** Where an entry made by the shop system leads to. */
+export const shopLink = (e: Pick<CalendarEvent, "linked_entity_type" | "linked_entity_id">) =>
+  e.linked_entity_type === "studio_post"
+    ? { label: "Post", open: "Open the post", to: `/admin/creative-studio?post=${e.linked_entity_id}` }
+    : LINKS[e.linked_entity_type ?? ""] && {
+        ...LINKS[e.linked_entity_type!],
+        open: `Open ${LINKS[e.linked_entity_type!].label.toLowerCase()}s`,
+      };

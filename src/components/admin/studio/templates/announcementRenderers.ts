@@ -14,15 +14,14 @@ export interface AnnouncementTemplate {
   key: string;
   category: AnnouncementCategory;
   title: string;
-  emoji: string;
   defaultHeadline: string;
   defaultSubline?: string;
-  accent: "terracotta" | "charcoal" | "forest" | "midnight" | "dustyRose" | "cream";
   badge?: string;
   fields: AnnouncementField[];
   buildHeadline?: (v: Record<string, string>) => string;
   buildSubline?: (v: Record<string, string>) => string;
-  respectful?: boolean; // suppress promotion styling
+  /** A day of remembrance: no contact details, no photo and no shop link. */
+  respectful?: boolean;
 }
 
 export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
@@ -31,9 +30,7 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     key: "we_are_open",
     category: "business",
     title: "We Are Open",
-    emoji: "🟢",
     defaultHeadline: "We're Open!",
-    accent: "forest",
     badge: "OPEN",
     fields: [
       { key: "hours", label: "Opening hours", type: "text", placeholder: "Mon–Sat · 9 AM – 7 PM" },
@@ -47,9 +44,7 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     key: "closed_today",
     category: "business",
     title: "Closed Today",
-    emoji: "🔒",
     defaultHeadline: "Closed Today",
-    accent: "charcoal",
     badge: "CLOSED",
     fields: [
       { key: "date", label: "Date", type: "text", placeholder: "Friday, May 2" },
@@ -64,9 +59,7 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     key: "new_arrival",
     category: "business",
     title: "New Arrival",
-    emoji: "✨",
     defaultHeadline: "Just landed at DreamNest!",
-    accent: "terracotta",
     badge: "NEW",
     fields: [{ key: "product", label: "Product name", type: "text" }],
     buildSubline: (v) => v.product ?? "",
@@ -75,28 +68,23 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     key: "restock_alert",
     category: "business",
     title: "Restock Alert",
-    emoji: "🎉",
     defaultHeadline: "It's back!",
-    accent: "forest",
     badge: "BACK IN STOCK",
     fields: [{ key: "product", label: "Product", type: "text" }],
-    buildSubline: (v) =>
-      `${v.product ?? ""}\nShop now at dreamnestrw.com`,
+    buildSubline: (v) => v.product ?? "",
   },
   {
     key: "flash_sale",
     category: "business",
     title: "Flash Sale",
-    emoji: "🔥",
     defaultHeadline: "FLASH SALE",
-    accent: "terracotta",
     badge: "LIMITED",
     fields: [
       { key: "percent", label: "Discount %", type: "number", placeholder: "20" },
       { key: "duration", label: "Duration", type: "text", placeholder: "48 hours only" },
       { key: "scope", label: "What's on sale", type: "text", placeholder: "All bedding sets" },
     ],
-    buildHeadline: (v) => `${v.percent ?? "20"}% OFF`,
+    buildHeadline: (v) => (v.percent ? `${v.percent}% OFF` : ""),
     buildSubline: (v) =>
       [v.scope, v.duration].filter(Boolean).join("\n"),
   },
@@ -104,9 +92,7 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     key: "promotion",
     category: "business",
     title: "Promotion",
-    emoji: "🎁",
     defaultHeadline: "Special Offer",
-    accent: "dustyRose",
     badge: "PROMO",
     fields: [
       { key: "details", label: "Details", type: "text", placeholder: "Buy 2, get 1 free" },
@@ -122,9 +108,7 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     key: "free_delivery",
     category: "business",
     title: "Free Delivery",
-    emoji: "🚚",
     defaultHeadline: "Free delivery in Kigali",
-    accent: "forest",
     badge: "FREE SHIPPING",
     fields: [
       { key: "period", label: "Period", type: "text", placeholder: "All May long" },
@@ -137,9 +121,7 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     key: "milestone",
     category: "business",
     title: "Thank You Milestone",
-    emoji: "🙏",
     defaultHeadline: "Thank you, Rwanda!",
-    accent: "terracotta",
     fields: [
       { key: "milestone", label: "Milestone", type: "text", placeholder: "1,000 happy customers" },
     ],
@@ -150,11 +132,9 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     key: "memorial_day",
     category: "seasonal",
     title: "Genocide Memorial",
-    emoji: "🕊️",
     defaultHeadline: "Kwibuka",
     defaultSubline:
       "We remember. We unite. We renew.\n\nNo promotions today out of respect.",
-    accent: "charcoal",
     fields: [],
     respectful: true,
   },
@@ -162,55 +142,53 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     key: "liberation_day",
     category: "seasonal",
     title: "Liberation Day",
-    emoji: "🇷🇼",
     defaultHeadline: "Happy Liberation Day",
     defaultSubline: "Celebrating freedom and a renewed Rwanda.",
-    accent: "forest",
     fields: [],
   },
   {
     key: "umuganura",
     category: "seasonal",
     title: "Umuganura Harvest",
-    emoji: "🌾",
     defaultHeadline: "Happy Umuganura",
     defaultSubline: "A season of gratitude — bring its warmth into your home.",
-    accent: "terracotta",
     fields: [],
   },
   {
     key: "christmas",
     category: "seasonal",
-    title: "Christmas & New Year",
-    emoji: "🎄",
+    title: "Christmas",
     defaultHeadline: "Cozy holidays from DreamNest",
     defaultSubline: "Wrap your bedroom in festive comfort.",
-    accent: "midnight",
+    fields: [],
+  },
+  {
+    key: "new_year",
+    category: "seasonal",
+    title: "New Year",
+    defaultHeadline: "Happy New Year",
+    defaultSubline: "Thank you for being with us. We wish you a year of peaceful nights.",
     fields: [],
   },
   {
     key: "mothers_day",
     category: "seasonal",
     title: "Mother's Day",
-    emoji: "💐",
     defaultHeadline: "Happy Mother's Day",
-    defaultSubline: "For the woman who makes every house a home — wrap her in comfort.",
-    accent: "dustyRose",
+    defaultSubline: "For the woman who makes every house a home, wrap her in comfort.",
     fields: [
       { key: "message", label: "Personal message", type: "textarea", optional: true, placeholder: "To every amazing mother in Rwanda…" },
     ],
     buildSubline: (v) =>
       v.message?.trim() ||
-      "For the woman who makes every house a home — wrap her in comfort.",
+      "For the woman who makes every house a home, wrap her in comfort.",
   },
   {
     key: "fathers_day",
     category: "seasonal",
     title: "Father's Day",
-    emoji: "🎩",
     defaultHeadline: "Happy Father's Day",
     defaultSubline: "Because every great dad deserves the softest rest.",
-    accent: "midnight",
     fields: [
       { key: "message", label: "Personal message", type: "textarea", optional: true },
     ],
@@ -221,30 +199,24 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     key: "valentines",
     category: "seasonal",
     title: "Valentine's Day",
-    emoji: "💝",
     defaultHeadline: "Gift comfort this Valentine's",
     defaultSubline: "The softest way to say I love you.",
-    accent: "dustyRose",
     fields: [],
   },
   {
     key: "back_to_school",
     category: "seasonal",
     title: "Back to School",
-    emoji: "🎒",
     defaultHeadline: "Back to school. Back to bed.",
     defaultSubline: "Set up the perfect study & sleep sanctuary.",
-    accent: "terracotta",
     fields: [],
   },
   {
     key: "rainy_season",
     category: "seasonal",
     title: "Rainy Season",
-    emoji: "🌧️",
     defaultHeadline: "Cozy season is here",
     defaultSubline: "Layer up — and hibernate in style.",
-    accent: "midnight",
     fields: [],
   },
   // Engagement
@@ -252,9 +224,7 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     key: "customer_spotlight",
     category: "engagement",
     title: "Customer Spotlight",
-    emoji: "⭐",
     defaultHeadline: "Happy Customer",
-    accent: "terracotta",
     badge: "SPOTLIGHT",
     fields: [
       { key: "name", label: "Customer first name", type: "text" },
@@ -267,9 +237,7 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     key: "testimonial",
     category: "engagement",
     title: "Testimonial",
-    emoji: "💬",
     defaultHeadline: "“The softest sleep I've had in years.”",
-    accent: "cream",
     fields: [
       { key: "quote", label: "Customer quote", type: "textarea" },
       { key: "name", label: "Customer first name", type: "text" },
@@ -281,9 +249,7 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     key: "poll",
     category: "engagement",
     title: "Poll / Question",
-    emoji: "🗳️",
     defaultHeadline: "Which do you prefer?",
-    accent: "midnight",
     fields: [
       { key: "left", label: "Option A", type: "text" },
       { key: "right", label: "Option B", type: "text" },
@@ -294,11 +260,20 @@ export const ANNOUNCEMENT_TEMPLATES: AnnouncementTemplate[] = [
     key: "behind_scenes",
     category: "engagement",
     title: "Behind the Scenes",
-    emoji: "🎬",
     defaultHeadline: "Meet the team",
     defaultSubline: "Crafting your sanctuary, one detail at a time.",
-    accent: "taupe" as any,
     fields: [{ key: "subline", label: "Subtitle", type: "text", optional: true }],
     buildSubline: (v) => v.subline || "Crafting your sanctuary, one detail at a time.",
   },
 ];
+
+export const announcementTemplate = (key: string) =>
+  ANNOUNCEMENT_TEMPLATES.find((t) => t.key === key) ?? ANNOUNCEMENT_TEMPLATES[0];
+
+/** What the announcement says: the user's own words, else those made from the details, else the standard ones. */
+export function announcementText(template: AnnouncementTemplate, values: Record<string, string>) {
+  return {
+    headline: values._headline?.trim() || template.buildHeadline?.(values) || template.defaultHeadline,
+    message: values._subline?.trim() || template.buildSubline?.(values) || template.defaultSubline || "",
+  };
+}

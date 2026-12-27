@@ -12,10 +12,10 @@ export function AdminLayout() {
 
   return (
     <SidebarProvider>
-      <div className="min-h-screen flex w-full overflow-x-hidden">
+      <div className="min-h-screen flex w-full clip-x">
         <AdminSidebar calendarOverdueCount={overdueCount} />
         <div className="flex-1 flex flex-col min-w-0">
-          <header className="flex shrink-0 items-center gap-2 border-b bg-card px-3 sm:px-4 min-h-14 py-2 safe-top safe-x">
+          <header className="admin-header sticky top-0 z-30 flex shrink-0 items-center gap-2 border-b bg-card">
             <SidebarTrigger className="mr-3 tap-target" />
             <span className="text-sm text-muted-foreground truncate">Admin Panel</span>
             <div className="ml-auto flex items-center gap-2">
@@ -34,7 +34,7 @@ export function AdminLayout() {
             </div>
           </header>
 
-          <main className="flex-1 overflow-auto scroll-touch bg-background px-[max(0.75rem,env(safe-area-inset-left),env(safe-area-inset-right))] py-3 sm:p-6 safe-bottom min-w-0">
+          <main className="flex-1 overflow-auto scroll-touch admin-main bg-background min-w-0">
             <Outlet />
           </main>
         </div>

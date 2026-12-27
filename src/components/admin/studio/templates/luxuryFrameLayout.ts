@@ -52,11 +52,6 @@ export function parseCategoryStrip(text: string) {
   return { label: label || "More Available", items };
 }
 
-// Poster text is presentation-only; never change the catalogue selling price.
-export function luxuryPriceText(price: number, showSale: boolean, salePct: number, override?: string) {
-  return override ?? Math.round(showSale ? price * (1 - salePct / 100) : price).toLocaleString("en-US");
-}
-
 export function restoreTemplatePositions<T extends { positions: Record<string, { x: number; y: number }> }>(
   history: T,
   saved: T["positions"] | undefined,
@@ -76,3 +71,9 @@ export function luxuryInks() {
     emeraldDeep: ink("emerald-deep"), creamMuted: ink("cream-muted"), goldLight: ink("gold-light"), goldMid: ink("gold-mid"), goldDeep: ink("gold-deep"),
   };
 }
+
+/** Emerald Silk is green, Espresso Gold is chocolate. */
+export const luxuryGround = (style: StyleVariant, inks: ReturnType<typeof luxuryInks>) =>
+  style === "emerald_silk"
+    ? { ground: inks.emeraldWave, groundDeep: inks.emeraldDeep }
+    : { ground: inks.chocolate, groundDeep: inks.chocolateDeep };

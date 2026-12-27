@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Upload, Loader2, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
+import { photoInSavedPost } from "@/hooks/useStudioPosts";
 
 interface Props {
   uploaded: string[];
@@ -94,7 +95,8 @@ export function StudioUploads({
                 onClick={async () => {
                   const marker = "/business-assets/";
                   const idx = u.indexOf(marker);
-                  if (idx >= 0) {
+                  // A saved post still needs its photo: then it only leaves this list.
+                  if (idx >= 0 && !(await photoInSavedPost(u))) {
                     const path = u.slice(idx + marker.length);
                     const { error } = await supabase.storage
                       .from("business-assets")

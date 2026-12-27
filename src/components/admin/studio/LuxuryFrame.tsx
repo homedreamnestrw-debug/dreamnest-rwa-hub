@@ -1,11 +1,12 @@
-import { Group, Rect, Text, Line, Shape } from "react-konva";
+import { Group, Rect, Text, Line } from "react-konva";
 import Konva from "konva";
 import { FONTS, WHATSAPP_NUMBER, SITE_URL } from "./templates/brandTokens";
-import { DEFAULT_PRICE_SIZE, luxuryInks, luxuryPriceText, luxuryFrameLayout } from "./templates/luxuryFrameLayout";
+import { DEFAULT_PRICE_SIZE, luxuryGround, luxuryInks, luxuryFrameLayout } from "./templates/luxuryFrameLayout";
 import { PillarIcon } from "./FrameIcons";
-import { BrandLockup, DETAIL_FONT, GoldWave, PosterFooter, WORDMARK_FONT, fitText as fitTextAt,
-  usePosterAssets } from "./PosterParts";
-import type { ProductData, RenderConfig } from "./templates/productCardRenderers";
+import { BrandLockup, CoverPhoto, DETAIL_FONT, GoldBadge, GoldRing, GoldWave, LuxuryGround, PosterFooter, WORDMARK_FONT,
+  fitText as fitTextAt, usePosterAssets } from "./PosterParts";
+import { pricingFor, type ProductData, type RenderConfig } from "./templates/productCardRenderers";
+import { posterBadges } from "./templates/posterBadges";
 import type { ElementPositions, ElementTexts } from "./BrandedEditor";
 
 export interface LuxuryFrameProps {
@@ -25,26 +26,6 @@ export interface LuxuryFrameProps {
   onSwapImage?: (index: number) => void;
 }
 
-function CoverPhoto({ image, w, h, zoom, offsetX, offsetY }: {
-  image?: HTMLImageElement; w: number; h: number; zoom: number; offsetX: number; offsetY: number;
-}) {
-  if (!image) return null;
-  const fit = Math.max(w / image.width, h / image.height) * zoom;
-  const iw = image.width * fit;
-  const ih = image.height * fit;
-  const x = (w - iw) / 2 + w * offsetX / 100;
-  const y = (h - ih) / 2 + h * offsetY / 100;
-  // Draw with high-quality resampling: the browser default ("low") makes large
-  // product photos look soft and grainy once they are scaled into the frame.
-  return <Shape x={x} y={y} width={iw} height={ih}
-    sceneFunc={(ctx) => {
-      ctx.setAttr("imageSmoothingEnabled", true);
-      ctx.setAttr("imageSmoothingQuality", "high");
-      ctx.drawImage(image, 0, 0, iw, ih);
-    }}
-    hitFunc={(ctx, shape) => { ctx.beginPath(); ctx.rect(0, 0, iw, ih); ctx.closePath(); ctx.fillStrokeShape(shape); }} />;
-}
-
 // Emerald Silk (green) and Espresso Gold (chocolate) share this poster layout;
 // only the background inks differ.
 export function LuxuryFrame({ config, product, image, satellites = [], w, h,
@@ -52,13 +33,10 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
   onPositionsChange, onEdit, onSwapImage }: LuxuryFrameProps) {
   const { emblem, fontsVersion } = usePosterAssets();
   const inks = luxuryInks();
-  const emerald = config.style === "emerald_silk";
-  const ground = emerald ? inks.emeraldWave : inks.chocolate;
-  const groundDeep = emerald ? inks.emeraldDeep : inks.chocolateDeep;
+  const { ground, groundDeep } = luxuryGround(config.style, inks);
   const o = config.overlays;
   const L = luxuryFrameLayout(w, h, o.showDescription, o.showFeatureBar);
   const { unit, frame, bar } = L;
-  const goldStops = [0, inks.goldLight, 0.45, inks.goldMid, 1, inks.goldDeep];
   const t = (key: string, fallback: string) => texts[key] ?? fallback;
   const drag = (key: string) => ({
     draggable: !locked && Boolean(onPositionsChange),
@@ -83,7 +61,9 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
 
   const title = t("productName", product?.name ?? "");
   const description = t("description", product?.description ?? "");
-  const price = product ? luxuryPriceText(product.price, o.showSale, o.salePct, texts.price) : t("price", "");
+  const pricing = pricingFor(product, o, texts.price, config.language);
+  const price = pricing.poster;
+  const badges = posterBadges(o, product, pricing, config.language);
   const address = t("address", o.addressText);
   const phone = t("actionPhone", o.phoneText ?? WHATSAPP_NUMBER);
   const web = t("actionWeb", SITE_URL);
@@ -96,10 +76,7 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
 
   // Remount once the fonts arrive: Konva only measures and draws text when its props change.
   return <Group key={`fonts-${fontsVersion}`}>
-    <Rect width={w} height={h} fillRadialGradientStartPoint={{ x: w / 2, y: h * 0.42 }}
-      fillRadialGradientEndPoint={{ x: w / 2, y: h * 0.42 }} fillRadialGradientStartRadius={0}
-      fillRadialGradientEndRadius={Math.max(w, h) * 0.75}
-      fillRadialGradientColorStops={[0, ground, 1, groundDeep]} />
+    <LuxuryGround w={w} h={h} ground={ground} groundDeep={groundDeep} />
 
     {/* Brand header: nest emblem | gold divider | DreamNest + tagline, then a gold rule to the edge. */}
     {o.showLogo && <Group {...position("logo", 0, L.headerY)} {...drag("logo")}>
@@ -134,19 +111,14 @@ export function LuxuryFrame({ config, product, image, satellites = [], w, h,
           <CoverPhoto image={img} w={cellW} h={galleryH - inset} zoom={1} offsetX={0} offsetY={0} />
         </Group>;
       })}
-      <Rect width={frame.w} height={frame.h} cornerRadius={radius} strokeWidth={unit * 0.0075}
-        strokeLinearGradientStartPoint={{ x: 0, y: 0 }} strokeLinearGradientEndPoint={{ x: frame.w, y: frame.h }}
-        strokeLinearGradientColorStops={goldStops} />
-      <Rect x={inset * 0.55} y={inset * 0.55} width={frame.w - inset * 1.1} height={frame.h - inset * 1.1}
-        cornerRadius={radius - inset * 0.55} stroke={inks.cream} strokeWidth={unit * 0.0022} opacity={0.9} />
+      <GoldRing w={frame.w} h={frame.h} radius={radius} unit={unit} inks={inks} />
     </Group>
 
-    {o.showSale && <Group x={frame.x + unit * 0.035} y={frame.y + unit * 0.035}>
-      <Rect width={unit * 0.15} height={unit * 0.048} cornerRadius={unit * 0.024}
-        fillLinearGradientStartPoint={{ x: 0, y: 0 }} fillLinearGradientEndPoint={{ x: unit * 0.15, y: unit * 0.048 }}
-        fillLinearGradientColorStops={goldStops} />
-      <Text text={`${o.salePct}% OFF`} width={unit * 0.15} height={unit * 0.048} align="center" verticalAlign="middle"
-        fontSize={unit * 0.022} fontFamily={DETAIL_FONT} fontStyle="500" fill={groundDeep} />
+    {/* Gold badges on the photo, one under the other. */}
+    {badges.length > 0 && <Group {...position("badges", frame.x + unit * 0.035, frame.y + unit * 0.035)} {...drag("badges")}>
+      {badges.map((badge, index) => (
+        <GoldBadge key={badge.kind} label={badge.label} y={index * unit * 0.0576} unit={unit} inks={inks} color={groundDeep} />
+      ))}
     </Group>}
 
     {o.showDescription && <Group {...position("description", L.pad, L.descriptionY)} {...drag("description")}>
