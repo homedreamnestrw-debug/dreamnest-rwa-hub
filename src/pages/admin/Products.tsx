@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { visibleImages } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { adminProducts, adminVariants } from "@/lib/adminProducts";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -279,7 +280,7 @@ export default function Products() {
 
   const fetchData = async () => {
     const [prodRes, catRes, locRes] = await Promise.all([
-      supabase.from("products").select("*").order("created_at", { ascending: false }),
+      adminProducts("*").order("created_at", { ascending: false }),
       supabase.from("categories").select("*").order("name"),
       supabase.from("stock_locations").select("*").eq("is_active", true).order("name"),
     ]);
@@ -336,11 +337,10 @@ export default function Products() {
 
     // Load variant schema + variants + variant stock
     const schema = ((p as any).variant_attributes ?? {}) as OptionsSchema;
-    const { data: vData } = await supabase
-      .from("product_variants")
-      .select("id, variant_name, attributes, sku, price_override, compare_at_price, cost_price, is_active, image_url, description")
-      .eq("product_id", p.id)
-      .eq("is_active", true);
+    const { data: vData } = await adminVariants(
+      "id, product_id, variant_name, attributes, sku, price_override, compare_at_price, cost_price, is_active, image_url, description",
+      (q) => q.eq("product_id", p.id).eq("is_active", true),
+    );
     // Make sure every option value used by an existing variant is in the
     // schema, so editing options can't orphan (and reset) existing variants.
     const merged: OptionsSchema = Object.fromEntries(Object.entries(schema).map(([k, vals]) => [k, [...vals]]));
