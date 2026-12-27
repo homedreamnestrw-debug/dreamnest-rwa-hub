@@ -1,89 +1,39 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Plus } from "lucide-react";
+import { Panel } from "@/components/admin/analytics/shared";
 import { Button } from "@/components/ui/button";
-import { CalendarDays, Plus } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { EventDialog } from "./EventDialog";
-import { useCalendarData } from "./useCalendarData";
-import { CalendarEvent, eventStart, isOverdue } from "./types";
+import { dayLabel, isRestock, itemsBetween, kigaliToday, lateItems, plusDays, type CalendarItem } from "./agenda";
+import { ItemDialog } from "./ItemDialog";
+import { ItemList } from "./ItemRow";
+import { useCalendarActions, useCalendarRows, useCalendarStaff } from "./useCalendarData";
 
+const SHOWN = 5;
+
+/** What is late, then what comes in the next two weeks. */
 export function DashboardCalendarWidget() {
-  const { events, tasks, staff, saveEvent } = useCalendarData();
-  const [open, setOpen] = useState(false);
-
-  const overdue = useMemo(() => tasks.filter(isOverdue).length, [tasks]);
-
-  const upcoming = useMemo(() => {
-    const now = Date.now();
-    const fromEvents = events
-      .filter((e) => e.status === "pending")
-      .map((e) => ({ id: e.id, title: e.title, when: eventStart(e), color: e.color, late: false }));
-    const fromTasks = tasks
-      .filter((t) => t.status === "todo" || t.status === "in_progress")
-      .filter((t) => t.due_date)
-      .map((t) => ({
-        id: t.id,
-        title: t.title,
-        when: new Date(`${t.due_date}T${(t.due_time ?? "09:00").slice(0, 5)}:00`),
-        color: "#7C3AED",
-        late: isOverdue(t),
-      }));
-    return [...fromEvents, ...fromTasks]
-      .filter((i) => i.late || i.when.getTime() >= now - 12 * 3600 * 1000)
-      .sort((a, b) => Number(b.late) - Number(a.late) || a.when.getTime() - b.when.getTime())
-      .slice(0, 5);
-  }, [events, tasks]);
-
-  const today = new Date();
+  const { data: rows, isError } = useCalendarRows();
+  const staff = useCalendarStaff();
+  const actions = useCalendarActions();
+  const [dialog, setDialog] = useState<{ item: CalendarItem | null } | null>(null);
+  const today = kigaliToday();
+  // Restocks already stand in "To do now".
+  const items = rows
+    ? [...lateItems(rows, today), ...itemsBetween(rows, today, plusDays(today, 14)).filter((i) => i.day >= today && !i.done && !isRestock(i))]
+    : [];
 
   return (
-    <Card>
-      <CardHeader className="pb-2 flex flex-row items-center justify-between">
-        <CardTitle className="text-base flex items-center gap-2">
-          <CalendarDays className="h-4 w-4" />
-          {today.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
-        </CardTitle>
-        {overdue > 0 && (
-          <span className="text-xs font-medium rounded-full bg-destructive/10 text-destructive px-2 py-0.5">
-            {overdue} overdue
-          </span>
-        )}
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {upcoming.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-4 text-center">Nothing scheduled. Add a reminder.</p>
-        ) : (
-          <ul className="space-y-2">
-            {upcoming.map((i) => (
-              <li key={i.id} className="flex items-center gap-2 text-sm">
-                <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: i.color }} />
-                <span className="truncate flex-1">{i.title}</span>
-                <span className={cn("shrink-0 text-xs", i.late ? "font-medium text-destructive" : "text-muted-foreground")}>
-                  {i.late && "Late, "}{i.when.toLocaleDateString(undefined, { day: "numeric", month: "short" })}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="flex flex-wrap gap-2 pt-1">
-          <Button asChild variant="outline" size="sm">
-            <Link to="/admin/calendar">View full calendar</Link>
-          </Button>
-          <Button size="sm" onClick={() => setOpen(true)}>
-            <Plus className="h-4 w-4 mr-1" /> Quick reminder
-          </Button>
-        </div>
-      </CardContent>
-
-      <EventDialog
-        open={open}
-        onOpenChange={setOpen}
-        event={null as CalendarEvent | null}
-        defaultDate={today}
-        staff={staff}
-        onSave={saveEvent}
-      />
-    </Card>
+    <Panel title="Calendar" action={<Link to="/admin/calendar" className="text-sm font-medium underline underline-offset-4">Open calendar</Link>}>
+      {items.length ? (
+        <ItemList items={items.slice(0, SHOWN)} today={today} staff={staff} actions={actions} onOpen={(item) => setDialog({ item })}
+          lead={(i) => dayLabel(i.day, today)} />
+      ) : (
+        <p className="py-4 text-center text-sm text-muted-foreground">
+          {isError ? "The calendar could not be loaded." : rows ? "Nothing in the next two weeks." : "Loading"}
+        </p>
+      )}
+      <Button size="sm" variant="outline" className="mt-2" onClick={() => setDialog({ item: null })}><Plus className="mr-1 h-4 w-4" /> Add reminder</Button>
+      <ItemDialog open={!!dialog} onOpenChange={(open) => !open && setDialog(null)} item={dialog?.item ?? null} day={today} today={today} staff={staff} actions={actions} />
+    </Panel>
   );
 }

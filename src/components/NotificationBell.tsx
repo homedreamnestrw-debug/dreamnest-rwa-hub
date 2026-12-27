@@ -7,7 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useAuth } from "@/contexts/AuthContext";
 import { useState } from "react";
-import { CalendarAlert, formatCalendarAlertTime } from "@/hooks/useCalendarAlerts";
+import { dayLabel, kigaliToday, type CalendarItem } from "@/components/admin/calendar/agenda";
 
 function timeAgo(iso: string) {
   const diff = Date.now() - new Date(iso).getTime();
@@ -20,7 +20,7 @@ function timeAgo(iso: string) {
 }
 
 interface NotificationBellProps {
-  calendarAlerts?: CalendarAlert[];
+  calendarAlerts?: CalendarItem[];
 }
 
 export function NotificationBell({ calendarAlerts = [] }: NotificationBellProps) {
@@ -64,7 +64,7 @@ export function NotificationBell({ calendarAlerts = [] }: NotificationBellProps)
               </div>
               <ul className="divide-y">
                 {calendarAlerts.map((alert) => (
-                  <li key={alert.id}>
+                  <li key={alert.key}>
                     <button
                       className="w-full px-3 py-2.5 text-left transition-colors hover:bg-muted/60"
                       onClick={() => {
@@ -73,7 +73,7 @@ export function NotificationBell({ calendarAlerts = [] }: NotificationBellProps)
                       }}
                     >
                       <div className="flex items-start gap-2">
-                        {alert.kind === "event" ? (
+                        {alert.event ? (
                           <CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                         ) : (
                           <ListTodo className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
@@ -81,7 +81,7 @@ export function NotificationBell({ calendarAlerts = [] }: NotificationBellProps)
                         <div className="min-w-0 flex-1">
                           <p className="break-words text-sm font-medium">{alert.title}</p>
                           <p className="mt-0.5 text-xs text-muted-foreground">
-                            {formatCalendarAlertTime(alert)} · {alert.priority} priority
+                            {dayLabel(alert.day, kigaliToday())}, {alert.time ?? "all day"}{alert.priority === "urgent" && " · urgent"}
                           </p>
                         </div>
                       </div>
