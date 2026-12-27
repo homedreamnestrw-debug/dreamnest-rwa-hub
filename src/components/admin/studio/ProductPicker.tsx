@@ -9,7 +9,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { Search, Package } from "lucide-react";
 import { useStudioProducts, type StudioProduct } from "@/hooks/useStudioProducts";
@@ -74,7 +73,7 @@ export function ProductPicker({ selectedId, onSelect }: ProductPickerProps) {
         </SelectContent>
       </Select>
 
-      <ScrollArea className="h-[min(420px,55vh)] rounded-md border">
+      <div className="max-h-[min(560px,60dvh)] overflow-y-auto overscroll-contain rounded-md border">
         <div className="grid grid-cols-2 gap-2 p-2 sm:grid-cols-3">
           {isLoading && (
             <div className="col-span-full py-8 text-center text-sm text-muted-foreground">
@@ -100,20 +99,21 @@ export function ProductPicker({ selectedId, onSelect }: ProductPickerProps) {
                 type="button"
                 onClick={() => onSelect(p)}
                 className={cn(
-                  "group flex flex-col overflow-hidden rounded-md border text-left transition-colors hover:border-primary",
+                  "block self-start overflow-hidden rounded-md border text-left transition-colors hover:border-primary",
                   isSel && "border-primary ring-2 ring-primary/40",
                 )}
               >
-                <div className="aspect-square bg-muted">
+                {/* The photo is taken out of the layout: Safari would stretch the card to its full height. */}
+                <div className="relative aspect-square w-full bg-muted">
                   {img ? (
                     <img
                       loading="lazy"
                       src={img}
                       alt={p.name}
-                      className="h-full w-full object-cover"
+                      className="absolute inset-0 h-full w-full object-cover"
                     />
                   ) : (
-                    <div className="flex h-full items-center justify-center text-muted-foreground">
+                    <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
                       <Package className="h-6 w-6" />
                     </div>
                   )}
@@ -133,7 +133,7 @@ export function ProductPicker({ selectedId, onSelect }: ProductPickerProps) {
             );
           })}
         </div>
-      </ScrollArea>
+      </div>
     </div>
   );
 }

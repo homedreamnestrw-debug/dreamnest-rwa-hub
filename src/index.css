@@ -157,6 +157,32 @@
     padding-right: env(safe-area-inset-right);
   }
 
+  /* Cuts off what is too wide without becoming a scroll box, so sticky bars inside still stick. */
+  .clip-x {
+    overflow-x: hidden;
+    overflow-x: clip;
+  }
+
+  /* Admin pages: normal spacing, plus the room a phone needs for its status bar, notch and home bar. */
+  .admin-header {
+    --gutter: 0.75rem;
+    min-height: calc(3.5rem + env(safe-area-inset-top));
+    padding: env(safe-area-inset-top) max(var(--gutter), env(safe-area-inset-right)) 0 max(var(--gutter), env(safe-area-inset-left));
+  }
+  .admin-main {
+    --gutter: 0.75rem;
+    padding: var(--gutter) max(var(--gutter), env(safe-area-inset-right)) calc(var(--gutter) + env(safe-area-inset-bottom))
+      max(var(--gutter), env(safe-area-inset-left));
+  }
+  @media (min-width: 640px) {
+    .admin-header {
+      --gutter: 1rem;
+    }
+    .admin-main {
+      --gutter: 1.5rem;
+    }
+  }
+
   /* Comfortable touch target on phones without changing desktop density */
   @media (max-width: 767px) {
     .tap-target {
