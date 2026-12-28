@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Loader2, Pencil, Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import type { Json, TablesInsert } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -126,28 +125,14 @@ export function TeamUpdateEditor({ campaign, previous, onClose, onSaved }: Props
     if (!subject.trim()) { toast({ title: "Add an email subject", variant: "destructive" }); return; }
     setSaving(true);
     try {
-      const payload: TablesInsert<"campaigns"> = {
-        name: subject.trim(), subject: subject.trim(), message: message.trim(), audience: "team",
-        include_catalogue: false, team_updates: chosen.map(plain) as unknown as Json,
-      };
-      let id = campaign?.id;
-      if (id) {
-        // Only a draft: another admin may have started sending it.
-        const { data, error } = await supabase.from("campaigns").update(payload).eq("id", id).eq("status", "draft").select("id");
-        if (error) throw error;
-        if (!data.length) throw new Error("This email has already started sending and can't be changed.");
-        const { error: clearError } = await supabase.from("campaign_recipients").delete().eq("campaign_id", id).eq("status", "queued");
-        if (clearError) throw clearError;
-      } else {
-        const { data, error } = await supabase.from("campaigns").insert(payload).select("id").single();
-        if (error) throw error;
-        id = data.id;
-      }
-      const { error } = await supabase.from("campaign_recipients")
-        .insert(receivers.map((m) => ({ campaign_id: id!, email: m.email, greeting_name: m.full_name?.trim() || null })));
+      // One step in the database, so an email that is being sent can't change halfway.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: id, error } = await (supabase.rpc as any)("save_team_email", {
+        p_id: campaign?.id ?? null, p_subject: subject.trim(), p_message: message.trim(), p_updates: chosen.map(plain),
+        p_people: receivers.map((m) => ({ email: m.email, name: m.full_name })),
+      });
       if (error) {
-        if (!campaign) await supabase.from("campaigns").delete().eq("id", id);
-        throw error;
+        throw new Error(error.code === "PGRST202" ? "Run the database update for team emails in the Supabase SQL Editor, then try again." : error.message);
       }
       toast({ title: "Team email saved", description: "Nothing has been sent yet." });
       await onSaved(id);

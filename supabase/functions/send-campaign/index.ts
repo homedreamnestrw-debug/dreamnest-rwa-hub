@@ -147,7 +147,7 @@ Deno.serve(async (req) => {
 
     const { data: campaign, error: cErr } = await supabase.from('campaigns').select('*').eq('id', campaign_id).single()
     if (cErr || !campaign) return json({ error: 'Campaign not found' }, 404)
-    const c = campaign as Campaign
+    let c = campaign as Campaign
     const isTeam = c.audience === 'team'
 
     // Who is on the team right now, and their job. A team email shows only what concerns that job,
@@ -288,6 +288,12 @@ Deno.serve(async (req) => {
       return json({ sent: 0, failed: 0, skipped: 0, remaining: await countQueued(), paused: true, resume_at: resumeAt, hourly_limit: hourlyLimit })
     }
 
+    // From here on the campaign can't be edited. Read it again: it may have been saved since the first read.
+    await supabase.from('campaigns').update({ status: 'sending' }).eq('id', c.id).eq('status', 'draft')
+    const { data: current, error: currentErr } = await supabase.from('campaigns').select('*').eq('id', c.id).single()
+    if (currentErr || !current) return json({ error: 'Campaign not found' }, 404)
+    c = current as Campaign
+
     // Claim the batch atomically (status -> 'sending') so a second open admin
     // page can't pick the same people and email them twice.
     const { data: queue, error: claimErr } = await supabase.rpc('claim_campaign_recipients', {
@@ -295,10 +301,6 @@ Deno.serve(async (req) => {
       p_limit: Math.min(BATCH_SIZE, allowance),
     })
     if (claimErr) return json({ error: claimErr.message }, 500)
-
-    if ((queue ?? []).length > 0 && c.status === 'draft') {
-      await supabase.from('campaigns').update({ status: 'sending' }).eq('id', c.id)
-    }
 
     const client = smtpClient()
 

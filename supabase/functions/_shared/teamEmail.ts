@@ -27,6 +27,7 @@ export type TeamEmailInput = {
 
 /** Order of the areas in the email. `jobs` lists who, besides admins, can open the page. */
 export const AREAS: Record<string, { label: string; path: string; jobs: UpdateJob[] }> = {
+  home: { label: 'Home', path: '/admin/home', jobs: ['sales', 'stock'] },
   pos: { label: 'POS', path: '/admin/pos', jobs: ['sales'] },
   stock: { label: 'Stock Hub', path: '/admin/stock', jobs: ['sales', 'stock'] },
   calendar: { label: 'Calendar', path: '/admin/calendar', jobs: ['sales', 'stock'] },
