@@ -138,7 +138,7 @@ export function buildVoucherPdf(v: VoucherPdfData, biz?: any): string {
   c.text(brand.toUpperCase(), L, H - 56, 26, "HB", GREEN, 1.6);
   c.text("BEDDING & HOME DECOR", L, H - 76, 7.5, "S", GOLD, 2.4);
 
-  c.text("GIFT VOUCHER", L, H - 118, 27, "H", GREEN, 1.2);
+  c.text("eGIFT CARD", L, H - 118, 27, "H", GREEN, 1.2);
 
   // divider
   c.stroke(GOLD).line(L, H - 134, L + 105, H - 134);

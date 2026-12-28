@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { formatRwfPrice } from "@/lib/money";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,6 +11,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { Check, ChevronDown, Clock, Loader2, Mail, ShieldCheck, Smartphone, Sparkles, Store } from "lucide-react";
 import { useShopEnabled } from "@/hooks/useShopEnabled";
+import { useShopDetails } from "@/hooks/useShopDetails";
+import { buyEGift } from "@/lib/eGift";
+import { whatsappChatUrl } from "@/lib/whatsapp";
 import { ComingSoon } from "@/components/layout/ComingSoon";
 import { SEO } from "@/components/SEO";
 import { cn } from "@/lib/utils";
@@ -164,7 +167,11 @@ function Step({
 export default function GiftVouchers() {
   const navigate = useNavigate();
   const { vouchersEnabled, isLoading: shopLoading } = useShopEnabled();
+  const { whatsapp } = useShopDetails();
   const [submitting, setSubmitting] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // One id for this purchase, so trying again never makes a second card.
+  const cardId = useRef(crypto.randomUUID());
   const [selectedPreset, setSelectedPreset] = useState<number | null>(100000);
   const [customAmount, setCustomAmount] = useState("");
   const [isCustom, setIsCustom] = useState(false);
@@ -227,45 +234,19 @@ export default function GiftVouchers() {
     }
 
     setSubmitting(true);
+    setFailed(null);
     try {
-      const expiresAt = new Date();
-      expiresAt.setFullYear(expiresAt.getFullYear() + 1);
-
-      const { data, error } = await supabase
-        .from("gift_vouchers")
-        .insert({
-          code: "",
-          amount,
-          balance: 0,
-          buyer_name: form.buyer_name,
-          buyer_email: form.buyer_email || null,
-          buyer_phone: form.buyer_phone,
-          recipient_name: form.recipient_name,
-          recipient_email: form.recipient_email || null,
-          recipient_phone: form.recipient_phone || null,
-          personal_message: form.personal_message || null,
-          payment_method: form.payment_method,
-          payment_status: "unpaid",
-          status: "pending",
-          expires_at: expiresAt.toISOString(),
-        })
-        .select("code")
-        .single();
-
-      if (error) throw error;
-
-      // Send emails to shop + buyer with PDF
-      supabase.functions.invoke("send-voucher-emails", {
-        body: { voucher_code: data.code, type: "purchased" },
-      });
+      const { marketing_opt_in: _news, ...card } = form;
+      await buyEGift(cardId.current, { ...card, amount });
 
       if (form.marketing_opt_in && form.buyer_email) {
         await supabase.from("newsletter_subscribers").insert({ email: form.buyer_email }).then(() => {});
       }
 
-      navigate(`/egift/confirmation/${data.code}`);
+      navigate(`/egift/confirmation/${cardId.current}`);
     } catch (err: any) {
-      toast.error(err.message || "Failed to purchase eGift card");
+      console.error("eGift card purchase", err);
+      setFailed(err?.code === "P0001" ? err.message : "Your eGift card could not be saved. Please check your connection and try again.");
     } finally {
       setSubmitting(false);
     }
@@ -461,6 +442,15 @@ export default function GiftVouchers() {
                     amount={formatPrice(amount)}
                     afterPay="Then tap the button below. We'll activate the eGift card as soon as we see your payment."
                   />
+                  {failed && (
+                    <p role="alert" className="mt-4 rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm">
+                      {failed} If you already paid,{" "}
+                      <a className="font-medium underline underline-offset-4" target="_blank" rel="noopener noreferrer"
+                        href={whatsappChatUrl(whatsapp, `Hello DreamNest! I paid ${formatPrice(amount)} for an eGift card for ${form.recipient_name}, but the website did not save it. My name is ${form.buyer_name}.`)}>
+                        send us a WhatsApp message
+                      </a>.
+                    </p>
+                  )}
                   <Button type="submit" className="mt-5 w-full" size="lg" disabled={submitting || amount < MIN_AMOUNT}>
                     {submitting ? (
                       <>
