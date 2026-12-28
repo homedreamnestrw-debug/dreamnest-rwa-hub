@@ -12,12 +12,14 @@ import { loadStaffNames } from "@/lib/staffNames";
 import { useBranchName } from "@/components/admin/BranchFilter";
 import { OrderSourceDialog, sourceLabel } from "@/components/admin/orders/OrderSourcePicker";
 import { OrderActions } from "@/components/admin/orders/OrderActions";
+import { DeliveryNoteButton, useTellCustomer } from "@/components/admin/orders/TellCustomer";
 import { PaymentTag } from "@/components/admin/orders/OrderList";
-import { OrderHistory, OrderSteps } from "@/components/admin/orders/OrderHistory";
+import { OrderHistory } from "@/components/admin/orders/OrderHistory";
+import { OrderSteps } from "@/components/orders/OrderSteps";
 import { customerName as nameOf, customerPhone, withAccounts } from "@/lib/orderCustomer";
+import { messageStage } from "@/lib/orderMessages";
 import { isPickup, loadOrderEvents, moveOrder, stageOf } from "@/lib/orders";
 import { loadSalePayments, methodLabel, paymentsLabel, type SalePayment } from "@/lib/pos";
-import { whatsAppNumber } from "@/lib/purchasing";
 import { CancellationDialog } from "@/components/admin/CancellationDialog";
 
 interface OrderDetailDialogProps {
@@ -33,6 +35,7 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
   const [loading, setLoading] = useState(false);
   const [staffNames, setStaffNames] = useState<Record<string, string>>({});
   const branchName = useBranchName();
+  const tell = useTellCustomer();
   const [editSource, setEditSource] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
   const [referrer, setReferrer] = useState<{ user_id: string; full_name: string | null } | null>(null);
@@ -71,7 +74,6 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
 
   const customerName = order ? nameOf(order) : "";
   const phone = order && customerPhone(order);
-  const waNumber = whatsAppNumber(phone);
   const stage = order && stageOf(order);
   const changed = () => { setReload((r) => r + 1); onOrderChanged?.(); };
   const notSent = async () => {
@@ -196,6 +198,8 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
                     <div>
                       {order.shipping_address && <p>{order.shipping_address}</p>}
                       {order.shipping_city && <p>{order.shipping_city}</p>}
+                      {order.delivery_by && <p className="mt-1 text-muted-foreground">Brought by {order.delivery_by}</p>}
+                      {order.delivery_expected && <p className="text-muted-foreground">Expected: {order.delivery_expected}</p>}
                     </div>
                   </div>
                 </div>
@@ -332,24 +336,14 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
               </Button>
             )}
 
-            {/* WhatsApp Button */}
-            {waNumber && stage !== "cancelled" && (() => {
-              const itemsSummary = items.map((i) => {
-                const attrs = i.variant?.attributes as Record<string, string> | null | undefined;
-                const variantLabel = i.variant?.variant_name || (attrs ? Object.entries(attrs).map(([k, v]) => `${k}: ${v}`).join(", ") : "");
-                return `• ${i.product?.name || "Item"}${variantLabel ? ` (${variantLabel})` : ""} ×${i.quantity}`;
-              }).join("\n");
-              const msg = `Hello ${customerName},\n\nThank you for your order #${order.order_number} from DreamNest! 🛏️\n\n${itemsSummary}\n\nTotal: ${formatRWF(order.total)}\n\nFeel free to reach out if you have any questions!`;
-              const url = `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
-              return (
-                <Button variant="outline" className="w-full gap-2" asChild>
-                  <a href={url} target="_blank" rel="noopener noreferrer">
-                    <MessageCircle className="h-4 w-4" />
-                    Write on WhatsApp
-                  </a>
+            {order.channel === "online" && (
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button variant="outline" className="w-full gap-2" onClick={() => void tell(order.id, messageStage(order))}>
+                  <MessageCircle className="h-4 w-4" /> Write to the customer
                 </Button>
-              );
-            })()}
+                {stage !== "cancelled" && !isPickup(order) && <DeliveryNoteButton orderId={order.id} />}
+              </div>
+            )}
           </div>
         ) : null}
       </DialogContent>
@@ -375,6 +369,8 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
         onOpenChange={setShowCancel}
         onCancelled={() => {
           setShowCancel(false);
+          // Not emailed by itself, and without the reason: that was written for the shop.
+          if (order.channel === "online") void tell(order.id, "cancelled");
           setReload((r) => r + 1);
           onOrderChanged?.();
         }}

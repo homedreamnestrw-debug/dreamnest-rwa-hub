@@ -52,7 +52,31 @@ Deno.serve(async (req) => {
       )
     }
 
-    const { to, subject, html, text } = await req.json()
+    const { orderId, to: typedTo, subject, html, text } = await req.json()
+
+    let to = typedTo
+    if (orderId) {
+      // Read as the caller, so staff only reach the orders of their own branch.
+      const { data: order } = await supabaseAuth.from('orders').select('customer_id, guest_email').eq('id', orderId).maybeSingle()
+      if (!order) {
+        return new Response(
+          JSON.stringify({ error: 'Order not found' }),
+          { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+      to = order.guest_email
+      if (!to && order.customer_id) {
+        const { data: account } = await supabaseService.auth.admin.getUserById(order.customer_id)
+        // Only an address the customer has proven to be theirs.
+        to = account?.user?.email_confirmed_at ? account.user.email : null
+      }
+      if (!to) {
+        return new Response(
+          JSON.stringify({ success: false, noAddress: true }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+    }
 
     if (!to || !subject || (!html && !text)) {
       return new Response(
@@ -117,7 +141,7 @@ Deno.serve(async (req) => {
     }
 
     return new Response(
-      JSON.stringify({ success: true }),
+      JSON.stringify({ success: true, ...(orderId && { to }) }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   } catch (error) {

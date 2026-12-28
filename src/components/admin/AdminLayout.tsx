@@ -6,6 +6,7 @@ import { AdminShortcuts } from "./AdminShortcuts";
 import { AdminSidebar } from "./AdminSidebar";
 import { AdminBottomNav } from "./AdminBottomNav";
 import { NotificationBell } from "@/components/NotificationBell";
+import { TellCustomerProvider } from "./orders/TellCustomer";
 import { AdminPushPrompt } from "./AdminPushPrompt";
 import { Button } from "@/components/ui/button";
 import { useCalendarAlerts } from "@/hooks/useCalendarAlerts";
@@ -41,7 +42,7 @@ export function AdminLayout() {
           </header>
 
           <main className="flex-1 overflow-auto scroll-touch admin-main bg-background min-w-0">
-            <Outlet context={{ setBottomNavHidden } satisfies AdminOutletContext} />
+            <TellCustomerProvider><Outlet context={{ setBottomNavHidden } satisfies AdminOutletContext} /></TellCustomerProvider>
           </main>
         </div>
         {!bottomNavHidden && <AdminBottomNav calendarOverdueCount={overdueCount} />}
