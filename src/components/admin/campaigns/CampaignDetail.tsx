@@ -11,7 +11,11 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { ArrowLeft, Copy, Loader2, Mail, Pencil, RotateCcw, Send, Trash2 } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import type { Tables } from "@/integrations/supabase/types";
+import { useQuery } from "@tanstack/react-query";
+import { JOBS, jobOf, loadTeam, type JobKey } from "@/lib/staffTeam";
+import type { TeamUpdate } from "@/lib/teamUpdates";
 import type { Campaign } from "./CampaignEditor";
+import { TeamEmailPreview } from "./TeamEmailPreview";
 
 type Recipient = Tables<"campaign_recipients"> & { invoices?: { document_number: string } | null };
 
@@ -48,6 +52,9 @@ async function invokeSend(body: Record<string, unknown>): Promise<SendResult & {
       const ctx = (error as { context?: Response }).context;
       if (ctx && typeof ctx.json === "function") msg = (await ctx.json()).error || msg;
     } catch { /* keep default */ }
+    if (body.team_campaign_id && msg === "campaign_id required") {
+      msg = "The email sender is still the old version. Ask Lovable to deploy the send-campaign edge function, then try again.";
+    }
     throw new Error(msg);
   }
   if (data?.error) throw new Error(data.error);
@@ -63,6 +70,15 @@ interface Props {
 
 export function CampaignDetail({ campaign, onBack, onEdit, onChanged }: Props) {
   const { user } = useAuth();
+  const isTeam = campaign.audience === "team";
+  const target = isTeam ? { team_campaign_id: campaign.id } : { campaign_id: campaign.id };
+  const updates = (campaign.team_updates ?? []) as unknown as TeamUpdate[];
+  const [previewJob, setPreviewJob] = useState<JobKey>("admin");
+  const { data: team } = useQuery({ queryKey: ["staff-team"], queryFn: loadTeam, enabled: isTeam });
+  const jobLabel = (email: string) => {
+    const member = team?.find((m) => m.state === "active" && m.email.toLowerCase() === email.toLowerCase());
+    return member ? JOBS[jobOf(member.roles)].label : team ? "Not on the team now" : null;
+  };
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -110,14 +126,14 @@ export function CampaignDetail({ campaign, onBack, onEdit, onChanged }: Props) {
     resumeTimer.current = null;
     try {
       while (!stopRef.current) {
-        const res = await invokeSend({ campaign_id: campaign.id });
+        const res = await invokeSend(target);
         await fetchRecipients();
         if (res.last_error && res.failed > 0 && res.sent === 0) {
           toast({ title: "Emails are failing", description: res.last_error, variant: "destructive" });
           break;
         }
         if (res.remaining === 0) {
-          toast({ title: "Campaign sent", description: "All emails have gone out." });
+          toast({ title: isTeam ? "Team email sent" : "Campaign sent", description: "All emails have gone out." });
           break;
         }
         if (res.paused) {
@@ -148,8 +164,8 @@ export function CampaignDetail({ campaign, onBack, onEdit, onChanged }: Props) {
     if (!testEmail.trim()) return;
     setTesting(true);
     try {
-      await invokeSend({ campaign_id: campaign.id, test_email: testEmail.trim() });
-      toast({ title: "Test email sent", description: `Check ${testEmail.trim()}. Its catalogue link works like the real ones.` });
+      await invokeSend({ ...target, test_email: testEmail.trim(), ...(isTeam && { test_job: previewJob }) });
+      toast({ title: "Test email sent", description: `Check ${testEmail.trim()}.${isTeam ? "" : " Its catalogue link works like the real ones."}` });
       fetchRecipients();
     } catch (err) {
       toast({ title: "Test failed", description: err instanceof Error ? err.message : String(err), variant: "destructive" });
@@ -172,10 +188,10 @@ export function CampaignDetail({ campaign, onBack, onEdit, onChanged }: Props) {
   };
 
   const deleteCampaign = async () => {
-    if (!confirm(`Delete "${campaign.name}"? Quotes already received stay in Invoices, but their catalogue links stop working.`)) return;
+    if (!confirm(isTeam ? `Delete "${campaign.name}"? Emails already sent stay in people's inboxes.` : `Delete "${campaign.name}"? Quotes already received stay in Invoices, but their catalogue links stop working.`)) return;
     const { error } = await supabase.from("campaigns").delete().eq("id", campaign.id);
     if (error) { toast({ title: "Error", description: error.message, variant: "destructive" }); return; }
-    toast({ title: "Campaign deleted" });
+    toast({ title: isTeam ? "Team email deleted" : "Campaign deleted" });
     onChanged();
     onBack();
   };
@@ -191,7 +207,7 @@ export function CampaignDetail({ campaign, onBack, onEdit, onChanged }: Props) {
         <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="h-4 w-4 mr-1" /> All campaigns</Button>
         <div className="flex-1 min-w-[200px]">
           <h2 className="font-serif text-xl font-semibold">{campaign.name}</h2>
-          <p className="text-sm text-muted-foreground">Subject: {campaign.subject}</p>
+          {campaign.subject !== campaign.name && <p className="text-sm text-muted-foreground">Subject: {campaign.subject}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           {campaign.status === "draft" && !sending && (
@@ -201,12 +217,11 @@ export function CampaignDetail({ campaign, onBack, onEdit, onChanged }: Props) {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div className={`grid grid-cols-2 gap-3 ${isTeam ? "sm:grid-cols-3" : "sm:grid-cols-5"}`}>
         {[
           ["Recipients", counts.total],
           ["Sent", counts.sent],
-          ["Opened link", counts.opened],
-          ["Quote requests", counts.quotes],
+          ...(isTeam ? [] : [["Opened link", counts.opened], ["Quote requests", counts.quotes]]),
           ["Failed / skipped", counts.failed + counts.skipped],
         ].map(([label, n]) => (
           <div key={label} className="rounded-md border p-3">
@@ -246,13 +261,15 @@ export function CampaignDetail({ campaign, onBack, onEdit, onChanged }: Props) {
           <Button variant="outline" size="sm" onClick={retryFailed}><RotateCcw className="h-4 w-4 mr-1" /> Retry {counts.failed} failed</Button>
         )}
         <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-          <span className="text-sm">Send a test to</span>
-          <Input className="h-9 w-64" type="email" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} />
+          <span className="text-sm">{isTeam ? `Send a test of the ${JOBS[previewJob].label} email to` : "Send a test to"}</span>
+          <Input className="h-9 w-64" type="email" aria-label="Test email address" value={testEmail} onChange={(e) => setTestEmail(e.target.value)} />
           <Button variant="outline" size="sm" onClick={sendTest} disabled={testing || !testEmail.trim()}>
             {testing ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Mail className="h-4 w-4 mr-1" />} Send test
           </Button>
         </div>
       </div>
+
+      {isTeam && <TeamEmailPreview subject={campaign.subject} message={campaign.message} updates={updates} job={previewJob} onJob={setPreviewJob} />}
 
       <div className="rounded-md border overflow-x-auto">
         <Table>
@@ -261,9 +278,11 @@ export function CampaignDetail({ campaign, onBack, onEdit, onChanged }: Props) {
               <TableHead>Recipient</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>Sent</TableHead>
-              <TableHead>Opened link</TableHead>
-              <TableHead>Quote</TableHead>
-              <TableHead className="w-12"></TableHead>
+              {!isTeam && <>
+                <TableHead>Opened link</TableHead>
+                <TableHead>Quote</TableHead>
+                <TableHead className="w-12"></TableHead>
+              </>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -273,7 +292,7 @@ export function CampaignDetail({ campaign, onBack, onEdit, onChanged }: Props) {
               <TableRow key={r.id}>
                 <TableCell>
                   <div className="font-medium">{r.company_name || r.greeting_name || r.email}</div>
-                  <div className="text-xs text-muted-foreground break-all">{r.greeting_name && r.company_name ? `${r.greeting_name} · ` : ""}{r.email}</div>
+                  <div className="text-xs text-muted-foreground break-all">{r.greeting_name && r.company_name ? `${r.greeting_name} · ` : ""}{r.email}{isTeam && jobLabel(r.email) && ` · ${jobLabel(r.email)}`}</div>
                 </TableCell>
                 <TableCell>
                   {statusBadge(r.status, r.error)}
@@ -281,21 +300,23 @@ export function CampaignDetail({ campaign, onBack, onEdit, onChanged }: Props) {
                   {r.status === "skipped" && r.error && r.error !== "Test email" && <div className="text-xs text-muted-foreground mt-1">{r.error}</div>}
                 </TableCell>
                 <TableCell className="text-sm whitespace-nowrap">{fmtTime(r.sent_at)}</TableCell>
-                <TableCell className="text-sm whitespace-nowrap">
-                  {r.first_opened_at ? <>{fmtTime(r.last_opened_at)}{r.open_count > 1 && <span className="text-muted-foreground"> ({r.open_count}×)</span>}</> : "—"}
-                </TableCell>
-                <TableCell className="text-sm">
-                  {r.quote_requested_at ? (
-                    <Link to="/admin/invoices" className="text-primary hover:underline whitespace-nowrap">{r.invoices?.document_number ?? "View"}</Link>
-                  ) : "—"}
-                </TableCell>
-                <TableCell>
-                  {campaign.include_catalogue && (
-                    <Button variant="ghost" size="icon" aria-label="Copy catalogue link" title="Copy catalogue link" onClick={() => copyLink(r.token)}>
-                      <Copy className="h-4 w-4" />
-                    </Button>
-                  )}
-                </TableCell>
+                {!isTeam && <>
+                  <TableCell className="text-sm whitespace-nowrap">
+                    {r.first_opened_at ? <>{fmtTime(r.last_opened_at)}{r.open_count > 1 && <span className="text-muted-foreground"> ({r.open_count}×)</span>}</> : "—"}
+                  </TableCell>
+                  <TableCell className="text-sm">
+                    {r.quote_requested_at ? (
+                      <Link to="/admin/invoices" className="text-primary hover:underline whitespace-nowrap">{r.invoices?.document_number ?? "View"}</Link>
+                    ) : "—"}
+                  </TableCell>
+                  <TableCell>
+                    {campaign.include_catalogue && (
+                      <Button variant="ghost" size="icon" aria-label="Copy catalogue link" title="Copy catalogue link" onClick={() => copyLink(r.token)}>
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </TableCell>
+                </>}
               </TableRow>
             ))}
           </TableBody>

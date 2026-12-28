@@ -5,13 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus } from "lucide-react";
+import { Plus, Users } from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 import { BusinessContacts } from "@/components/admin/campaigns/BusinessContacts";
 import { CampaignEditor, type Campaign } from "@/components/admin/campaigns/CampaignEditor";
 import { CampaignDetail } from "@/components/admin/campaigns/CampaignDetail";
+import { TeamUpdateEditor } from "@/components/admin/campaigns/TeamUpdateEditor";
 
 type Stats = { total: number; sent: number; opened: number; quotes: number };
+
+const AUDIENCE: Record<string, string> = { business: "Business contacts", newsletter: "Newsletter", team: "Team" };
 
 const statusLabel: Record<string, JSX.Element> = {
   draft: <Badge variant="outline">Draft</Badge>,
@@ -27,6 +30,7 @@ export default function Campaigns() {
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [teamEditorOpen, setTeamEditorOpen] = useState(false);
   const [editing, setEditing] = useState<Campaign | null>(null);
 
   const fetchData = useCallback(async () => {
@@ -50,19 +54,40 @@ export default function Campaigns() {
   }, []);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+  // The team editor is a long page of its own: start at the top when it opens and after saving.
+  useEffect(() => { window.scrollTo(0, 0); }, [teamEditorOpen]);
 
   const selected = campaigns.find((c) => c.id === selectedId) ?? null;
 
   const openNew = () => { setEditing(null); setEditorOpen(true); };
+
+  const openEditor = (c: Campaign) => { setEditing(c); (c.audience === "team" ? setTeamEditorOpen : setEditorOpen)(true); };
+
+  if (teamEditorOpen) {
+    return (
+      <TeamUpdateEditor
+        key={editing?.id ?? "new"}
+        campaign={editing}
+        previous={campaigns.filter((c) => c.audience === "team" && c.status !== "draft")}
+        onClose={() => setTeamEditorOpen(false)}
+        onSaved={async (id) => { await fetchData(); setTeamEditorOpen(false); setSelectedId(id); }}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-serif text-2xl font-semibold">Campaigns</h1>
-          <p className="text-sm text-muted-foreground">Email promotions to businesses and newsletter subscribers, with a personal catalogue link for quote requests.</p>
+          <p className="text-sm text-muted-foreground">Email promotions to businesses and newsletter subscribers, with a personal catalogue link for quote requests. Tell your team what is new in the admin.</p>
         </div>
-        {tab === "campaigns" && !selected && <Button onClick={openNew}><Plus className="h-4 w-4 mr-2" /> New campaign</Button>}
+        {tab === "campaigns" && !selected && (
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => { setEditing(null); setTeamEditorOpen(true); }}><Users className="h-4 w-4 mr-2" /> Email the team</Button>
+            <Button onClick={openNew}><Plus className="h-4 w-4 mr-2" /> New campaign</Button>
+          </div>
+        )}
       </div>
 
       <Tabs value={tab} onValueChange={(v) => { setParams(v === "contacts" ? { tab: "contacts" } : {}); setSelectedId(null); }}>
@@ -77,7 +102,7 @@ export default function Campaigns() {
               key={selected.id}
               campaign={selected}
               onBack={() => setSelectedId(null)}
-              onEdit={() => { setEditing(selected); setEditorOpen(true); }}
+              onEdit={() => openEditor(selected)}
               onChanged={fetchData}
             />
           ) : (
@@ -108,11 +133,11 @@ export default function Campaigns() {
                           <div className="font-medium">{c.name}</div>
                           <div className="text-xs text-muted-foreground">{new Date(c.created_at).toLocaleDateString("en-GB")} · {c.subject}</div>
                         </TableCell>
-                        <TableCell>{c.audience === "business" ? "Business contacts" : "Newsletter"}</TableCell>
+                        <TableCell>{AUDIENCE[c.audience] ?? c.audience}</TableCell>
                         <TableCell>{statusLabel[c.status] ?? c.status}</TableCell>
                         <TableCell className="text-right">{st.sent} / {st.total}</TableCell>
-                        <TableCell className="text-right">{st.opened}</TableCell>
-                        <TableCell className="text-right">{st.quotes}</TableCell>
+                        <TableCell className="text-right">{c.audience === "team" ? "—" : st.opened}</TableCell>
+                        <TableCell className="text-right">{c.audience === "team" ? "—" : st.quotes}</TableCell>
                       </TableRow>
                     );
                   })}
