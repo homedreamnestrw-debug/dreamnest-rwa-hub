@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetchAll";
 import { movementDelta, type Movement } from "@/lib/inventoryLedger";
+import { loadTransfers, type StockTransfer } from "@/lib/stockMoves";
 
 // ---------------------------------------------------------------- changing stock
 
@@ -78,7 +79,8 @@ export function moveLabel(m: Pick<StockMove, "movement_type" | "reason" | "cause
     case "sale": return m.reason?.startsWith("Sale, order") ? m.reason : "Sale";
     case "restock": return "Restock";
     case "return": return "Return";
-    case "transfer": return movementDelta(m as Movement) < 0 ? "Moved to another branch" : "Moved from another branch";
+    // Confirmed moves say in their own words what happened to them.
+    case "transfer": return m.reason && /^(Sent to|Arrived from|Did not arrive in|Move cancelled)/.test(m.reason) ? m.reason : movementDelta(m as Movement) < 0 ? "Moved to another branch" : "Moved from another branch";
     default: return "Adjustment";
   }
 }
@@ -100,7 +102,7 @@ export const STATUS_LABELS: Record<Exclude<StockStatus, "empty_main">, string> =
 export interface StockBranch { id: string; name: string }
 export interface StockProduct {
   id: string; name: string; sku: string | null; is_active: boolean; low_stock_threshold: number; created_at: string;
-  images: string[] | null; hidden_images?: string[] | null;
+  images: string[] | null; hidden_images?: string[] | null; category_id?: string | null;
 }
 export interface StockOption { id: string; product_id: string; variant_name: string; sku: string | null }
 
@@ -110,6 +112,8 @@ export interface StockLine {
   /** Quantity by branch id. */
   at: Record<string, number>;
   total: number; sold30: number; daysLeft: number | null; status: StockStatus;
+  /** Pieces between two branches: gone from one, not yet confirmed in the other. */
+  moving: number;
 }
 export interface StockGroup { product: StockProduct; lines: StockLine[]; total: number; sold30: number; at: Record<string, number> }
 
@@ -119,6 +123,8 @@ export interface StockData {
   optionStock: { variant_id: string; location_id: string; quantity: number }[];
   /** Sales and returns of the last 30 days. */
   moves: Movement[];
+  /** Moves between branches that nobody has confirmed yet. */
+  transfers?: StockTransfer[];
 }
 
 const DAY = 86_400_000;
@@ -142,6 +148,12 @@ export function buildStockGroups(d: StockData, main: string | null, now = Date.n
     if (key && (m.movement_type === "sale" || m.movement_type === "return")) sold.set(key, (sold.get(key) ?? 0) - movementDelta(m));
   });
 
+  const moving = new Map<string, number>();
+  d.transfers?.forEach((t) => t.stock_transfer_lines.forEach((l) => {
+    const key = l.variant_id ?? l.product_id;
+    moving.set(key, (moving.get(key) ?? 0) + l.quantity);
+  }));
+
   const options = new Map<string, StockOption[]>();
   d.options.forEach((o) => options.set(o.product_id, [...(options.get(o.product_id) ?? []), o]));
 
@@ -157,7 +169,7 @@ export function buildStockGroups(d: StockData, main: string | null, now = Date.n
         : total <= product.low_stock_threshold ? "low"
         : main && d.branches.length > 1 && (here[main] ?? 0) <= 0 ? "empty_main"
         : sold30 === 0 && age >= 30 ? "not_selling" : "good";
-      return { key, product, option, at: here, total, sold30, daysLeft: sold30 > 0 && total > 0 ? Math.round(total / (sold30 / age)) : null, status };
+      return { key, product, option, at: here, total, sold30, moving: moving.get(key) ?? 0, daysLeft: sold30 > 0 && total > 0 ? Math.round(total / (sold30 / age)) : null, status };
     };
     const own = options.get(product.id);
     const lines = own?.length ? own.map(line) : [line(null)];
@@ -207,9 +219,9 @@ export const STOCK_QUERY = ["admin-stock"];
 
 export async function loadStock(): Promise<StockData> {
   const since = new Date(Date.now() - 30 * DAY).toISOString();
-  const [products, options, branches, productStock, optionStock, moves] = await Promise.all([
+  const [products, options, branches, productStock, optionStock, moves, transfers] = await Promise.all([
     fetchAll<StockProduct>((a, b) => supabase.from("products")
-      .select("id, name, sku, is_active, low_stock_threshold, created_at, images, hidden_images").order("name").order("id").range(a, b)),
+      .select("id, name, sku, is_active, low_stock_threshold, created_at, images, hidden_images, category_id").order("name").order("id").range(a, b)),
     loadOptions(),
     supabase.from("stock_locations").select("id, name").eq("is_active", true).order("created_at"),
     loadProductStock(),
@@ -217,7 +229,8 @@ export async function loadStock(): Promise<StockData> {
     fetchAll<Movement>((a, b) => supabase.from("stock_movements")
       .select("product_id, variant_id, location_id, movement_type, quantity, previous_stock, new_stock, created_at")
       .in("movement_type", ["sale", "return"]).gte("created_at", since).order("created_at").order("id").range(a, b)),
+    loadTransfers(),
   ]);
   if (branches.error) throw branches.error;
-  return { products, options, branches: branches.data ?? [], productStock, optionStock, moves };
+  return { products, options, branches: branches.data ?? [], productStock, optionStock, moves, transfers };
 }

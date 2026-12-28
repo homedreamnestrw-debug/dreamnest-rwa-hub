@@ -79,7 +79,7 @@ export function orderPlan(d: Purchasing, days: number, now = Date.now()): OrderL
     if (key) coming.set(key, (coming.get(key) ?? 0) + missing(i));
   }));
   return buildStockGroups(d.stock, null, now).filter((g) => g.product.is_active).flatMap((g) => g.lines.map((line) => {
-    const onTheWay = coming.get(line.key) ?? 0;
+    const onTheWay = (coming.get(line.key) ?? 0) + line.moving;
     return {
       line, onTheWay, suggested: suggestOrder(line, g.product.created_at, onTheWay, days, now),
       cost: costOf(d, line), supplierId: d.supplierOf[g.product.id] ?? null,

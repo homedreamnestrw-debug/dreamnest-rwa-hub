@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 import { buildStockGroups, filterGroups, formStockChanges, groupSummary, moveLabel, moveNote, statusCount, type StockData } from "./stock";
+import { countResult, linesToCount } from "./stockCounts";
 import { blankCells, importedStock, stockByPlace } from "./stockFiles";
 
 const product = (id: string, extra = {}) => ({ id, name: id, sku: null, is_active: true, low_stock_threshold: 5, created_at: "2026-01-01", images: null, ...extra });
@@ -90,5 +91,28 @@ describe("import", () => {
       branches: [{ id: "closed", name: "Old", is_active: false }, { id: "shop", name: "Showroom", is_active: true }],
     });
     expect(rows.map((r) => [r.option?.id ?? r.product.id, r.quantity])).toEqual([["grey", 0], ["king", 1], ["Towel", 0]]);
+  });
+});
+
+describe("counts and moves", () => {
+  it("counts the active products of the category, and what still has stock on the shelf", () => {
+    const some = buildStockGroups({
+      ...data, products: [product("Sheets", { category_id: "bed" }), product("Towel", { category_id: "bath" }), product("Old", { category_id: "bed", is_active: false }), product("Gone", { category_id: "bed", is_active: false })],
+      productStock: [{ product_id: "Old", location_id: "shop", quantity: 2 }],
+    }, null, now);
+    const keys = (category_id: string | null, title: string) => linesToCount(some, { location_id: "shop", category_id, title }).map((l) => l.key);
+    expect(keys("bed", "Bedding")).toEqual(["queen", "king", "grey", "Old"]);
+    expect(keys(null, "Everything")).toEqual(["queen", "king", "grey", "Towel", "Old"]);
+    expect(keys(null, "Deleted category")).toEqual([]);
+  });
+  it("adds up a count", () => {
+    expect(countResult([{ counted: 7, system_quantity: 8 }, { counted: 0, system_quantity: 0 }])).toEqual({ counted: 2, matching: 1, differences: 1 });
+  });
+  it("shows what is between two branches, and says it in the history", () => {
+    const transfer = { id: "t", from_location_id: "shop", to_location_id: "store", sent_by: null, sent_at: "2026-12-28", stock_transfer_lines: [{ id: "l", product_id: "Sheets", variant_id: "king", quantity: 3, products: null, product_variants: null }] };
+    expect(buildStockGroups({ ...data, transfers: [transfer] }, "shop", now)[0].lines.map((l) => l.moving)).toEqual([0, 3, 0]);
+    const move = { movement_type: "transfer", quantity: -3, previous_stock: 3, new_stock: 0 };
+    expect(moveLabel({ ...move, reason: "Sent to Store room" } as any)).toBe("Sent to Store room");
+    expect(moveLabel({ ...move, reason: "Transfer out" } as any)).toBe("Moved to another branch");
   });
 });
