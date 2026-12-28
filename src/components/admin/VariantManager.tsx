@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { saveFormStock } from "@/lib/stock";
 import { buildVariantSku } from "@/lib/sku";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,8 @@ export interface VariantRow {
   image_url: string | null; // optional override image (must be one of product.images)
   description?: string | null; // optional variant-specific description
   stock: Record<string, number>; // location_id -> qty
+  /** Stock when the form opened, so that saving sends only what was changed. */
+  loadedStock?: Record<string, number>;
 }
 
 interface Props {
@@ -491,7 +494,7 @@ export function VariantManager({
 }
 
 /**
- * Persist variants for a product. Inserts/updates product_variants and upserts variant_stock.
+ * Persist variants for a product. Inserts/updates product_variants and saves changed stock.
  * Variants previously present and now removed (by attribute combo) are deactivated, not deleted,
  * so historical orders keep their FK.
  */
@@ -617,18 +620,8 @@ export async function persistVariants(
       variantId = data.id;
     }
 
-    // Upsert stock rows
-    const stockRows = Object.entries(v.stock).map(([location_id, quantity]) => ({
-      variant_id: variantId,
-      location_id,
-      quantity: quantity || 0,
-    }));
-    if (stockRows.length > 0) {
-      const { error } = await supabase
-        .from("variant_stock")
-        .upsert(stockRows, { onConflict: "variant_id,location_id" });
-      if (error) return { error: error.message };
-    }
+    const stockError = await saveFormStock({ productId, variantId }, v.stock, v.loadedStock);
+    if (stockError) return { error: `${v.variant_name}: ${stockError}` };
   }
 
   return { error: null };

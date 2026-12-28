@@ -4,6 +4,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "
 import { Badge } from "@/components/ui/badge";
 import { Loader2 } from "lucide-react";
 import { loadStaffNames } from "@/lib/staffNames";
+import { moveLabel, moveNote } from "@/lib/stock";
 
 type Entry = {
   id: string;
@@ -39,7 +40,7 @@ export function ProductHistoryDrawer({ product, onClose }: { product: { id: stri
       const [names, audit, moves] = await Promise.all([
         loadStaffNames(),
         (supabase.from("product_audit_log" as any) as any).select("*").eq("product_id", product.id).order("created_at", { ascending: false }).limit(300),
-        supabase.from("stock_movements").select("id, movement_type, quantity, previous_stock, new_stock, reason, performed_by, created_at, product_variants(variant_name), stock_locations(name)").eq("product_id", product.id).order("created_at", { ascending: false }).limit(300),
+        supabase.from("stock_movements").select("*, product_variants(variant_name), stock_locations(name)").eq("product_id", product.id).order("created_at", { ascending: false }).limit(300),
       ]);
       const list: Entry[] = [];
       (audit.data || []).forEach((a: any) => {
@@ -58,8 +59,8 @@ export function ProductHistoryDrawer({ product, onClose }: { product: { id: stri
         const where = [m.product_variants?.variant_name, m.stock_locations?.name].filter(Boolean).join(" · ");
         list.push({
           id: "m" + m.id, at: m.created_at, kind: "movement",
-          title: `Stock ${m.movement_type} (${sign >= 0 ? "+" : ""}${sign})`,
-          detail: [where, `${m.previous_stock} → ${m.new_stock}`, m.reason].filter(Boolean).join("\n"),
+          title: `${moveLabel(m)} (${sign >= 0 ? "+" : ""}${sign})`,
+          detail: [where, `${m.previous_stock} → ${m.new_stock}`, moveNote(m)].filter(Boolean).join("\n"),
           by: m.performed_by ? names[m.performed_by] || "Staff" : "System",
         });
       });

@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { loadOptions, loadOptionStock, loadProductStock } from "@/lib/stock";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,18 +29,24 @@ export default function Locations() {
   const [form, setForm] = useState({ name: "", address: "", is_active: true });
 
   const fetchAll = useCallback(async () => {
-    const [locRes, stockRes] = await Promise.all([
+    const [locRes, productStock, optionStock, options] = await Promise.all([
       supabase.from("stock_locations").select("*").order("created_at"),
-      supabase.from("product_stock").select("location_id, quantity"),
+      loadProductStock(), loadOptionStock(), loadOptions(),
     ]);
     setLocations(locRes.data || []);
 
     const map: Record<string, LocationStats> = {};
-    (stockRes.data || []).forEach((r) => {
-      if (!map[r.location_id]) map[r.location_id] = { productCount: 0, totalUnits: 0 };
-      map[r.location_id].productCount += 1;
-      map[r.location_id].totalUnits += r.quantity || 0;
-    });
+    // Products with sizes or colours count their options; only what is really there is counted.
+    const productOf = new Map(options.map((o) => [o.id, o.product_id]));
+    const withOptions = new Set(productOf.values());
+    const present: Record<string, Set<string>> = {};
+    const add = (location: string, product: string | undefined, quantity: number) => {
+      if (!product || quantity <= 0) return;
+      (present[location] ??= new Set()).add(product);
+      map[location] = { productCount: present[location].size, totalUnits: (map[location]?.totalUnits ?? 0) + quantity };
+    };
+    productStock.forEach((r) => { if (!withOptions.has(r.product_id)) add(r.location_id, r.product_id, r.quantity); });
+    optionStock.forEach((r) => add(r.location_id, productOf.get(r.variant_id), r.quantity));
     setStats(map);
     setLoading(false);
   }, []);
@@ -63,6 +70,7 @@ export default function Locations() {
       return;
     }
     if (editing) {
+      if (editing.is_active && !form.is_active && !mayClose(editing)) return;
       const { error } = await supabase
         .from("stock_locations")
         .update({ name: form.name, address: form.address || null, is_active: form.is_active })
@@ -81,7 +89,14 @@ export default function Locations() {
     fetchAll();
   };
 
+  /** The stock of a closed branch cannot be sold, so ask before it leaves the shop. */
+  const mayClose = (l: Location) => {
+    const units = stats[l.id]?.totalUnits ?? 0;
+    return !units || confirm(`${l.name} still holds ${units} items. If you switch it off, they are no longer counted or sold, in the shop or online. You can move them to another branch first. Switch it off anyway?`);
+  };
+
   const toggleActive = async (l: Location) => {
+    if (l.is_active && !mayClose(l)) return;
     const { error } = await supabase
       .from("stock_locations")
       .update({ is_active: !l.is_active })
