@@ -1,5 +1,5 @@
 // Expense receipts in Google Drive. Staff may ask for the status and upload; everything else is for admins.
-//   JSON { action: "status" }                      -> is Drive connected, to which account
+//   JSON { action: "status", check }               -> is Drive connected, to which account; check: ask Google too (admins)
 //   JSON { action: "connect", return_to }          -> Google sign-in URL to open
 //   JSON { action: "disconnect" }                  -> forget (and revoke) the connection
 //   multipart form, action=upload, file, expense_date, category, amount, description
@@ -9,7 +9,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import {
   DRIVE_SCOPES, ROOT_FOLDER_NAME, corsHeaders, json, env, serviceClient, isAdmin, signState,
-  isStaff, safeReturnUrl, accessTokenFromRefresh, ensureFolder, uploadFile,
+  isStaff, safeReturnUrl, accessTokenFromRefresh, driveStopped, ensureFolder, uploadFile, DRIVE_STOPPED,
 } from '../_shared/googleDrive.ts'
 
 const MAX_BYTES = 15 * 1024 * 1024
@@ -49,9 +49,22 @@ Deno.serve(async (req) => {
     const { data: conn } = await db.from('google_drive_connection').select('*').eq('id', true).maybeSingle()
 
     if (action === 'status') {
+      let connected = Boolean(conn)
+      if (admin && conn && e.configured && (body as { check?: boolean }).check) {
+        try {
+          await accessTokenFromRefresh(conn.refresh_token)
+        } catch (err) {
+          // Any other problem may pass, so only a clear refusal counts.
+          if ((err as { revoked?: boolean }).revoked) {
+            await driveStopped(db)
+            connected = false
+          } else console.error('drive check', err)
+        }
+      }
       return json({
         configured: e.configured,
-        connected: Boolean(conn),
+        connected,
+        stopped: Boolean(conn) && !connected,
         email: admin ? conn?.account_email ?? null : null,
         connected_at: conn?.connected_at ?? null,
         redirect_uri: e.redirectUri,
@@ -88,7 +101,7 @@ Deno.serve(async (req) => {
 
     if (action === 'upload') {
       if (!form) return json({ error: 'Send the receipt as a file upload.' }, 400)
-      if (!conn) return json({ error: 'Google Drive is not connected. Connect it in Settings > Finance first.', code: 'not_connected' }, 409)
+      if (!conn) return json({ error: 'Google Drive is not connected. Connect it in Settings, Connections first.', code: 'not_connected' }, 409)
       const file = form.get('file')
       if (!(file instanceof File)) return json({ error: 'No receipt file received.' }, 400)
       if (file.size > MAX_BYTES) return json({ error: 'That file is too large (15 MB max).' }, 413)
@@ -111,8 +124,8 @@ Deno.serve(async (req) => {
         token = await accessTokenFromRefresh(conn.refresh_token)
       } catch (err) {
         if ((err as { revoked?: boolean }).revoked) {
-          await db.from('google_drive_connection').delete().eq('id', true)
-          return json({ error: 'Google Drive access was removed or expired. Please connect Google Drive again in Settings > Finance.', code: 'not_connected' }, 409)
+          await driveStopped(db)
+          return json({ error: DRIVE_STOPPED, code: 'not_connected' }, 409)
         }
         throw err
       }

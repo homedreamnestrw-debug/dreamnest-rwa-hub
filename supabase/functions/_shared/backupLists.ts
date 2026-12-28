@@ -1,4 +1,4 @@
-// What a backup holds. Shared by the download in Settings and, later, the automatic copy.
+// What a backup holds. Shared by the download in Settings and the weekly copy to Google Drive (drive-backup).
 export interface BackupList {
   table: string
   /** Sheet name in Excel, 31 characters at most. */
@@ -63,7 +63,25 @@ export const BACKUP_GROUPS: { id: string; label: string; lists: BackupList[] }[]
   { id: 'setup', label: 'Settings, texts and calendar', lists: [
     { table: 'business_settings', title: 'Settings' },
     { table: 'website_content', title: 'Website texts' },
+    { table: 'settings_history', title: 'Settings changes' },
     { table: 'calendar_events', title: 'Calendar' },
     { table: 'calendar_tasks', title: 'Calendar tasks' },
   ] },
 ]
+
+export type BackupRow = Record<string, unknown>
+const PAGE = 1000
+
+/** Reads a whole list. The database answers a limited number of rows at a time, so it goes page by page. */
+export async function readAll(page: (from: number, to: number) => PromiseLike<{ data: BackupRow[] | null; count: number | null; error: { message: string } | null }>) {
+  const rows: BackupRow[] = []
+  for (;;) {
+    const { data, count, error } = await page(rows.length, rows.length + PAGE - 1)
+    if (error) throw new Error(error.message)
+    rows.push(...(data ?? []))
+    if (!data?.length || rows.length >= (count ?? 0)) {
+      if (rows.length < (count ?? 0)) throw new Error("The list stopped before its end")
+      return rows
+    }
+  }
+}

@@ -37,6 +37,7 @@ export const AREAS: Record<string, { label: string; path: string; jobs: UpdateJo
   analytics: { label: 'Analytics', path: '/admin/analytics', jobs: [] },
   expenses: { label: 'Expenses', path: '/admin/expenses', jobs: [] },
   staff: { label: 'Staff and access', path: '/admin/staff', jobs: [] },
+  settings: { label: 'Settings', path: '/admin/settings', jobs: [] },
   other: { label: 'Other', path: '/admin', jobs: ['sales', 'stock'] },
 }
 

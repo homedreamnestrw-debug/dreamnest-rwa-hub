@@ -15,6 +15,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 
 export const DRIVE_SCOPES = 'openid email https://www.googleapis.com/auth/drive.file'
 export const ROOT_FOLDER_NAME = 'DreamNest Receipts'
+export const BACKUP_FOLDER_NAME = 'DreamNest Backups'
 
 export const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -124,6 +125,19 @@ export async function accessTokenFromRefresh(refreshToken: string) {
   return body.access_token as string
 }
 
+export const DRIVE_STOPPED = 'Google ended the access to Drive. Connect it again in Settings, Connections.'
+
+/** Google refused the saved access for good: forget it and tell the admins, once. */
+export async function driveStopped(db: SupabaseClient) {
+  const { data } = await db.from('google_drive_connection').delete().eq('id', true).select('id')
+  if (!data?.length) return
+  const { error } = await db.from('notifications').insert({
+    audience: 'admin', type: 'drive', title: 'Google Drive has stopped',
+    body: 'Receipts and backups cannot be saved until you connect it again.', link: '/admin/settings?tab=connections',
+  })
+  if (error) console.error('drive stopped, admins not told', error)
+}
+
 const driveFetch = async (token: string, url: string, init: RequestInit = {}) => {
   const res = await fetch(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` } })
   const body = await res.json().catch(() => ({}))
@@ -161,4 +175,17 @@ export async function uploadFile(token: string, opts: { name: string; mimeType: 
     headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
     body,
   })) as { id: string; name: string; webViewLink: string }
+}
+
+/** For files of any size: Google gives an address first, then takes the file. */
+export async function uploadLargeFile(token: string, opts: { name: string; mimeType: string; parentId: string; data: Uint8Array }) {
+  const start = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,webViewLink,size', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': opts.mimeType, 'X-Upload-Content-Length': String(opts.data.length) },
+    body: JSON.stringify({ name: opts.name, parents: [opts.parentId] }),
+  })
+  const address = start.headers.get('location')
+  if (!start.ok || !address) throw new Error((await start.json().catch(() => ({})))?.error?.message || `Google Drive error ${start.status}`)
+  await start.body?.cancel()
+  return (await driveFetch(token, address, { method: 'PUT', headers: { 'Content-Type': opts.mimeType }, body: opts.data as BodyInit })) as { id: string; webViewLink: string; size: string }
 }

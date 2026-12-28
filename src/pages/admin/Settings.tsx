@@ -5,6 +5,9 @@ import { ArrowLeft, ChevronRight, Search } from "lucide-react";
 import { GoogleDriveCard } from "@/components/admin/GoogleDriveCard";
 import { Backup } from "@/components/admin/settings/Backup";
 import { Devices } from "@/components/admin/settings/Devices";
+import { DriveBackup } from "@/components/admin/settings/DriveBackup";
+import { HistorySection } from "@/components/admin/settings/HistorySection";
+import { UsageSection } from "@/components/admin/settings/UsageSection";
 import { EditingProvider } from "@/components/admin/settings/parts";
 import { EmailBlock, ReceiptsSection, ReferralSection, SellingSection, ShopSection, TextsSection } from "@/components/admin/settings/sections";
 import { LoadState } from "@/components/admin/stock/LoadState";
@@ -29,8 +32,10 @@ const SECTIONS: { id: SectionId; title: string; about: string; find: string }[] 
   { id: "receipts", title: "Receipts and VAT", about: "Logo, texts, VAT", find: "invoice tax tin footer header tagline finance" },
   { id: "texts", title: "Website texts", about: "Home, About, Contact, legal", find: "hero newsletter terms privacy instagram tiktok facebook social footer" },
   { id: "referral", title: "Referral points", about: "Reward for sending customers", find: "loyalty percent" },
-  { id: "connections", title: "Connections", about: "Google Drive, shop email", find: "receipts photos smtp mailbox password port" },
-  { id: "backup", title: "Backup", about: "Download a copy", find: "export excel csv json data" },
+  { id: "connections", title: "Connections", about: "Google Drive, shop email", find: "receipts photos smtp mailbox password port test" },
+  { id: "backup", title: "Backup", about: "Weekly to Drive, download", find: "export excel csv json data copy sunday" },
+  { id: "usage", title: "Supabase usage", about: "Space left on the free plan", find: "database storage limit full plan egress 80%" },
+  { id: "history", title: "History", about: "Who changed what", find: "changes log audit" },
   { id: "devices", title: "Alerts and devices", about: "Notifications, sign-ins", find: "push security session password sign out" },
 ];
 /** Names of the old tabs, still used by links. */
@@ -47,7 +52,8 @@ export default function Settings() {
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notSaved, setNotSaved] = useState<string | null>(null);
-  const [checkPay, setCheckPay] = useState(false);
+  /** What waits for a yes on a new pay code: a normal save, or one that also writes the website. */
+  const [checkPay, setCheckPay] = useState<"save" | "everywhere" | null>(null);
   const [search, setSearch] = useState("");
   const top = useRef<HTMLDivElement>(null);
 
@@ -77,7 +83,7 @@ export default function Settings() {
   useEffect(() => {
     const drive = params.get("drive");
     if (!drive) return;
-    if (drive === "connected") toast({ title: "Google Drive connected", description: "Expense receipts will now be saved to Drive." });
+    if (drive === "connected") toast({ title: "Google Drive connected", description: "Receipts and the weekly backup are saved there." });
     else toast({ title: "Google Drive not connected", description: params.get("drive_message") || "Please try again.", variant: "destructive" });
     setParams({ tab: "connections" }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -126,13 +132,15 @@ export default function Settings() {
   const changedIn = new Set(changed.map((c) => c.section));
 
   const body: Record<SectionId, JSX.Element> = {
-    shop: <ShopSection saved={loaded.draft} saving={saving} onUseEverywhere={() => save(true)} />,
+    shop: <ShopSection saved={loaded.draft} saving={saving} onUseEverywhere={() => (newPay ? setCheckPay("everywhere") : save(true))} />,
     selling: <SellingSection />,
     receipts: <ReceiptsSection />,
     texts: <TextsSection />,
     referral: <ReferralSection />,
     connections: <><GoogleDriveCard /><EmailBlock /></>,
-    backup: <Backup />,
+    backup: <><DriveBackup /><Backup /></>,
+    usage: <UsageSection />,
+    history: <HistorySection />,
     devices: <><PushToggle description="Get alerts on this device for new orders, low stock, payments and messages, even when DreamNest is closed." /><Devices /></>,
   };
 
@@ -179,11 +187,11 @@ export default function Settings() {
               {(problem || notSaved) && <span role="alert" className="block font-normal">{problem ? `${problem}.` : notSaved}</span>}
             </p>
             <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setDraft(loaded.draft); setNotSaved(null); }}>Undo</Button>
-            <Button variant="secondary" size="sm" disabled={saving || !!problem} onClick={() => (newPay ? setCheckPay(true) : save())}>{saving ? "Saving" : "Save"}</Button>
+            <Button variant="secondary" size="sm" disabled={saving || !!problem} onClick={() => (newPay ? setCheckPay("save") : save())}>{saving ? "Saving" : "Save"}</Button>
           </div>
         )}
       </div>
-      <AlertDialog open={checkPay} onOpenChange={setCheckPay}>
+      <AlertDialog open={checkPay !== null} onOpenChange={(on) => !on && setCheckPay(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Is this pay code right?</AlertDialogTitle>
@@ -197,7 +205,7 @@ export default function Settings() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Go back</AlertDialogCancel>
-            <AlertDialogAction onClick={() => save()}>Yes, save it</AlertDialogAction>
+            <AlertDialogAction onClick={() => save(checkPay === "everywhere")}>Yes, save it</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

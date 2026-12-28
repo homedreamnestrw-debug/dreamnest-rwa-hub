@@ -148,6 +148,14 @@ export const UPDATE_LIBRARY: LibraryUpdate[] = [
   { id: "staff-costs", area: "staff", jobs: [], title: "Cost prices are private",
     what: "Only admins and stock managers can see cost prices. Shoppers and sellers cannot.",
     helps: "Your margins stay inside the business." },
+
+  // Settings
+  { id: "settings-page", area: "settings", jobs: [], needs: ["business_settings", "opening_hours"], title: "Settings that work together",
+    what: "One Save for the whole page, and the phone, email and address are written once for the website, receipts and emails. You can also set opening hours, free delivery from an amount and the pay code.",
+    helps: "Customers see the same correct details everywhere." },
+  { id: "settings-safety", area: "settings", jobs: [], needs: ["settings_history", "*"], title: "Backups, history and early warnings",
+    what: "A full copy is saved to Google Drive every Sunday. Settings shows who changed what, and you get an alert if Google Drive stops or Supabase is 80% full.",
+    helps: "Nothing gets lost, and you hear about a problem before it stops the shop." },
 ];
 
 export const DEFAULT_SUBJECT = "What's new in the DreamNest admin";
