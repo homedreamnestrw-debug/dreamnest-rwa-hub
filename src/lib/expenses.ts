@@ -12,8 +12,16 @@ export const EXPENSE_CATEGORIES = [
 ];
 export const EXPENSE_METHODS = ["cash", "mtn_momo", "airtel_money", "bank", "card"] as const;
 
-/** The added ones are newer than the generated Supabase types and missing until the database update has been run. */
-export type Expense = Tables<"expenses"> & { payment_method?: string | null; paid_to?: string | null; bill_id?: string | null; from_drawer?: boolean; closing_id?: string | null };
+/** These columns arrive with later database updates, so the app never assumes they are present on a row. */
+export type Expense = Omit<Tables<"expenses">,
+  "payment_method" | "paid_to" | "bill_id" | "bill_due" | "closing_id" | "from_drawer"> & {
+  payment_method?: string | null;
+  paid_to?: string | null;
+  bill_id?: string | null;
+  bill_due?: string | null;
+  closing_id?: string | null;
+  from_drawer?: boolean;
+};
 
 export type ExpenseInput = Pick<Expense,
   "category" | "amount" | "description" | "expense_date" | "receipt_url" | "receipt_drive_file_id" | "location_id" | "payment_method" | "paid_to" | "from_drawer">;
