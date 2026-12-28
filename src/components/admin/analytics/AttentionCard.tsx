@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { endOfDay, format, startOfDay, subDays } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { plural, WorkList, type WorkItem } from "@/components/admin/WorkList";
+import { LATE_CREDIT_DAYS, stillOwed } from "@/lib/dayBoard";
 import { fetchAll } from "@/lib/fetchAll";
 import { posTable } from "@/lib/pos";
 import { formatRWF } from "@/lib/reportAggregations";
@@ -12,8 +13,6 @@ import { Panel } from "./shared";
 
 type OpenOrder = SaleOrder & { credit_payments: { amount: number }[] };
 type Closing = { location_id: string; closed_at: string; difference: number };
-
-const LATE_AFTER_DAYS = 30;
 
 /** What is open right now, whatever period the report shows. */
 export function AttentionCard({ catalog, stock, branch, branchName }: {
@@ -47,12 +46,11 @@ export function AttentionCard({ catalog, stock, branch, branchName }: {
 
   const items = useMemo(() => {
     const here = (id: string | null) => !branch || id === branch;
-    const owed = (o: OpenOrder) => Math.max(0, o.total - o.credit_payments.reduce((s, p) => s + Number(p.amount), 0));
-    const total = (orders: OpenOrder[]) => formatRWF(orders.reduce((s, o) => s + owed(o), 0));
+    const total = (orders: OpenOrder[]) => formatRWF(orders.reduce((s, o) => s + stillOwed(o), 0));
     const orders = open.filter((o) => here(o.location_id) && !isCancelled(o));
     const waiting = orders.filter((o) => !isSale(o));
-    const lateBefore = subDays(new Date(), LATE_AFTER_DAYS).getTime();
-    const late = orders.filter((o) => isSale(o) && owed(o) > 0 && new Date(o.created_at).getTime() < lateBefore);
+    const lateBefore = subDays(new Date(), LATE_CREDIT_DAYS).getTime();
+    const late = orders.filter((o) => isSale(o) && stillOwed(o) > 0 && new Date(o.created_at).getTime() < lateBefore);
     const low = runningOut(stock, sold.filter((i) => isSale(i.orders) && here(i.orders.location_id)));
     const noCost = productsWithoutCost(catalog);
     const list: WorkItem[] = [];
@@ -66,7 +64,7 @@ export function AttentionCard({ catalog, stock, branch, branchName }: {
       action: "Stock", to: "/admin/stock",
     });
     if (late.length) list.push({
-      key: "late", urgent: false, title: `${plural(late.length, "credit sale is", "credit sales are")} older than ${LATE_AFTER_DAYS} days`,
+      key: "late", urgent: false, title: `${plural(late.length, "credit sale is", "credit sales are")} older than ${LATE_CREDIT_DAYS} days`,
       detail: `${total(late)} still to collect`, action: "View", to: "/admin/credit",
     });
     if (noCost.length) list.push({
