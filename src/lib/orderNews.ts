@@ -2,7 +2,7 @@ import type { Tables } from "@/integrations/supabase/types";
 
 /** What the customer needs to know now, in one line. */
 export function orderNews(o: Pick<Tables<"orders">, "channel" | "status" | "payment_status" | "payment_method" | "payment_approved" | "delivery_method">): string {
-  if (o.payment_status === "refunded") return "Your money was given back.";
+  if (o.payment_status === "refunded") return "This order was returned.";
   if (o.status === "cancelled") return "This order is cancelled.";
   const unpaid = o.payment_status === "unpaid" || o.payment_status === "partial";
   if (o.channel !== "online") return unpaid ? "Bought in our shop, not fully paid yet." : "Bought in our shop.";

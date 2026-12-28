@@ -91,7 +91,7 @@ function MessageDialog({ order, stage, text: first, email, onSaved, onClose }: O
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="max-h-[92vh] max-w-md overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Order #{order.order_number} is {stageTitle(stage, pickup)}</DialogTitle>
+          <DialogTitle>{stage === "returned" ? `Return, order #${order.order_number}` : `Order #${order.order_number} is ${stageTitle(stage, pickup)}`}</DialogTitle>
           <DialogDescription>Tell {customerName(order)}{customerPhone(order) && `, ${customerPhone(order)}`}</DialogDescription>
         </DialogHeader>
         <div className="space-y-2">

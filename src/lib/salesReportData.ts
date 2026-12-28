@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { posTable } from "@/lib/pos";
 import { adminProducts, adminVariants } from "@/lib/adminProducts";
 import { fetchAll } from "@/lib/fetchAll";
-import type { Catalog, CatalogProduct, Period, SaleItem, SaleOrder, SalesData } from "@/lib/salesReport";
+import type { Catalog, CatalogProduct, OrderPayment, Period, SaleItem, SaleOrder, SalesData } from "@/lib/salesReport";
 
 const ORDER_FIELDS =
   "id, created_at, channel, status, payment_status, payment_approved, payment_approved_at, payment_method, total, tax_amount, location_id";
@@ -11,7 +11,7 @@ const ORDER_FIELDS =
 /** Everything `summarizeSales` needs for a period. Throws when any part can't be read, so a report never shows half the numbers. */
 export async function loadSales({ from, to }: Period): Promise<SalesData> {
   const [start, end] = [from.toISOString(), to.toISOString()];
-  const [orders, approvedLater, items, credit, posPayments, voucherUses, eGiftCards, expenses] = await Promise.all([
+  const [orders, approvedLater, items, credit, posPayments, voucherUses, eGiftCards, expenses, returns] = await Promise.all([
     fetchAll<SaleOrder>((a, b) => supabase.from("orders").select(ORDER_FIELDS)
       .gte("created_at", start).lte("created_at", end).order("id").range(a, b)),
     fetchAll<SaleOrder>((a, b) => supabase.from("orders").select(ORDER_FIELDS)
@@ -30,10 +30,12 @@ export async function loadSales({ from, to }: Period): Promise<SalesData> {
       .eq("payment_approved", true).neq("status", "cancelled").order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("expenses").select("amount, expense_date, location_id, category")
       .gte("expense_date", format(from, "yyyy-MM-dd")).lte("expense_date", format(to, "yyyy-MM-dd")).order("id").range(a, b)),
+    // No end date: a later return still changed the total of a sale of this period.
+    loadMoneyBack(start),
   ]);
   const byId = new Map<string, SaleOrder>();
-  [...credit.map((p) => p.orders as SaleOrder), ...approvedLater, ...orders].forEach((o) => byId.set(o.id, o));
-  return { orders: [...byId.values()], items, creditPayments: credit, posPayments, voucherUses, eGiftCards, expenses };
+  [...returns.map((p) => p.orders), ...credit.map((p) => p.orders as SaleOrder), ...approvedLater, ...orders].forEach((o) => byId.set(o.id, o));
+  return { orders: [...byId.values()], items, creditPayments: credit, posPayments, voucherUses, eGiftCards, expenses, returns };
 }
 
 /** Empty until the December 2026 POS database update has been run; the order's own payment method is used then. */
@@ -41,6 +43,18 @@ async function loadPosPayments(start: string) {
   try {
     return await fetchAll<any>((a, b) => posTable("pos_sale_payments")
       .select("order_id, amount, payment_method, created_at").gte("created_at", start).order("id").range(a, b));
+  } catch (error) {
+    if (isMissingTable(error)) return [];
+    throw error;
+  }
+}
+
+/** Empty until the database update for returns has been run. */
+async function loadMoneyBack(start: string): Promise<(OrderPayment & { orders: SaleOrder })[]> {
+  try {
+    return await fetchAll<any>((a, b) => (supabase.from as any)("order_returns")
+      .select(`order_id, amount:money, payment_method:method, created_at, orders!inner(${ORDER_FIELDS})`)
+      .gt("money", 0).gte("created_at", start).order("id").range(a, b));
   } catch (error) {
     if (isMissingTable(error)) return [];
     throw error;

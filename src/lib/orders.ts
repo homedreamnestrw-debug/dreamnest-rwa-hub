@@ -45,7 +45,7 @@ export function stageOf(o: ActiveOrder): Stage {
 }
 
 export function paymentText(o: ActiveOrder): { look: "green" | "amber" | "blue" | "grey"; text: string } {
-  if (o.payment_status === "refunded") return { look: "grey", text: "Refunded" };
+  if (o.payment_status === "refunded") return { look: "grey", text: "Returned" };
   if (o.status === "cancelled") return { look: "grey", text: "Cancelled" };
   if (o.channel === "online" && !o.payment_approved && o.payment_status !== "paid") {
     return isCashOnDelivery(o) ? { look: "blue", text: "Cash on delivery" } : { look: "amber", text: `${methodLabel(o.payment_method) || "Payment"}, not checked` };
@@ -58,7 +58,7 @@ export function paymentText(o: ActiveOrder): { look: "green" | "amber" | "blue" 
 }
 
 export const itemsText = (o: Pick<ShopOrder, "order_items">) => {
-  const names = o.order_items.map((i) => `${i.quantity} × ${i.products?.name ?? "deleted product"}${i.product_variants?.variant_name ? `, ${i.product_variants.variant_name}` : ""}`);
+  const names = o.order_items.filter((i) => i.quantity > 0).map((i) => `${i.quantity} × ${i.products?.name ?? "deleted product"}${i.product_variants?.variant_name ? `, ${i.product_variants.variant_name}` : ""}`);
   return names.slice(0, 2).join(" · ") + (names.length > 2 ? ` and ${names.length - 2} more` : "");
 };
 

@@ -10,13 +10,14 @@ export function statementRows(d: Debtor) {
   const number = new Map(d.sales.map((s) => [s.id, s.order_number]));
   // A sale that is marked paid without payment lines was settled in another way.
   const settled = d.sales.filter((s) => !stillOwed(s)).map((s) => ({
-    s, amount: Number(s.total) - s.credit_payments.reduce((sum, p) => sum + Number(p.amount), 0),
+    s, amount: Number(s.total) + (s.money_back ?? []).reduce((sum, m) => sum + Number(m.amount), 0) - s.credit_payments.reduce((sum, p) => sum + Number(p.amount), 0),
   })).filter((x) => x.amount > 0);
   const lines = [
     ...d.sales.map((s) => ({ at: s.created_at, what: [`Sale #${s.order_number}`, saleItems(s)].filter(Boolean).join(": "), amount: Number(s.total) })),
     ...payments(d.sales).map((p) => ({
       at: p.at, what: `Paid with ${methodLabel(p.method)} for ${p.orders.map((id) => `#${number.get(id)}`).join(", ")}`, amount: -p.amount,
     })),
+    ...d.sales.flatMap((s) => (s.money_back ?? []).map((m) => ({ at: m.at, what: `Money given back for #${s.order_number} with ${methodLabel(m.method)}`, amount: Number(m.amount) }))),
     ...settled.map(({ s, amount }) => ({ at: s.created_at, what: `Paid for #${s.order_number}`, amount: -amount })),
   ].sort((a, b) => a.at.localeCompare(b.at) || b.amount - a.amount);
   let balance = 0;

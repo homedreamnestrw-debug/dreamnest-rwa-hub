@@ -8,7 +8,7 @@ import { whatsAppNumber } from "@/lib/purchasing";
 import { SEO_SITE_URL } from "@/lib/seo";
 import { formatRwf } from "@/lib/whatsapp";
 
-export type MessageStage = "received" | "confirmed" | "ready" | "sent" | "delivered" | "cancelled";
+export type MessageStage = "received" | "confirmed" | "ready" | "sent" | "delivered" | "returned" | "cancelled";
 
 /** The step an order is at, for a message written later. */
 export function messageStage(o: ActiveOrder): MessageStage {
@@ -19,17 +19,18 @@ export function messageStage(o: ActiveOrder): MessageStage {
 }
 
 export const STAGE_TITLE: Record<MessageStage, string> = {
-  received: "received", confirmed: "confirmed", ready: "ready to pick up", sent: "on its way", delivered: "delivered", cancelled: "cancelled",
+  received: "received", confirmed: "confirmed", ready: "ready to pick up", sent: "on its way", delivered: "delivered", returned: "taken back", cancelled: "cancelled",
 };
 export const stageTitle = (stage: MessageStage, pickup: boolean) => (stage === "delivered" && pickup ? "picked up" : STAGE_TITLE[stage]);
 
+/** `reason`: why it was refused, or what came back and what was given for it. */
 export function orderMessage(o: ShopOrder, stage: MessageStage, shop: { address: string }, reason?: string): string {
   const pickup = isPickup(o);
   const name = o.guest_name?.trim() || o.account?.full_name?.trim();
   const owed = stillOwed(o);
   const order = `your DreamNest order #${o.order_number}`;
   const items = [
-    ...o.order_items.map((i) => `${i.quantity} × ${i.products?.name ?? "Product"}${i.product_variants?.variant_name ? `, ${i.product_variants.variant_name}` : ""}`),
+    ...o.order_items.filter((i) => i.quantity > 0).map((i) => `${i.quantity} × ${i.products?.name ?? "Product"}${i.product_variants?.variant_name ? `, ${i.product_variants.variant_name}` : ""}`),
     `Total: ${formatRwf(Number(o.total))}`,
   ].join("\n");
   const pay = owed > 0 && `You pay ${formatRwf(owed)} when ${pickup ? "you pick it up" : "it arrives"}.`;
@@ -41,6 +42,7 @@ export function orderMessage(o: ShopOrder, stage: MessageStage, shop: { address:
       o.delivery_expected && `Expected: ${o.delivery_expected}`, o.delivery_by && `Brought by: ${o.delivery_by}`, pay,
     ].filter(Boolean).join("\n")],
     delivered: [pickup ? `you picked up ${order}.` : `${order} is delivered.`, owed > 0 && `Still to pay: ${formatRwf(owed)}`, "We hope you love it. Is something not right? Just answer this message."],
+    returned: [`we took this back from ${order}.`, reason, "If you have a question, just answer this message."],
     cancelled: [`${order} is cancelled.`, reason && `Reason: ${reason}`, "You are welcome to order again. If you have a question, just answer this message."],
   };
   const [first, ...rest] = parts[stage];
@@ -65,7 +67,7 @@ export async function emailOrder(o: ShopOrder, stage: MessageStage, text: string
   const title = stageTitle(stage, isPickup(o));
   // The function looks the address up from the order. `to` is for the version of it from before January 2027.
   const { data, error } = await supabase.functions.invoke("notify-customer", {
-    body: { orderId: o.id, to: o.guest_email || undefined, subject: `Your DreamNest order #${o.order_number} is ${title}`, html: emailHtml(text, !!o.customer_id) },
+    body: { orderId: o.id, to: o.guest_email || undefined, subject: stage === "returned" ? `Your return, DreamNest order #${o.order_number}` : `Your DreamNest order #${o.order_number} is ${title}`, html: emailHtml(text, !!o.customer_id) },
   });
   if (error) {
     console.error("The customer was not emailed", error);

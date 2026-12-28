@@ -32,7 +32,7 @@ export async function shareDeliveryNote(o: ShopOrder, shop: { address: string; p
   autoTable(pdf, {
     ...table, startY: end() + 10, theme: "grid",
     head: [["Item", "Pieces"]],
-    body: o.order_items.map((i) => [[i.products?.name ?? "Deleted product", i.product_variants?.variant_name].filter(Boolean).join(", "), String(i.quantity)]),
+    body: o.order_items.filter((i) => i.quantity > 0).map((i) => [[i.products?.name ?? "Deleted product", i.product_variants?.variant_name].filter(Boolean).join(", "), String(i.quantity)]),
     headStyles: { fillColor: [74, 55, 40], textColor: 255 }, columnStyles: { 1: { halign: "right", cellWidth: 60 } },
     didParseCell: (c) => { if (c.section === "head" && c.column.index === 1) c.cell.styles.halign = "right"; },
   });
