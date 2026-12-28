@@ -117,13 +117,16 @@ export const dueDay = (day: string) => format(parseISO(day), "d MMMM");
 const daysLate = (due: string, now: Date) => differenceInCalendarDays(now, parseISO(due));
 const newestFirst = (a: CreditSale, b: CreditSale) => b.created_at.localeCompare(a.created_at);
 
+/** The same phone number is the same customer, else the account. credit_customer_key in the database does the same. */
+export const customerKey = (customerId: string | null | undefined, ...phones: (string | null | undefined)[]) =>
+  phones.map(whatsAppNumber).find(Boolean) ?? customerId ?? (phones.find(Boolean) || null);
+
 /** One entry per customer. The same phone number is the same person, however it was typed and with or without an account. */
 export function debtors(sales: CreditSale[], accounts: Account[], now: Date): Debtor[] {
   const account = new Map(accounts.map((a) => [a.user_id, a]));
   const groups = new Map<string, CreditSale[]>();
   sales.filter(isCreditSale).forEach((s) => {
-    const phone = whatsAppNumber(s.guest_phone) ?? whatsAppNumber(s.customer_id ? account.get(s.customer_id)?.phone : null);
-    const key = phone ?? s.customer_id ?? s.guest_phone ?? s.guest_email?.toLowerCase() ?? s.guest_name?.trim().toLowerCase() ?? s.id;
+    const key = customerKey(s.customer_id, s.guest_phone, s.customer_id ? account.get(s.customer_id)?.phone : null) ?? s.guest_email?.toLowerCase() ?? s.guest_name?.trim().toLowerCase() ?? s.id;
     groups.set(key, [...(groups.get(key) ?? []), s]);
   });
   return [...groups].map(([key, rows]) => {
@@ -234,13 +237,15 @@ export function receiptMessage(name: string, amount: number, method: string, lef
 const FIELDS = "id, order_number, created_at, channel, status, payment_status, payment_approved, total, location_id, customer_id, "
   + "guest_name, guest_phone, guest_email, served_by, order_items(quantity, products(name))";
 
-/** Every sale that is not fully paid, and every sale that was paid in parts. */
-export async function loadCredit(): Promise<{ sales: CreditSale[]; accounts: Account[] }> {
+/** Every sale that is not fully paid, and every sale that was paid in parts. With a branch: only what is still open there. */
+export async function loadCredit(branch?: string): Promise<{ sales: CreditSale[]; accounts: Account[] }> {
   const orders = () => supabase.from("orders");
   const [open, partly] = await Promise.all([
-    fetchAll<CreditSale>((a, b) => orders().select(`${FIELDS}, credit_payments(*)`)
-      .in("payment_status", ["unpaid", "partial"]).neq("status", "cancelled").order("id").range(a, b)),
-    fetchAll<CreditSale>((a, b) => orders().select(`${FIELDS}, credit_payments!inner(*)`)
+    fetchAll<CreditSale>((a, b) => {
+      const all = orders().select(`${FIELDS}, credit_payments(*)`).in("payment_status", ["unpaid", "partial"]).neq("status", "cancelled");
+      return (branch ? all.eq("location_id", branch) : all).order("id").range(a, b);
+    }),
+    branch ? [] : fetchAll<CreditSale>((a, b) => orders().select(`${FIELDS}, credit_payments!inner(*)`)
       .neq("status", "cancelled").order("id").range(a, b)),
   ]);
   const sales = await withCreditDue([...new Map([...open, ...partly].map((s) => [s.id, s])).values()].filter(isCreditSale));

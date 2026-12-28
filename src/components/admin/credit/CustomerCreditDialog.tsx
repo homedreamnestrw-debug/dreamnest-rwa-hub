@@ -21,6 +21,9 @@ interface Props {
   onPay: () => void;
   /** Missing until the database update for reminders has been run. */
   onRemind?: () => void;
+  /** The most this customer may owe, null for no limit; missing until the database update for limits has been run. */
+  limit?: number | null;
+  onLimit: () => void;
   onStatement: () => void;
   onOpenSale: (id: string) => void;
   onRemove: (payment: PaidLine) => void;
@@ -29,7 +32,7 @@ interface Props {
 const when = (iso: string) => format(new Date(iso), "d MMM yyyy");
 
 /** Everything between the shop and one customer: sales on credit, payments, and payments that were taken back. */
-export function CustomerCreditDialog({ debtor, removed, followUps, names, ready, onClose, onPay, onRemind, onStatement, onOpenSale, onRemove }: Props) {
+export function CustomerCreditDialog({ debtor, removed, followUps, names, ready, onClose, onPay, onRemind, limit, onLimit, onStatement, onOpenSale, onRemove }: Props) {
   const number = new Map(debtor.sales.map((s) => [s.id, s.order_number]));
   const by = (id: string | null, verb: string) => (id && names[id] ? `, ${verb} ${names[id]}` : "");
   const lines: { key: string; at: string; node: ReactNode }[] = [
@@ -74,6 +77,13 @@ export function CustomerCreditDialog({ debtor, removed, followUps, names, ready,
             {debtor.owed ? `Owes ${formatRWF(debtor.owed)}, to pay by ${dueDay(debtor.due!)}${debtor.late > 0 ? ` (${debtor.late} ${debtor.late === 1 ? "day" : "days"} late)` : ""}` : "Everything is paid"}
           </DialogDescription>
         </DialogHeader>
+        {limit !== undefined && (
+          <p className="text-sm">
+            {limit === null ? "No credit limit" : `Credit limit ${formatRWF(limit)}`}
+            {limit !== null && debtor.owed > limit && <span className="text-destructive">, {formatInt(debtor.owed - limit)} over it</span>}
+            <button type="button" className="ml-2 underline underline-offset-4 hover:text-primary" onClick={onLimit}>Change</button>
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           {debtor.owed > 0 && ready && <Button onClick={onPay}>Take payment</Button>}
           {debtor.owed > 0 && onRemind && <Button variant="outline" onClick={onRemind}><MessageCircle className="mr-2 h-4 w-4" /> Remind</Button>}

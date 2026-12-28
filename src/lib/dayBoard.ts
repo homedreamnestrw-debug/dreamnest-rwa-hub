@@ -175,13 +175,15 @@ export async function loadMenuCounts(): Promise<Record<string, number>> {
   // Only an admin sees requests of others and bills, and only an admin sees these pages in the menu.
   const discounts = (supabase.from as any)("pos_discount_requests").select("id", { count: "exact", head: true })
     .eq("status", "pending").gte("created_at", waitingSince()) as PromiseLike<{ count: number | null }>;
+  const credit = (supabase.from as any)("pos_credit_requests").select("id", { count: "exact", head: true })
+    .eq("status", "pending").gte("created_at", waitingSince()) as PromiseLike<{ count: number | null }>;
   const daysOff = (supabase.from as any)("staff_days_off").select("id", { count: "exact", head: true })
     .eq("status", "pending") as PromiseLike<{ count: number | null }>;
   const bills = (supabase.from as any)("expense_bills").select("id", { count: "exact", head: true })
     .lte("next_due", billsUntil(new Date())) as PromiseLike<{ count: number | null }>;
-  const [waiting, off, due, ...counts] = await Promise.all([discounts, daysOff, bills, ...pages.map(([, query]) => query)]);
+  const [waiting, onCredit, off, due, ...counts] = await Promise.all([discounts, credit, daysOff, bills, ...pages.map(([, query]) => query)]);
   const result = Object.fromEntries(pages.map(([url], i) => [url, counts[i].count ?? 0]));
-  result["/admin/finance"] += waiting.count ?? 0;
+  result["/admin/finance"] += (waiting.count ?? 0) + (onCredit.count ?? 0);
   result["/admin/staff"] = off.count ?? 0;
   result["/admin/expenses"] = due.count ?? 0;
   return result;

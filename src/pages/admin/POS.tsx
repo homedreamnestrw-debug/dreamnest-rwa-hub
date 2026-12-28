@@ -19,7 +19,7 @@ import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/componen
 import { toast as sonner } from "sonner";
 import {
   Search, Plus, Minus, Loader2, Receipt, X, Printer, Download, MapPin, ArrowUpDown, ArrowLeft,
-  PauseCircle, ListOrdered, Lock, Wallet, List, Columns2, LayoutGrid,
+  HandCoins, PauseCircle, ListOrdered, Lock, Wallet, List, Columns2, LayoutGrid,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { buildOrderInvoicePdfFromData } from "@/lib/receiptUtils";
@@ -38,6 +38,10 @@ import { DueChips } from "@/components/admin/credit/DueChips";
 import { inDays, setFirstDue } from "@/lib/credit";
 import { CREDIT_DAYS, creditDue } from "@/lib/dayBoard";
 import { askDiscount, cancelDiscount, coversSale, isOverLimit, loadMyLimit, loadRequest, percentBelow } from "@/lib/discountLimit";
+import { askCredit, cancelCredit, checkCredit, coversCredit, loadCreditRequest, needsAdmin } from "@/lib/creditLimit";
+import { whatsAppNumber } from "@/lib/purchasing";
+import { CreditApproval, CreditSummary } from "@/components/admin/pos/CreditApproval";
+import { RepaymentDialog } from "@/components/admin/pos/RepaymentDialog";
 import { DiscountApproval } from "@/components/admin/pos/DiscountApproval";
 import { PaymentPanel, type PayMode } from "@/components/admin/pos/PaymentPanel";
 import { PosCartItems, type CartView } from "@/components/admin/pos/PosCartItems";
@@ -122,7 +126,8 @@ export default function POS() {
   const [cartView, setCartView] = useState<CartView>(() => (localStorage.getItem(CART_VIEW_KEY) === "columns" ? "columns" : "list"));
   const [productView, setProductView] = useState<ProductView>(() => (localStorage.getItem(PRODUCT_VIEW_KEY) === "compact" ? "compact" : "photos"));
   const [orderSource, setOrderSource] = useState<string | null>(savedDraft?.source ?? null);
-  const [dialog, setDialog] = useState<"held" | "today" | "close" | "expense" | null>(null);
+  const [dialog, setDialog] = useState<"held" | "today" | "close" | "expense" | "repay" | null>(null);
+  const [repayCustomer, setRepayCustomer] = useState<string | null>(null);
   const [heldBusy, setHeldBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [receiptOrder, setReceiptOrder] = useState<CompletedOrder | null>(null);
@@ -160,6 +165,8 @@ export default function POS() {
   const [discountValue, setDiscountValue] = useState<string>(savedDraft?.discountValue ?? "");
   const [discountRequestId, setDiscountRequestId] = useState<string | null>(savedDraft?.discountRequestId ?? null);
   const [askingDiscount, setAskingDiscount] = useState(false);
+  const [creditRequestId, setCreditRequestId] = useState<string | null>(savedDraft?.creditRequestId ?? null);
+  const [askingCredit, setAskingCredit] = useState(false);
   // Voucher
   const [voucherCode, setVoucherCode] = useState(savedDraft?.voucherCode ?? "");
   const [voucherData, setVoucherData] = useState<{ id: string; code: string; balance: number; expires_at: string } | null>(null);
@@ -294,6 +301,22 @@ export default function POS() {
     queryKey: ["pos-discount-request", discountRequestId],
     queryFn: () => loadRequest(discountRequestId!),
     enabled: !!discountRequestId,
+    refetchInterval: (query) => (query.state.data && query.state.data.status !== "pending" ? false : 4000),
+  });
+
+  // What the customer owes already. The phone comes from the account for registered customers. Nothing shows before the credit limit database update.
+  const creditCustomer = selectedCustomer?.user_id ?? null;
+  const creditPhone = creditCustomer ? null : customerPhone;
+  const { data: standing = null } = useQuery({
+    queryKey: ["pos-credit-standing", creditCustomer, creditPhone, selectedLocation],
+    queryFn: () => checkCredit(creditCustomer, creditPhone, selectedLocation),
+    enabled: isCredit && !!selectedLocation && (!!creditCustomer || !!whatsAppNumber(creditPhone)),
+    staleTime: 0, retry: false,
+  });
+  const { data: creditRequest = null } = useQuery({
+    queryKey: ["pos-credit-request", creditRequestId],
+    queryFn: () => loadCreditRequest(creditRequestId!),
+    enabled: !!creditRequestId,
     refetchInterval: (query) => (query.state.data && query.state.data.status !== "pending" ? false : 4000),
   });
 
@@ -703,13 +726,17 @@ export default function POS() {
     setWaRequest(null); setCart([]); setCustomerNote(""); setIsCredit(false); setAmountPaid(""); setCreditDay(null);
     setDiscountType("none"); setDiscountValue(""); setVoucherCode(""); setVoucherData(null); clearCustomer();
     setPayMode("cash"); setCashReceived(""); setPaymentReference(""); setSplitAmounts({});
-    setOrderSource(null); setOpenExtras([]); setShowCheckout(false); setDiscountRequestId(null);
+    setOrderSource(null); setOpenExtras([]); setShowCheckout(false); setDiscountRequestId(null); setCreditRequestId(null);
+  };
+  const dropCreditRequest = () => {
+    if (creditRequestId) cancelCredit(creditRequestId).catch(() => { /* it stops counting after a day */ });
+    setCreditRequestId(null);
   };
   const dropDiscountRequest = () => {
     if (discountRequestId) cancelDiscount(discountRequestId).catch(() => { /* it stops counting after a day */ });
     setDiscountRequestId(null);
   };
-  const clearCart = () => { dropDiscountRequest(); resetSale(); if (!compact) searchRef.current?.focus(); };
+  const clearCart = () => { dropDiscountRequest(); dropCreditRequest(); resetSale(); if (!compact) searchRef.current?.focus(); };
 
   const subtotal = cart.reduce((s, i) => s + i.selling_price * i.quantity, 0);
 
@@ -748,9 +775,30 @@ export default function POS() {
   const total = preVoucherTotal - voucherDiscount;
   const isFullyPaidByVoucher = voucherDiscount > 0 && total <= 0;
 
+  // What stays open on a credit sale, and if the customer may still have that.
+  const openLater = isCredit ? Math.max(0, total - toAmount(amountPaid)) : 0;
+  // A day from a sale that waited too long is over by now; the usual 30 days count then.
+  const payLaterBy = creditDay && creditDay >= inDays(new Date(), 0) ? creditDay : inDays(new Date(), CREDIT_DAYS);
+  const overCredit = !!standing?.asks && needsAdmin(standing, openLater);
+  const creditStatus = standing && creditRequest && coversCredit(creditRequest, standing.key, selectedLocation, openLater, payLaterBy) ? creditRequest.status : null;
+  const creditNeedsAdmin = overCredit && creditStatus !== "approved";
+  const askForCredit = async (reason: string) => {
+    setAskingCredit(true);
+    try {
+      dropCreditRequest(); // the sale changed since the earlier request
+      setCreditRequestId(await askCredit({
+        location: selectedLocation, customer: creditCustomer, phone: creditPhone, name: customerName, amount: openLater, due: payLaterBy, reason,
+      }));
+    } catch (e: any) {
+      toast.error(e.message || "Could not ask. Check the connection.");
+    } finally {
+      setAskingCredit(false);
+    }
+  };
+
   const draft: PosDraft = {
     locationId: selectedLocation, cart, customer: selectedCustomer, customerName, customerPhone, customerEmail, customerAddress,
-    customerTin, note: customerNote, discountType, discountValue, voucherCode, isCredit, amountPaid, creditDue: creditDay, source: orderSource, waRequest, discountRequestId,
+    customerTin, note: customerNote, discountType, discountValue, voucherCode, isCredit, amountPaid, creditDue: creditDay, source: orderSource, waRequest, discountRequestId, creditRequestId,
   };
   const draftJson = JSON.stringify(draft);
   useEffect(() => { saveDraft(user?.id, JSON.parse(draftJson)); }, [user?.id, draftJson]);
@@ -801,6 +849,7 @@ export default function POS() {
       setVoucherCode(held.voucherCode); setVoucherData(null); setOpenExtras(held.voucherCode ? ["voucher"] : []);
       setIsCredit(held.isCredit); setAmountPaid(held.amountPaid); setCreditDay(held.creditDue ?? null); setOrderSource(held.source); setWaRequest(held.waRequest);
       setDiscountRequestId(held.discountRequestId ?? null);
+      setCreditRequestId(held.creditRequestId ?? null);
       setDialog(null);
       setShowCheckout(true);
     } finally {
@@ -893,6 +942,11 @@ export default function POS() {
       return;
     }
 
+    if (creditNeedsAdmin) {
+      toast.error("Take a payment first, or ask an admin.");
+      return;
+    }
+
     if (!paymentReady) {
       toast.error(cashShort ? "The cash received is less than the total." : "The split payments do not add up to the total.");
       return;
@@ -950,9 +1004,9 @@ export default function POS() {
       const order = data?.[0];
       if (!order) throw new Error("Sale confirmation was not returned. Check Orders before retrying.");
 
-      // A day from a sale that waited too long is over by now; the usual 30 days count then.
-      let agreedDay = isCredit && paymentStatus !== "paid" && creditDay && creditDay >= inDays(new Date(), 0) ? creditDay : null;
-      if (agreedDay) {
+      let agreedDay = openLater > 0 ? payLaterBy : null;
+      // With an approval the database already saved the day that the admin agreed to.
+      if (agreedDay && creditDay === agreedDay && !(overCredit && creditStatus === "approved")) {
         try {
           await setFirstDue(order.id, agreedDay);
         } catch {
@@ -1003,6 +1057,8 @@ export default function POS() {
       void queryClient.invalidateQueries({ queryKey: ["pos-product-variants"] });
       void queryClient.invalidateQueries({ queryKey: ["pos-discount-limit"] });
       void queryClient.invalidateQueries({ queryKey: ["pos-discount-request"] });
+      void queryClient.invalidateQueries({ queryKey: ["pos-credit-standing"] });
+      void queryClient.invalidateQueries({ queryKey: ["pos-credit-request"] });
       toast.error(err.message || "Failed to process sale");
     } finally {
       checkoutPending.current = false;
@@ -1245,6 +1301,9 @@ export default function POS() {
             </Button>
             <Button variant="outline" size="sm" className={toolButton} onClick={() => setDialog("today")}>
               <ListOrdered className="mr-1 h-4 w-4" /> Today
+            </Button>
+            <Button variant="outline" size="sm" className={toolButton} onClick={() => { setRepayCustomer(null); setDialog("repay"); }}>
+              <HandCoins className="mr-1 h-4 w-4" /> Repayment
             </Button>
             {drawerReady && (
               <Button variant="outline" size="sm" className={toolButton} onClick={() => setDialog("expense")}>
@@ -1497,8 +1556,9 @@ export default function POS() {
               <p className={cn("text-xs", paidAmountTooHigh ? "text-destructive" : "text-muted-foreground")}>
                 {paidAmountTooHigh ? "More than the total" : `Still to pay later: ${formatPrice(total - toAmount(amountPaid))}`}
               </p>
+              {standing && openLater > 0 && (standing.owed > 0 || standing.max_owed !== null) && <CreditSummary standing={standing} amount={openLater} />}
               <p className="font-medium">Pay the rest by</p>
-              <DueChips value={creditDay ?? inDays(new Date(), CREDIT_DAYS)} onChange={setCreditDay} options={[{ label: "In 2 weeks", days: 14 }, { label: "In a month", days: CREDIT_DAYS }]} />
+              <DueChips value={payLaterBy} onChange={setCreditDay} options={[{ label: "In 2 weeks", days: 14 }, { label: "In a month", days: CREDIT_DAYS }]} />
             </>
           )}
         </div>
@@ -1582,7 +1642,11 @@ export default function POS() {
               <DiscountApproval percent={percentBelow(normalTotal, preVoucherTotal)} limit={discountLimit ?? 0} status={requestStatus}
                 answeredBy={discountRequest?.decided_name ?? null} busy={askingDiscount} onAsk={askForDiscount} onCancel={dropDiscountRequest} />
             )}
-            {dueNow > 0 && !discountBlocked && (
+            {overCredit && standing && !discountBlocked && (
+              <CreditApproval standing={standing} amount={openLater} status={creditStatus} answeredBy={creditRequest?.decided_name ?? null} busy={askingCredit}
+                onAsk={askForCredit} onCancel={dropCreditRequest} onRepay={() => { setRepayCustomer(standing.key); setDialog("repay"); }} />
+            )}
+            {dueNow > 0 && !discountBlocked && !creditNeedsAdmin && (
               <PaymentPanel
                 mode={mode}
                 onMode={setPayMode}
@@ -1602,7 +1666,7 @@ export default function POS() {
             <Button
               className="h-12 w-full text-base"
               onClick={handleCheckout}
-              disabled={submitting || !stockReady || creditBlocked || discountBlocked || !paymentReady || paidAmountTooHigh}
+              disabled={submitting || !stockReady || creditBlocked || discountBlocked || creditNeedsAdmin || !paymentReady || paidAmountTooHigh}
             >
               {submitting ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing...</>)
                 : isFullyPaidByVoucher ? "Pay with Voucher"
@@ -1903,6 +1967,10 @@ export default function POS() {
         locationName={locationName}
         heldCount={heldSales.length}
       />
+      {dialog === "repay" && (
+        <RepaymentDialog locationId={selectedLocation} locationName={locationName} customer={repayCustomer} onClose={() => setDialog(null)}
+          onSaved={() => ["pos-credit-standing", "pos-day-summary", "pos-today-sales", "admin-menu-counts", "dashboard"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }))} />
+      )}
       {dialog === "expense" && <DrawerExpenseDialog expense={null} locationId={selectedLocation} locationName={locationName} onClose={() => setDialog(null)} />}
     </>
   );
