@@ -14,6 +14,14 @@ const SAFE_ACCESS: [string, string] = ["staff_access_log", "id"];
  * Keep each id forever: it is how the page knows what was already sent.
  */
 export const UPDATE_LIBRARY: LibraryUpdate[] = [
+  // Home
+  { id: "home-page", area: "home", jobs: ["sales", "stock"], title: "A start page for your day",
+    what: "After signing in, the team starts on Home: what to do today, products running low and, if you sell, orders to send and how many sales you made today. It shows no sales totals. Admins still start on their own pages.",
+    helps: "You see what needs you first, without opening each page." },
+  { id: "home-days-off", area: "home", jobs: ["sales", "stock"], needs: ["staff_days_off", "id"], title: "Ask for days off in the app",
+    what: "Ask on the Home page, and an admin approves or refuses. Approved days show on the Calendar for the team. Only you and the admins can read the reason.",
+    helps: "You get a clear answer, and everyone knows who is away." },
+
   // POS
   { id: "pos-checkout", area: "pos", jobs: ["sales"], title: "The total and payment stay in view",
     what: "The total and the payment buttons no longer scroll away. On a phone, checkout opens on its own screen. A sale you started is still there after a refresh.",
@@ -119,6 +127,9 @@ export const UPDATE_LIBRARY: LibraryUpdate[] = [
   { id: "staff-limits", area: "staff", jobs: [], needs: ["staff_discount_limits", "*"], title: "A discount limit for each seller",
     what: "Choose the largest discount each person can give. Anything above it waits for you in Payment Approvals, with the items and the reason.",
     helps: "Sellers can help customers, and big discounts stay your decision." },
+  { id: "staff-results", area: "staff", jobs: [], needs: ["staff_days_off", "id"], title: "Results for each person",
+    what: "Open a person on the Staff page to see their POS sales, the discounts they gave and the cash difference at closing, for this month or last month. Days off are approved on the same page.",
+    helps: "You can thank people for good work, and spot a problem early." },
   { id: "staff-costs", area: "staff", jobs: [], title: "Cost prices are private",
     what: "Only admins and stock managers can see cost prices. Shoppers and sellers cannot.",
     helps: "Your margins stay inside the business." },
