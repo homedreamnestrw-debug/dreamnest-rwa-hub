@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { cn } from "@/lib/utils";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { usePublicSettings } from "@/hooks/usePublicSettings";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -251,13 +252,7 @@ export default function POS() {
     return map;
   }, [posVariants]);
 
-  const { data: settings } = useQuery({
-    queryKey: ["business-settings-public"],
-    queryFn: async () => {
-      const { data } = await supabase.rpc("get_public_business_settings");
-      return data?.[0] ?? null;
-    },
-  });
+  const { data: settings } = usePublicSettings();
 
   // Categories and best sellers for the quick filters above the products.
   const { data: bestSellerIds = [] } = useQuery({

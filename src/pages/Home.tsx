@@ -22,6 +22,8 @@ import { visibleImages } from "@/lib/utils";
 import { ProductCard, ProductCardSkeleton, productPriceRange, type ProductCardData } from "@/components/product/ProductCard";
 import { WhatsAppGlyph, WhatsAppOrderLink } from "@/components/product/WhatsAppActions";
 import { whatsappChatUrl } from "@/lib/whatsapp";
+import { usePublicSettings } from "@/hooks/usePublicSettings";
+import { hoursForGoogle } from "@/lib/openingHours";
 import { useShopDetails } from "@/hooks/useShopDetails";
 import { formatPriceRange } from "@/lib/priceRange";
 import { DEFAULT_INSTAGRAM_URL } from "@/components/VisitShopContent";
@@ -80,6 +82,7 @@ function heroTitleLines(raw: string): { text: string; accent: boolean }[] {
 export default function Home() {
   const { content: c, isLoading: contentLoading } = useWebsiteContent();
   const shop = useShopDetails();
+  const hours = usePublicSettings().data?.opening_hours;
   const { shopEnabled, vouchersEnabled } = useShopEnabled();
   const instagramUrl = c.social_instagram || DEFAULT_INSTAGRAM_URL;
   const instagramHandle = "@" + (instagramUrl.replace(/\/+$/, "").split("/").pop() || "dreamnest_rw");
@@ -153,6 +156,7 @@ export default function Home() {
           url: "https://www.dreamnestrw.com",
           image: "https://www.dreamnestrw.com/og-image.jpg",
           telephone: shop.phone,
+          ...(hours && { openingHoursSpecification: hoursForGoogle(hours) }),
           sameAs: [instagramUrl],
           address: { "@type": "PostalAddress", streetAddress: shop.address, addressLocality: "Kigali", addressCountry: "RW" },
         }}

@@ -42,7 +42,7 @@ export function SettingInput({ field, label, hint, long, unit, type = "text", pl
   const { draft, problems, set } = useEditing();
   const id = useId();
   const shared = {
-    id, value: String(draft.values[field]), placeholder,
+    id, value: String(draft.values[field] ?? ""), placeholder,
     "aria-invalid": !!problems[field], "aria-describedby": `${id}-hint`,
   };
   return (

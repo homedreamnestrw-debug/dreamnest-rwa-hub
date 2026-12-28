@@ -3,6 +3,7 @@ import { formatRwfPrice } from "@/lib/money";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { usePublicSettings } from "@/hooks/usePublicSettings";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCart } from "@/hooks/useCart";
@@ -28,7 +29,8 @@ import { PayCodeInstructions } from "@/components/storefront/PayCodeInstructions
 import { CheckoutSection } from "@/components/storefront/CheckoutSection";
 import { useCartAvailability } from "@/hooks/useCartAvailability";
 import { cartSubtotal, hasProblem, lineProblem, mustRemove, productIdOf } from "@/lib/cartAvailability";
-import { PAY_USSD } from "@/lib/payment";
+import { usePayDetails } from "@/hooks/usePayDetails";
+import { deliveryFeeFor, leftForFreeDelivery } from "@/lib/delivery";
 import { cn } from "@/lib/utils";
 
 type PaymentMethod = Database["public"]["Enums"]["payment_method"];
@@ -99,19 +101,16 @@ export default function Checkout() {
     setFocusField(null);
   }, [focusField]);
 
-  const { data: settings } = useQuery({
-    queryKey: ["business-settings-public"],
-    queryFn: async () => {
-      const { data } = await supabase.rpc("get_public_business_settings");
-      return data?.[0] ?? null;
-    },
-  });
+  const { data: settings } = usePublicSettings();
+  const { pay } = usePayDetails();
 
   if (!shopLoading && !shopEnabled) return <ComingSoon />;
 
   const subtotal = cartSubtotal(lines);
   // Shown as an estimate only: place_online_order re-prices everything on the server.
-  const deliveryFee = form.delivery_method === "ship" ? Number(settings?.delivery_fee ?? 0) : 0;
+  const deliveryFee = form.delivery_method === "ship" ? deliveryFeeFor(subtotal, settings) : 0;
+  const leftForFree = form.delivery_method === "ship" ? leftForFreeDelivery(subtotal, settings) : null;
+  const earnedFree = form.delivery_method === "ship" && deliveryFee === 0 && Number(settings?.delivery_fee ?? 0) > 0;
   const voucherDiscount = voucherData ? Math.min(voucherData.balance, subtotal + deliveryFee) : 0;
   const total = subtotal + deliveryFee - voucherDiscount;
   const isFullyPaidByVoucher = voucherDiscount > 0 && total <= 0;
@@ -495,7 +494,7 @@ export default function Checkout() {
                       ? "Paid by eGift Card"
                       : form.payment_method === "cash"
                         ? "Cash on Delivery"
-                        : `Mobile Money · dial ${PAY_USSD}`
+                        : `Mobile Money${pay ? ` · dial ${pay.ussd}` : ""}`
                   }
                 >
                   {isFullyPaidByVoucher ? (
@@ -629,6 +628,10 @@ export default function Checkout() {
                     {isShip && deliveryFee > 0 && (
                       <div className="flex justify-between"><span className="text-muted-foreground">Delivery</span><span className="font-brand">{formatPrice(deliveryFee)}</span></div>
                     )}
+                    {earnedFree && (
+                      <div className="flex justify-between"><span className="text-muted-foreground">Delivery</span><span className="font-brand">Free</span></div>
+                    )}
+                    {leftForFree !== null && <p className="text-xs text-muted-foreground">Add {formatPrice(leftForFree)} more for free delivery.</p>}
                     {voucherDiscount > 0 && (
                       <div className="flex justify-between text-green-700"><span>eGift card</span><span className="font-brand">-{formatPrice(voucherDiscount)}</span></div>
                     )}
