@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { endOfDay, format, startOfDay, subDays } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { plural, WorkList, type WorkItem } from "@/components/admin/WorkList";
-import { LATE_CREDIT_DAYS, stillOwed } from "@/lib/dayBoard";
+import { lateCredit, stillOwed, withCreditDue } from "@/lib/dayBoard";
 import { fetchAll } from "@/lib/fetchAll";
 import { posTable } from "@/lib/pos";
 import { formatRWF } from "@/lib/reportAggregations";
@@ -11,7 +11,7 @@ import {
 } from "@/lib/salesReport";
 import { Panel } from "./shared";
 
-type OpenOrder = SaleOrder & { credit_payments: { amount: number }[] };
+type OpenOrder = SaleOrder & { credit_payments: { amount: number }[]; credit_due?: string | null };
 type Closing = { location_id: string; closed_at: string; difference: number };
 
 /** What is open right now, whatever period the report shows. */
@@ -29,7 +29,7 @@ export function AttentionCard({ catalog, stock, branch, branchName }: {
     const fields = "id, created_at, channel, status, payment_status, payment_approved, total, location_id";
     Promise.all([
       fetchAll<OpenOrder>((a, b) => supabase.from("orders").select(`${fields}, credit_payments(amount)`)
-        .in("payment_status", ["unpaid", "partial"]).neq("status", "cancelled").order("id").range(a, b)),
+        .in("payment_status", ["unpaid", "partial"]).neq("status", "cancelled").order("id").range(a, b)).then(withCreditDue),
       fetchAll<SaleItem & { orders: SaleOrder }>((a, b) => supabase.from("order_items")
         .select(`order_id, product_id, variant_id, quantity, total, orders!inner(${fields})`)
         .gte("orders.created_at", startOfDay(subDays(now, 29)).toISOString()).lte("orders.created_at", endOfDay(now).toISOString())
@@ -49,8 +49,7 @@ export function AttentionCard({ catalog, stock, branch, branchName }: {
     const total = (orders: OpenOrder[]) => formatRWF(orders.reduce((s, o) => s + stillOwed(o), 0));
     const orders = open.filter((o) => here(o.location_id) && !isCancelled(o));
     const waiting = orders.filter((o) => !isSale(o));
-    const lateBefore = subDays(new Date(), LATE_CREDIT_DAYS).getTime();
-    const late = orders.filter((o) => isSale(o) && stillOwed(o) > 0 && new Date(o.created_at).getTime() < lateBefore);
+    const late = lateCredit(orders, new Date());
     const low = runningOut(stock, sold.filter((i) => isSale(i.orders) && here(i.orders.location_id)));
     const noCost = productsWithoutCost(catalog);
     const list: WorkItem[] = [];
@@ -64,7 +63,7 @@ export function AttentionCard({ catalog, stock, branch, branchName }: {
       action: "Stock", to: "/admin/stock",
     });
     if (late.length) list.push({
-      key: "late", urgent: false, title: `${plural(late.length, "credit sale is", "credit sales are")} older than ${LATE_CREDIT_DAYS} days`,
+      key: "late", urgent: false, title: `${plural(late.length, "credit sale is", "credit sales are")} past the pay-by date`,
       detail: `${total(late)} still to collect`, action: "View", to: "/admin/credit",
     });
     if (noCost.length) list.push({

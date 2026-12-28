@@ -16,6 +16,7 @@ export const BACKUP_GROUPS: { id: string; label: string; lists: BackupList[] }[]
     { table: 'pos_sale_payments', title: 'POS payments' },
     { table: 'credit_payments', title: 'Credit payments' },
     { table: 'credit_payments_removed', title: 'Removed credit payments' },
+    { table: 'credit_followups', title: 'Credit reminders and dates' },
     { table: 'pos_day_closings', title: 'Day closings' },
     { table: 'whatsapp_order_requests', title: 'WhatsApp orders' },
   ] },
