@@ -23,6 +23,7 @@ import {
 import { format } from "date-fns";
 import { buildOrderInvoicePdfFromData } from "@/lib/receiptUtils";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useHideAdminBottomNav } from "@/hooks/useHideAdminBottomNav";
 import { ProductThumb } from "@/components/ui/product-thumb";
 import { ORDER_SOURCES, OrderSourceDialog, sourceLabel } from "@/components/admin/orders/OrderSourcePicker";
 import { branchQuantity, primaryPOSLocation } from "@/lib/posStock";
@@ -105,6 +106,8 @@ export default function POS() {
   const [splitAmounts, setSplitAmounts] = useState<Partial<Record<CounterMethod, string>>>({});
   const [category, setCategory] = useState("all");
   const [showCheckout, setShowCheckout] = useState(false); // compact screens only
+  const checkoutOpen = compact && showCheckout && cart.length > 0;
+  useHideAdminBottomNav(checkoutOpen);
   const [openExtras, setOpenExtras] = useState<Extra[]>(savedDraft?.voucherCode ? ["voucher"] : []);
   const [cartView, setCartView] = useState<CartView>(() => (localStorage.getItem(CART_VIEW_KEY) === "columns" ? "columns" : "list"));
   const [productView, setProductView] = useState<ProductView>(() => (localStorage.getItem(PRODUCT_VIEW_KEY) === "compact" ? "compact" : "photos"));
@@ -1585,7 +1588,7 @@ export default function POS() {
   return (
     <>
       <div className={cn("print:hidden", compact ? "-mx-3 sm:mx-0" : "h-[calc(100dvh-6.5rem)]")}>
-        {compact ? (showCheckout && cart.length > 0 ? checkoutPane : productsPane) : (
+        {compact ? (checkoutOpen ? checkoutPane : productsPane) : (
           <ResizablePanelGroup direction="horizontal" className="h-full min-h-0 min-w-0">
             <ResizablePanel defaultSize={60} minSize={35}>{productsPane}</ResizablePanel>
             <ResizableHandle withHandle />
@@ -1593,8 +1596,8 @@ export default function POS() {
           </ResizablePanelGroup>
         )}
       </div>
-      {compact && !showCheckout && cart.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-3 pt-2 print:hidden" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.5rem)" }}>
+      {compact && !checkoutOpen && cart.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-3 pt-2 print:hidden" style={{ paddingBottom: "calc(var(--admin-bottom) + 0.5rem)" }}>
           <Button className="h-14 w-full justify-between px-5 text-base" onClick={() => { setShowCheckout(true); window.scrollTo(0, 0); }}>
             <span className="tabular-nums">{itemCount} item{itemCount === 1 ? "" : "s"} · {formatPrice(Math.max(0, total))}</span>
             <span>Checkout</span>

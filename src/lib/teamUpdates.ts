@@ -22,6 +22,10 @@ export const UPDATE_LIBRARY: LibraryUpdate[] = [
     what: "Ask on the Home page, and an admin approves or refuses. Approved days show on the Calendar for the team. Only you and the admins can read the reason.",
     helps: "You get a clear answer, and everyone knows who is away." },
 
+  { id: "home-quick-bar", area: "home", jobs: ["sales"], title: "Shortcuts to the pages you use most",
+    what: "The top of the admin now has shortcuts to Products and Orders, with Expenses for admins, and on a computer also POS, Calendar and Studio. On a phone, a bar at the bottom of the admin opens your start page, POS, Calendar, Studio and the full menu. It steps aside during POS checkout, so the payment buttons keep the full screen.",
+    helps: "The pages you use most are one tap away." },
+
   // POS
   { id: "pos-checkout", area: "pos", jobs: ["sales"], title: "The total and payment stay in view",
     what: "The total and the payment buttons no longer scroll away. On a phone, checkout opens on its own screen. A sale you started is still there after a refresh.",
