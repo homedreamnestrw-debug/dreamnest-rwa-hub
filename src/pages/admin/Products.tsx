@@ -23,6 +23,7 @@ import { ProductAutoFill } from "@/components/admin/ProductAutoFill";
 import { guessCategory, listToText, matchCategoryName, textToList, type ProductDetails } from "@/lib/productDetails";
 import { loadExistingSkus, nextSku } from "@/lib/sku";
 import { slugify } from "@/lib/csv";
+import { saveFormStock } from "@/lib/stock";
 import { percentOff, regularPrice, applyPercentOff } from "@/lib/discount";
 import { VariantManager, persistVariants, type OptionsSchema, type VariantRow, DEFAULT_OPTIONS } from "@/components/admin/VariantManager";
 import type { Tables, TablesInsert } from "@/integrations/supabase/types";
@@ -79,6 +80,8 @@ export default function Products() {
   const [dialogOpen, setDialogOpen] = useState(() => new URLSearchParams(window.location.search).get("new") === "1");
   const [editing, setEditing] = useState<Product | null>(null);
   const [locationStock, setLocationStock] = useState<Record<string, number>>({});
+  /** Stock when the form opened, so that saving sends only what was changed. */
+  const [loadedStock, setLoadedStock] = useState<Record<string, number>>({});
   const [optionsSchema, setOptionsSchema] = useState<OptionsSchema>({ ...DEFAULT_OPTIONS });
   const [variantRows, setVariantRows] = useState<VariantRow[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
@@ -295,6 +298,7 @@ export default function Products() {
   const resetForm = () => {
     setForm({ name: "", slug: "", description: "", description_fr: "", description_rw: "", price: 0, compare_at_price: null, cost_price: 0, sku: "", low_stock_threshold: 5, category_id: "", tax_enabled: true, is_active: true, is_online: false, country_of_origin: "", supplier_invoice: "", featured: false, images: [], hidden_images: [], ai_attributes: {}, key_features_text: "", whats_included_text: "" });
     setLocationStock({});
+    setLoadedStock({});
     setOptionsSchema({ ...DEFAULT_OPTIONS });
     setVariantRows([]);
     setEditing(null);
@@ -334,6 +338,7 @@ export default function Products() {
     const map: Record<string, number> = {};
     (data || []).forEach((r) => { map[r.location_id] = r.quantity; });
     setLocationStock(map);
+    setLoadedStock(map);
 
     // Load variant schema + variants + variant stock
     const schema = ((p as any).variant_attributes ?? {}) as OptionsSchema;
@@ -377,6 +382,7 @@ export default function Products() {
         image_url: v.image_url ?? null,
         description: v.description ?? null,
         stock: stockByVariant[v.id] ?? {},
+        loadedStock: stockByVariant[v.id] ?? {},
       }))
     );
     setDialogOpen(true);
@@ -452,15 +458,8 @@ export default function Products() {
         .gt("quantity", 0);
     } else {
       // No variants: regular per-product per-location stock
-      const upserts = Object.entries(locationStock)
-        .filter(([locId]) => locId)
-        .map(([location_id, quantity]) => ({ product_id: productId, location_id, quantity: quantity || 0 }));
-      if (upserts.length > 0) {
-        const { error: stockErr } = await supabase
-          .from("product_stock")
-          .upsert(upserts, { onConflict: "product_id,location_id" });
-        if (stockErr) { toast({ title: "Stock save failed", description: stockErr.message, variant: "destructive" }); }
-      }
+      const stockErr = await saveFormStock({ productId }, locationStock, loadedStock);
+      if (stockErr) { toast({ title: "Stock save failed", description: stockErr, variant: "destructive" }); }
     }
 
     setDialogOpen(false);

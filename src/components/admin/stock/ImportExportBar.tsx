@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
-import { Download, Upload } from "lucide-react";
+import { ChevronDown, Download, Upload } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { toast } from "@/hooks/use-toast";
 import { downloadCSV, serializeCSV } from "@/lib/csv";
 import { ImportDialog, type ImportResult } from "./ImportDialog";
 
@@ -17,6 +19,8 @@ interface Props {
   onImported?: () => void;
   importNotes?: string;
   canImport?: boolean;
+  /** More menu items, such as reports. */
+  children?: ReactNode;
   xlsxTemplate?: () => Promise<{ blob: Blob; filename: string }>;
 }
 
@@ -24,21 +28,30 @@ export function ImportExportBar(props: Props) {
   const [open, setOpen] = useState(false);
 
   const handleExport = async () => {
-    const rows = await props.exportRows();
-    const csv = serializeCSV(rows as any, props.exportHeaders);
-    downloadCSV(props.exportFilename, csv);
+    try {
+      const rows = await props.exportRows();
+      downloadCSV(props.exportFilename, serializeCSV(rows as any, props.exportHeaders));
+    } catch (e: any) {
+      toast({ title: "Export failed", description: e?.message, variant: "destructive" });
+    }
   };
 
   return (
-    <div className="flex flex-wrap gap-2 justify-end">
-      <Button variant="outline" size="sm" onClick={handleExport}>
-        <Download className="h-4 w-4 mr-2" /> Export CSV
-      </Button>
-      {props.canImport !== false && (
-        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-          <Upload className="h-4 w-4 mr-2" /> Import CSV
-        </Button>
-      )}
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" className="flex-1 sm:flex-none">
+            {props.canImport === false ? "Export" : "Import, export"} <ChevronDown className="ml-1 h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuItem onClick={handleExport}><Download className="mr-2 h-4 w-4" /> Export {props.label.toLowerCase()}</DropdownMenuItem>
+          {props.canImport !== false && (
+            <DropdownMenuItem onClick={() => setOpen(true)}><Upload className="mr-2 h-4 w-4" /> Import {props.label.toLowerCase()}</DropdownMenuItem>
+          )}
+          {props.children}
+        </DropdownMenuContent>
+      </DropdownMenu>
       <ImportDialog
         open={open}
         onOpenChange={setOpen}
@@ -52,6 +65,6 @@ export function ImportExportBar(props: Props) {
         xlsxTemplate={props.xlsxTemplate}
         batchFields={props.batchFields}
       />
-    </div>
+    </>
   );
 }

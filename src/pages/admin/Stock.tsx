@@ -1,26 +1,29 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { adminVariants } from "@/lib/adminProducts";
+import { adminProducts, adminVariants } from "@/lib/adminProducts";
 import { useAuth } from "@/contexts/AuthContext";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
-import { FileBarChart2, ChevronDown } from "lucide-react";
+import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { toast } from "@/hooks/use-toast";
 import { downloadCSV, serializeCSV, slugify } from "@/lib/csv";
 import { nextSku, buildVariantSku, parseVariantAttributes } from "@/lib/sku";
 import { ImportExportBar } from "@/components/admin/stock/ImportExportBar";
 import type { ImportResult } from "@/components/admin/stock/ImportDialog";
+import { StockHistory } from "@/components/admin/stock/StockHistory";
+import { StockList } from "@/components/admin/stock/StockList";
+import { fetchAll } from "@/lib/fetchAll";
+import { movementDelta } from "@/lib/inventoryLedger";
+import { loadStaffNames } from "@/lib/staffNames";
+import { blankCells, importedStock, stockByPlace } from "@/lib/stockFiles";
+import { changeStock, loadOptions, loadOptionStock, loadProductStock, moveLabel, moveNote, STOCK_QUERY, type StockMove } from "@/lib/stock";
 
-import StockManagement from "./StockManagement";
 import Products from "./Products";
 import Categories from "./Categories";
 import Locations from "./Locations";
 import { useSearchParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 
-const TABS = ["inventory", "products", "categories", "locations"] as const;
+const TABS = ["inventory", "history", "products", "categories", "locations"] as const;
 type TabKey = (typeof TABS)[number];
 
 export default function Stock() {
@@ -29,12 +32,16 @@ export default function Stock() {
   const initial = (params.get("tab") as TabKey) || "inventory";
   const [tab, setTab] = useState<TabKey>(TABS.includes(initial) ? initial : "inventory");
   const [reloadKey, setReloadKey] = useState(0);
+  const cache = useQueryClient();
 
   useEffect(() => {
     setParams((p) => { p.set("tab", tab); return p; }, { replace: true });
   }, [tab, setParams]);
 
-  const bump = () => setReloadKey((k) => k + 1);
+  const bump = () => {
+    setReloadKey((k) => k + 1);
+    cache.invalidateQueries({ queryKey: STOCK_QUERY });
+  };
 
   // ============ Per-tab import/export configs ============
 
@@ -56,9 +63,9 @@ export default function Stock() {
       templateHeaders={PRODUCT_HEADERS}
       exportRows={async () => {
         const [{ data: prods }, { data: cats }, { data: vars }] = await Promise.all([
-          supabase.rpc("get_admin_products_with_costs"),
+          fetchAll<any>((a, b) => adminProducts("*").order("name").order("id").range(a, b)).then((data) => ({ data })),
           supabase.from("categories").select("id,name"),
-          adminVariants("product_id,variant_name,price_override,cost_price,stock_quantity,is_active", (q) => q.eq("is_active", true)),
+          fetchAll<any>((a, b) => adminVariants("id,product_id,variant_name,price_override,cost_price,stock_quantity,is_active", (q) => q.eq("is_active", true).order("id").range(a, b))).then((data) => ({ data })),
         ]);
         const catMap = new Map((cats || []).map((c) => [c.id, c.name]));
         const varsByProduct = new Map<string, any[]>();
@@ -150,7 +157,7 @@ export default function Stock() {
         const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
         return { blob, filename: "products-template.xlsx" };
       }}
-      importNotes={`One row per product. For variants, add rows right below the product with the name left blank (or repeated) and variant_name filled, e.g. "Queen / Beige". Slug, SKU and variant SKUs are generated automatically. Blank variant price/cost uses the product's price/cost. Category is matched by name (created if missing). Pick location_name from the dropdown — stock is placed at that location (blank = product row's location, or the first active location).`}
+      importNotes={`One row per product. For variants, add rows right below the product with the name left blank (or repeated) and variant_name filled, e.g. "Queen / Beige". Slug, SKU and variant SKUs are generated automatically. Blank variant price/cost uses the product's price/cost. Category is matched by name (created if missing). Pick location_name from the dropdown — stock is set at that location (blank = product row's location). With one branch it can stay blank. Empty cells keep what an existing product already has, stock included.`}
       batchFields={[
         { key: "supplier_invoice", label: "Supplier invoice #", placeholder: "e.g. INV-2026-014" },
         { key: "country_of_origin", label: "Country of origin", placeholder: "e.g. Turkey" },
@@ -164,9 +171,8 @@ export default function Stock() {
         const [{ data: cats }, { data: allLocs }, { data: existingProds }] = await Promise.all([
           supabase.from("categories").select("id,name"),
           supabase.from("stock_locations").select("id,name,created_at").eq("is_active", true).order("created_at"),
-          supabase.from("products").select("slug,sku,variant_attributes"),
+          fetchAll<any>((a, b) => supabase.from("products").select("name,slug,sku,variant_attributes,stock_quantity").order("id").range(a, b)).then((data) => ({ data })),
         ]);
-        const defaultLocation = (allLocs || [])[0] as { id: string } | undefined;
         const locByName = new Map((allLocs || []).map((l: any) => [String(l.name).toLowerCase(), l.id as string]));
         const resolveLoc = (...names: (string | undefined)[]) => {
           for (const n of names) {
@@ -176,10 +182,12 @@ export default function Stock() {
             if (!id) throw new Error(`unknown location "${n}"`);
             return id;
           }
-          return defaultLocation?.id;
+          return undefined;
         };
+        const branchIds = (allLocs || []).map((l: any) => l.id as string);
         const catByName = new Map((cats || []).map((c) => [c.name.toLowerCase(), c.id]));
         const prodBySlug = new Map((existingProds || []).map((p: any) => [p.slug, p]));
+        const slugByName = new Map((existingProds || []).map((p: any) => [String(p.name).trim().toLowerCase(), p.slug as string]));
         const takenSkus = new Set((existingProds || []).map((p: any) => (p.sku || "").toUpperCase()).filter(Boolean));
 
         // Group rows: a named row starts a product; blank-name rows attach to the previous product.
@@ -211,7 +219,8 @@ export default function Stock() {
                 catByName.set(k, category_id);
               }
             }
-            const slug = header.slug || slugKey;
+            // A renamed product keeps its old web address, so look for the name as well before making a new product.
+            const slug = header.slug || (prodBySlug.has(slugKey) ? slugKey : slugByName.get(header.name.trim().toLowerCase()) ?? slugKey);
             const existingProd: any = prodBySlug.get(slug);
             let sku = (header.sku || "").trim();
             if (!sku) sku = existingProd?.sku || nextSku(header.category_name, takenSkus);
@@ -233,7 +242,6 @@ export default function Stock() {
             const payload: any = {
               name: header.name, slug, sku,
               price: Number(header.price || 0), cost_price: Number(header.cost_price || 0),
-              stock_quantity: Number(header.stock_quantity || 0),
               low_stock_threshold: Number(header.low_stock_threshold || 5),
               category_id,
               is_active: parseBool(header.is_active, true),
@@ -247,6 +255,8 @@ export default function Stock() {
             // Not an upsert: that has to read back the cost price, which the table no longer allows.
             const { data: known, error: findErr } = await supabase.from("products").select("id").eq("slug", slug).maybeSingle();
             if (findErr) throw findErr;
+            // An empty cell keeps what the product already has.
+            if (known) blankCells(header, batch).forEach((column) => { delete payload[column]; });
             const { data: prod, error } = known
               ? await supabase.from("products").update(payload).eq("id", known.id).select("id").single()
               : await supabase.from("products").insert(payload).select("id").single();
@@ -259,21 +269,10 @@ export default function Stock() {
 
             // Non-variant product: place stock at the chosen location
             if (variantRows.length === 0 && String(header.stock_quantity ?? "").trim() !== "") {
-              const pLoc = resolveLoc(header.location_name);
-              const qty = Number(header.stock_quantity);
-              if (pLoc && !Number.isNaN(qty) && qty >= 0) {
-                const { data: prevRow } = await supabase.from("product_stock").select("quantity")
-                  .eq("product_id", prod!.id).eq("location_id", pLoc).maybeSingle();
-                const prev = prevRow?.quantity ?? 0;
-                const { error: psErr } = await supabase.from("product_stock")
-                  .upsert({ product_id: prod!.id, location_id: pLoc, quantity: qty }, { onConflict: "product_id,location_id" });
-                if (psErr) throw psErr;
-                if (qty !== prev) {
-                  await supabase.from("stock_movements").insert({
-                    product_id: prod!.id, location_id: pLoc, movement_type: "adjustment",
-                    quantity: qty - prev, previous_stock: prev, new_stock: qty, reason: importReason,
-                  });
-                }
+              const place = importedStock(header.stock_quantity, resolveLoc(header.location_name), branchIds, known ? existingProd?.stock_quantity ?? 0 : null);
+              if (place) {
+                const { error: stockErr } = await changeStock({ productId: prod!.id, ...place, cause: "import", note: importReason });
+                if (stockErr) throw new Error(stockErr);
               }
             }
 
@@ -281,15 +280,16 @@ export default function Stock() {
               try {
                 const attributes = parsedAttrs[vi];
                 const { data: existing, error: selErr } = await supabase
-                  .from("product_variants").select("id,sku")
+                  .from("product_variants").select("id,sku,stock_quantity,is_active")
                   .eq("product_id", prod!.id).eq("variant_name", vr.variant_name).maybeSingle();
                 if (selErr) throw selErr;
+                const filled = (cell: string | undefined) => String(cell ?? "").trim() !== "";
                 const vPayload: any = {
                   product_id: prod!.id,
                   variant_name: vr.variant_name,
                   sku: vr.variant_sku || existing?.sku || buildVariantSku(sku, vr.variant_name, vi),
-                  price_override: String(vr.variant_price ?? "").trim() !== "" ? Number(vr.variant_price) : null,
-                  cost_price: String(vr.variant_cost_price ?? "").trim() !== "" ? Number(vr.variant_cost_price) : null,
+                  ...((filled(vr.variant_price) || !existing) && { price_override: filled(vr.variant_price) ? Number(vr.variant_price) : null }),
+                  ...((filled(vr.variant_cost_price) || !existing) && { cost_price: filled(vr.variant_cost_price) ? Number(vr.variant_cost_price) : null }),
                   attributes,
                   is_active: true,
                 };
@@ -300,20 +300,13 @@ export default function Stock() {
                 if (vErr) throw vErr;
                 variantId = variantId || savedVariant?.id;
 
-                const hasVariantStock = String(vr.variant_stock ?? "").trim() !== "";
-                if (hasVariantStock) {
-                  const quantity = Number(vr.variant_stock);
-                  if (Number.isNaN(quantity) || quantity < 0) throw new Error("variant_stock must be ≥ 0");
-                  const vLoc = resolveLoc(vr.location_name, header.location_name);
-                  if (!vLoc) throw new Error("variant_stock needs at least one active stock location");
-                  const { error: stockErr } = await supabase.rpc("adjust_variant_stock", {
-                    p_variant_id: variantId!,
-                    p_location_id: vLoc,
-                    p_new_quantity: quantity,
-                    p_movement_type: "adjustment",
-                    p_reason: importReason,
-                  });
-                  if (stockErr) throw stockErr;
+                if (String(vr.variant_stock ?? "").trim() !== "") {
+                  const place = importedStock(vr.variant_stock, resolveLoc(vr.location_name, header.location_name), branchIds,
+                    existing?.is_active ? existing.stock_quantity ?? 0 : null);
+                  if (place) {
+                    const { error: stockErr } = await changeStock({ productId: prod!.id, variantId, ...place, cause: "import", note: importReason });
+                    if (stockErr) throw new Error(stockErr);
+                  }
                 }
                 ok++;
               } catch (ve: any) {
@@ -363,6 +356,7 @@ export default function Stock() {
   // CATEGORIES
   const categoriesBar = (
     <ImportExportBar
+      canImport={canManageStock}
       label="Categories"
       exportFilename="categories.csv"
       templateFilename="categories-template.csv"
@@ -428,103 +422,130 @@ export default function Stock() {
     />
   );
 
+  // ============ Reports ============
+  // Every row names the size or colour, and the branch it is in.
+  const stockLines = async () => {
+    const [prods, vars, pStock, vStock, { data: locs, error }] = await Promise.all([
+      fetchAll<any>((a, b) => adminProducts("id,name,sku,price,cost_price,category_id,low_stock_threshold,is_active").order("id").range(a, b)),
+      fetchAll<any>((a, b) => adminVariants("id,product_id,variant_name,sku,price_override,cost_price,is_active", (q) => q.eq("is_active", true).order("id").range(a, b))),
+      loadProductStock(), loadOptionStock(),
+      supabase.from("stock_locations").select("id,name,is_active"),
+    ]);
+    if (error) throw error;
+    return stockByPlace({ products: prods, options: vars, productStock: pStock, optionStock: vStock, branches: locs ?? [] });
+  };
+
+  const stockRows = async () => (await stockLines()).map((l) => ({
+    product_name: l.product.name, product_sku: l.product.sku || "", variant_name: l.option?.variant_name || "", variant_sku: l.option?.sku || "",
+    location_name: l.branch, quantity: l.quantity, low_stock_threshold: l.product.low_stock_threshold,
+  }));
+
+  const report = (make: () => Promise<{ file: string; rows: Record<string, unknown>[] }>) => async () => {
+    try {
+      const { file, rows } = await make();
+      downloadCSV(`${file}-${todayStr()}.csv`, serializeCSV(rows));
+      toast({ title: "Report exported", description: `${rows.length} rows.` });
+    } catch (e: any) {
+      toast({ title: "Report failed", description: e?.message, variant: "destructive" });
+    }
+  };
+
+  const reportInventory = async () => ({
+    file: "stock-and-value",
+    rows: (await stockLines()).map((l) => ({
+      product: l.product.name, option: l.option?.variant_name || "", sku: l.option?.sku || l.product.sku || "", location: l.branch,
+      quantity: l.quantity, low_stock_threshold: l.product.low_stock_threshold, unit_price: l.price,
+      // Someone who only sells does not see costs.
+      ...(canManageStock && { unit_cost: l.cost, stock_value_at_cost: l.cost * l.quantity }),
+    })),
+  });
+
+  const reportLowStock = async () => {
+    const totals = new Map<string, { product: string; option: string; sku: string; in_stock: number; alert_at: number }>();
+    (await stockLines()).filter((l) => l.product.is_active).forEach((l) => {
+      const key = l.option?.id ?? l.product.id;
+      const row = totals.get(key) ?? { product: l.product.name, option: l.option?.variant_name || "", sku: l.option?.sku || l.product.sku || "", in_stock: 0, alert_at: l.product.low_stock_threshold };
+      row.in_stock += l.quantity;
+      totals.set(key, row);
+    });
+    return { file: "low-stock", rows: [...totals.values()].filter((r) => r.in_stock <= r.alert_at).sort((a, b) => a.in_stock - b.in_stock) };
+  };
+
+  const reportMovements = async (days: number) => {
+    const since = new Date(Date.now() - days * 86400000).toISOString();
+    const [moves, names] = await Promise.all([
+      fetchAll<StockMove & { products: any; product_variants: any; stock_locations: any }>((a, b) => supabase.from("stock_movements")
+        .select("*, products(name, sku), product_variants(variant_name, sku), stock_locations(name)")
+        .gte("created_at", since).order("created_at", { ascending: false }).order("id").range(a, b)),
+      loadStaffNames(),
+    ]);
+    return {
+      file: `stock-history-${days}d`,
+      rows: moves.map((m) => ({
+        date: new Date(m.created_at).toLocaleString("sv-SE", { timeZone: "Africa/Kigali" }), product: m.products?.name || "", option: m.product_variants?.variant_name || "",
+        sku: m.product_variants?.sku || m.products?.sku || "", what: moveLabel(m), change: movementDelta(m), before: m.previous_stock, after: m.new_stock,
+        location: m.stock_locations?.name || "", by: m.performed_by ? names[m.performed_by] || "Staff" : "", note: moveNote(m) || "",
+      })),
+    };
+  };
+
+  const reportCategorySummary = async () => {
+    const [lines, { data: cats }] = await Promise.all([stockLines(), supabase.from("categories").select("id,name")]);
+    const names = new Map((cats || []).map((c) => [c.id, c.name]));
+    const out = new Map<string, { name: string; products: Set<string>; units: number; retail: number; cost: number }>();
+    lines.forEach((l) => {
+      const name = names.get(l.product.category_id) || "(uncategorized)";
+      const e = out.get(name) ?? { name, products: new Set<string>(), units: 0, retail: 0, cost: 0 };
+      e.products.add(l.product.id); e.units += l.quantity; e.retail += l.quantity * l.price; e.cost += l.quantity * l.cost;
+      out.set(name, e);
+    });
+    return {
+      file: "stock-by-category",
+      rows: [...out.values()].sort((a, b) => a.name.localeCompare(b.name)).map((e) => ({
+        name: e.name, product_count: e.products.size, units: e.units, retail_value: e.retail, ...(canManageStock && { cost_value: e.cost }),
+      })),
+    };
+  };
+
   // INVENTORY (variant-aware)
   const inventoryBar = (
     <ImportExportBar
-      label="Inventory"
+      canImport={canManageStock}
+      label="Stock"
       exportFilename="inventory.csv"
       templateFilename="inventory-template.csv"
       templateHeaders={["product_sku","variant_sku","location_name","quantity"]}
       templateSample={{ product_sku: "SKU-001", variant_sku: "", location_name: "Main Warehouse", quantity: "10" }}
-      exportRows={async () => {
-        const [{ data: pStock }, { data: vStock }, { data: prods }, { data: vars }, { data: locs }] = await Promise.all([
-          supabase.from("product_stock").select("product_id,location_id,quantity"),
-          supabase.from("variant_stock").select("variant_id,location_id,quantity"),
-          supabase.from("products").select("id,name,sku,low_stock_threshold"),
-          supabase.from("product_variants").select("id,product_id,variant_name,sku,is_active").eq("is_active", true),
-          supabase.from("stock_locations").select("id,name"),
-        ]);
-        const pMap = new Map((prods || []).map((p) => [p.id, p]));
-        const vMap = new Map((vars || []).map((v) => [v.id, v]));
-        const lMap = new Map((locs || []).map((l) => [l.id, l.name]));
-        const pHasVariants = new Set((vars || []).map((v) => v.product_id));
-        const rows: any[] = [];
-        // Variant rows
-        (vStock || []).forEach((s) => {
-          const v = vMap.get(s.variant_id); if (!v) return;
-          const p = pMap.get(v.product_id);
-          rows.push({
-            product_name: p?.name || "",
-            product_sku: p?.sku || "",
-            variant_name: v.variant_name,
-            variant_sku: v.sku || "",
-            location_name: lMap.get(s.location_id) || "",
-            quantity: s.quantity,
-            low_stock_threshold: p?.low_stock_threshold ?? 0,
-          });
-        });
-        // Product rows (skip products that have variants — they are reported per variant)
-        (pStock || []).forEach((s) => {
-          if (pHasVariants.has(s.product_id)) return;
-          const p = pMap.get(s.product_id);
-          rows.push({
-            product_name: p?.name || "",
-            product_sku: p?.sku || "",
-            variant_name: "",
-            variant_sku: "",
-            location_name: lMap.get(s.location_id) || "",
-            quantity: s.quantity,
-            low_stock_threshold: p?.low_stock_threshold ?? 0,
-          });
-        });
-        return rows;
-      }}
+      exportRows={stockRows}
       importNotes="Sets stock at a location. If variant_sku is provided, updates that variant; otherwise updates the product. Logs a movement."
       onImport={async (rows): Promise<ImportResult> => {
         const errors: string[] = []; let ok = 0, failed = 0;
-        const [{ data: prods }, { data: vars }, { data: locs }, { data: pStock }, { data: vStock }] = await Promise.all([
-          supabase.from("products").select("id,sku"),
-          supabase.from("product_variants").select("id,sku,product_id").eq("is_active", true),
+        const [prods, vars, { data: locs }] = await Promise.all([
+          fetchAll<{ id: string; sku: string | null }>((a, b) => supabase.from("products").select("id,sku").order("id").range(a, b)),
+          loadOptions(),
           supabase.from("stock_locations").select("id,name"),
-          supabase.from("product_stock").select("product_id,location_id,quantity"),
-          supabase.from("variant_stock").select("variant_id,location_id,quantity"),
         ]);
-        const pBySku = new Map((prods || []).filter((p) => p.sku).map((p) => [p.sku!.toLowerCase(), p.id]));
-        const vBySku = new Map((vars || []).filter((v) => v.sku).map((v) => [v.sku!.toLowerCase(), v]));
+        const pBySku = new Map(prods.filter((p) => p.sku).map((p) => [p.sku!.toLowerCase(), p.id]));
+        const vBySku = new Map(vars.filter((v) => v.sku).map((v) => [v.sku!.toLowerCase(), v]));
         const lByName = new Map((locs || []).map((l) => [l.name.toLowerCase(), l.id]));
-        const pKey = (pid: string, lid: string) => `${pid}__${lid}`;
-        const vKey = (vid: string, lid: string) => `${vid}__${lid}`;
-        const pStockMap = new Map((pStock || []).map((s) => [pKey(s.product_id, s.location_id), s.quantity]));
-        const vStockMap = new Map((vStock || []).map((s) => [vKey(s.variant_id, s.location_id), s.quantity]));
 
         for (const r of rows) {
           try {
             const lid = lByName.get((r.location_name || "").toLowerCase());
             if (!lid) throw new Error(`unknown location "${r.location_name}"`);
             const qty = Number(r.quantity);
-            if (Number.isNaN(qty) || qty < 0) throw new Error("quantity must be ≥ 0");
+            if (!String(r.quantity ?? "").trim() || !Number.isInteger(qty) || qty < 0) throw new Error("quantity must be ≥ 0");
 
             if (r.variant_sku) {
               const v = vBySku.get(String(r.variant_sku).toLowerCase());
               if (!v) throw new Error(`unknown variant SKU "${r.variant_sku}"`);
-              const { error } = await supabase.rpc("adjust_variant_stock", {
-                p_variant_id: v.id, p_location_id: lid, p_new_quantity: qty,
-                p_movement_type: "adjustment", p_reason: "CSV import",
-              });
-              if (error) throw error;
+              const { error } = await changeStock({ productId: v.product_id, variantId: v.id, locationId: lid, counted: qty, cause: "import" });
+              if (error) throw new Error(error);
             } else {
               const pid = pBySku.get(String(r.product_sku || "").toLowerCase());
               if (!pid) throw new Error(`unknown product SKU "${r.product_sku}"`);
-              const prev = pStockMap.get(pKey(pid, lid)) ?? 0;
-              const { error } = await supabase
-                .from("product_stock")
-                .upsert({ product_id: pid, location_id: lid, quantity: qty }, { onConflict: "product_id,location_id" });
-              if (error) throw error;
-              await supabase.from("stock_movements").insert({
-                product_id: pid, location_id: lid, movement_type: "adjustment",
-                quantity: qty - prev, previous_stock: prev, new_stock: qty,
-                reason: "CSV import",
-              });
+              const { error } = await changeStock({ productId: pid, locationId: lid, counted: qty, cause: "import" });
+              if (error) throw new Error(error);
             }
             ok++;
           } catch (e: any) { failed++; errors.push(`${r.variant_sku || r.product_sku}/${r.location_name}: ${e.message}`); }
@@ -532,133 +553,51 @@ export default function Stock() {
         return { ok, failed, errors };
       }}
       onImported={bump}
-    />
+    >
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel>Reports</DropdownMenuLabel>
+      <DropdownMenuItem onClick={report(reportInventory)}>Stock and value</DropdownMenuItem>
+      <DropdownMenuItem onClick={report(reportLowStock)}>Low and sold out</DropdownMenuItem>
+      <DropdownMenuItem onClick={report(reportCategorySummary)}>By category</DropdownMenuItem>
+      <DropdownMenuItem onClick={report(() => reportMovements(30))}>History, last 30 days</DropdownMenuItem>
+      <DropdownMenuItem onClick={report(() => reportMovements(90))}>History, last 90 days</DropdownMenuItem>
+    </ImportExportBar>
   );
-
-  // ============ Reports ============
-  const reportInventory = async () => {
-    const [{ data: stock }, { data: prods }, { data: locs }] = await Promise.all([
-      supabase.from("product_stock").select("product_id,location_id,quantity"),
-      supabase.rpc("get_admin_products_with_costs"),
-      supabase.from("stock_locations").select("id,name"),
-    ]);
-    const pMap = new Map((prods || []).map((p) => [p.id, p]));
-    const lMap = new Map((locs || []).map((l) => [l.id, l.name]));
-    const rows = (stock || []).map((s) => {
-      const p = pMap.get(s.product_id);
-      return {
-        product: p?.name || "", sku: p?.sku || "",
-        location: lMap.get(s.location_id) || "",
-        quantity: s.quantity,
-        low_stock_threshold: p?.low_stock_threshold ?? 0,
-        unit_price: p?.price ?? 0,
-        // Someone who only sells does not see costs.
-        ...(canManageStock && { unit_cost: p?.cost_price ?? 0, stock_value_at_cost: (p?.cost_price ?? 0) * s.quantity }),
-      };
-    });
-    downloadCSV(`inventory-snapshot-${todayStr()}.csv`, serializeCSV(rows));
-    toast({ title: "Inventory report exported", description: `${rows.length} rows.` });
-  };
-
-  const reportLowStock = async () => {
-    const { data } = await supabase.from("products").select("name,sku,stock_quantity,low_stock_threshold").order("stock_quantity");
-    const rows = (data || []).filter((p) => p.stock_quantity <= p.low_stock_threshold)
-      .map((p) => ({ ...p, sku: p.sku || "", deficit: p.low_stock_threshold - p.stock_quantity }));
-    downloadCSV(`low-stock-${todayStr()}.csv`, serializeCSV(rows));
-    toast({ title: "Low-stock report exported", description: `${rows.length} products need attention.` });
-  };
-
-  const reportMovements = async (days: number) => {
-    const since = new Date(Date.now() - days * 86400000).toISOString();
-    const [{ data: movs }, { data: prods }, { data: locs }] = await Promise.all([
-      supabase.from("stock_movements").select("*").gte("created_at", since).order("created_at", { ascending: false }),
-      supabase.from("products").select("id,name,sku"),
-      supabase.from("stock_locations").select("id,name"),
-    ]);
-    const pMap = new Map((prods || []).map((p) => [p.id, p]));
-    const lMap = new Map((locs || []).map((l) => [l.id, l.name]));
-    const rows = (movs || []).map((m) => ({
-      date: new Date(m.created_at).toISOString(),
-      product: m.product_id ? pMap.get(m.product_id)?.name || "" : "",
-      sku: m.product_id ? pMap.get(m.product_id)?.sku || "" : "",
-      type: m.movement_type, quantity: m.quantity,
-      previous_stock: m.previous_stock, new_stock: m.new_stock,
-      location: m.location_id ? lMap.get(m.location_id) || "" : "",
-      reason: m.reason || "",
-    }));
-    downloadCSV(`movements-${days}d-${todayStr()}.csv`, serializeCSV(rows));
-    toast({ title: `Movements (last ${days} days) exported`, description: `${rows.length} rows.` });
-  };
-
-  const reportCategorySummary = async () => {
-    const [{ data: prods }, { data: cats }] = await Promise.all([
-      supabase.rpc("get_admin_products_with_costs"),
-      supabase.from("categories").select("id,name"),
-    ]);
-    const map = new Map<string, { name: string; product_count: number; units: number; cost_value: number; retail_value: number }>();
-    (cats || []).forEach((c) => map.set(c.id, { name: c.name, product_count: 0, units: 0, cost_value: 0, retail_value: 0 }));
-    map.set("__none__", { name: "(uncategorized)", product_count: 0, units: 0, cost_value: 0, retail_value: 0 });
-    (prods || []).forEach((p) => {
-      const k = p.category_id || "__none__";
-      const e = map.get(k) || map.get("__none__")!;
-      e.product_count += 1; e.units += p.stock_quantity;
-      e.cost_value += p.stock_quantity * p.cost_price;
-      e.retail_value += p.stock_quantity * p.price;
-    });
-    const rows = Array.from(map.values()).filter((r) => r.product_count > 0)
-      .map(({ cost_value, ...r }) => (canManageStock ? { ...r, cost_value } : r));
-    downloadCSV(`category-summary-${todayStr()}.csv`, serializeCSV(rows));
-    toast({ title: "Category summary exported", description: `${rows.length} categories.` });
-  };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <h1 className="font-serif text-2xl font-semibold">Stock Hub</h1>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline">
-              <FileBarChart2 className="h-4 w-4 mr-2" /> Export Report <ChevronDown className="h-4 w-4 ml-1" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuLabel>Reports</DropdownMenuLabel>
-            <DropdownMenuItem onClick={reportInventory}>Inventory snapshot</DropdownMenuItem>
-            <DropdownMenuItem onClick={reportLowStock}>Low-stock report</DropdownMenuItem>
-            <DropdownMenuItem onClick={reportCategorySummary}>Category summary</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => reportMovements(30)}>Movements (last 30 days)</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => reportMovements(90)}>Movements (last 90 days)</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      <h1 className="font-serif text-2xl font-semibold">Stock Hub</h1>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)}>
-        <TabsList>
-          <TabsTrigger value="inventory">Inventory</TabsTrigger>
+        <TabsList className="h-auto max-w-full flex-wrap justify-start">
+          <TabsTrigger value="inventory">Stock</TabsTrigger>
+          <TabsTrigger value="history">History</TabsTrigger>
           <TabsTrigger value="products">Products</TabsTrigger>
           <TabsTrigger value="categories">Categories</TabsTrigger>
           {canManageStock && <TabsTrigger value="locations">Locations</TabsTrigger>}
         </TabsList>
 
         <TabsContent value="inventory" className="space-y-4">
-          {inventoryBar}
-          <div key={`inv-${reloadKey}`}><StockManagement /></div>
+          <StockList menu={inventoryBar} />
+        </TabsContent>
+
+        <TabsContent value="history" className="space-y-4">
+          <StockHistory />
         </TabsContent>
 
         <TabsContent value="products" className="space-y-4">
-          {productsBar}
+          <div className="flex justify-end">{productsBar}</div>
           <div key={`prod-${reloadKey}`}><Products /></div>
         </TabsContent>
 
         <TabsContent value="categories" className="space-y-4">
-          {categoriesBar}
+          <div className="flex justify-end">{categoriesBar}</div>
           <div key={`cat-${reloadKey}`}><Categories /></div>
         </TabsContent>
 
         {canManageStock && (
           <TabsContent value="locations" className="space-y-4">
-            {locationsBar}
+            <div className="flex justify-end">{locationsBar}</div>
             <div key={`loc-${reloadKey}`}><Locations /></div>
           </TabsContent>
         )}
