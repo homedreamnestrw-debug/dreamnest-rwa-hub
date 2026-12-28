@@ -23,8 +23,7 @@ import {
   Home,
 } from "lucide-react";
 import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { loadMenuCounts } from "@/lib/dayBoard";
+import { useMenuCounts } from "@/hooks/useMenuCounts";
 import { NavLink } from "@/components/NavLink";
 import { useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
@@ -119,14 +118,16 @@ interface AdminSidebarProps {
 }
 
 export function AdminSidebar({ calendarOverdueCount = 0 }: AdminSidebarProps) {
-  const { state } = useSidebar();
+  const { state, setOpenMobile } = useSidebar();
   const collapsed = state === "collapsed";
   const location = useLocation();
   const { signOut, isAdmin, canSell, canManageStock } = useAuth();
 
-  const { data: counts = {}, refetch } = useQuery({ queryKey: ["admin-menu-counts"], queryFn: loadMenuCounts, refetchInterval: 60_000 });
+  const { counts, refetch } = useMenuCounts();
   // Work is often finished on the page just left, so count again on the next one.
   useEffect(() => { void refetch(); }, [location.pathname, refetch]);
+  // On a phone the menu covers the page, so close it once a page is chosen.
+  useEffect(() => setOpenMobile(false), [location.key, setOpenMobile]);
   const badge = (url: string): { count: number; label: string } =>
     url === "/admin/calendar"
       ? { count: calendarOverdueCount, label: `${calendarOverdueCount} late in the calendar` }

@@ -164,6 +164,15 @@
   }
 
   /* Admin pages: normal spacing, plus the room a phone needs for its status bar, notch and home bar. */
+  .admin-shell {
+    --admin-bottom: env(safe-area-inset-bottom);
+  }
+  /* What the quick access bar covers on phones. */
+  @media (max-width: 767px) {
+    .admin-shell-nav {
+      --admin-bottom: calc(4rem + env(safe-area-inset-bottom));
+    }
+  }
   .admin-header {
     --gutter: 0.75rem;
     min-height: calc(3.5rem + env(safe-area-inset-top));
@@ -171,7 +180,7 @@
   }
   .admin-main {
     --gutter: 0.75rem;
-    padding: var(--gutter) max(var(--gutter), env(safe-area-inset-right)) calc(var(--gutter) + env(safe-area-inset-bottom))
+    padding: var(--gutter) max(var(--gutter), env(safe-area-inset-right)) calc(var(--gutter) + var(--admin-bottom))
       max(var(--gutter), env(safe-area-inset-left));
   }
   @media (min-width: 640px) {

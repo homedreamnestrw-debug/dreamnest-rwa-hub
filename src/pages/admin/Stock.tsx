@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { adminProducts, adminVariants } from "@/lib/adminProducts";
 import { useAuth } from "@/contexts/AuthContext";
@@ -34,14 +34,12 @@ const MANAGER_TABS: TabKey[] = ["order", "deliveries", "locations"];
 export default function Stock() {
   const { canManageStock } = useAuth();
   const [params, setParams] = useSearchParams();
-  const initial = (params.get("tab") as TabKey) || "inventory";
-  const [tab, setTab] = useState<TabKey>(TABS.includes(initial) && (canManageStock || !MANAGER_TABS.includes(initial)) ? initial : "inventory");
+  // The address decides the tab, so a link to another tab also works while this page is open.
+  const asked = params.get("tab") as TabKey;
+  const tab: TabKey = TABS.includes(asked) && (canManageStock || !MANAGER_TABS.includes(asked)) ? asked : "inventory";
+  const setTab = (next: TabKey) => setParams((p) => { p.set("tab", next); return p; }, { replace: true });
   const [reloadKey, setReloadKey] = useState(0);
   const cache = useQueryClient();
-
-  useEffect(() => {
-    setParams((p) => { p.set("tab", tab); return p; }, { replace: true });
-  }, [tab, setParams]);
 
   const bump = () => {
     setReloadKey((k) => k + 1);
