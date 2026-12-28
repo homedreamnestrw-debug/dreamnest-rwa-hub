@@ -910,6 +910,66 @@ export type Database = {
           },
         ]
       }
+      expense_bills: {
+        Row: {
+          amount: number | null
+          category: string
+          created_at: string
+          created_by: string | null
+          first_due: string
+          id: string
+          location_id: string | null
+          name: string
+          next_due: string
+          paid_to: string | null
+          payment_method: string | null
+          remind_days: number
+          repeats: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          category: string
+          created_at?: string
+          created_by?: string | null
+          first_due: string
+          id?: string
+          location_id?: string | null
+          name: string
+          next_due: string
+          paid_to?: string | null
+          payment_method?: string | null
+          remind_days?: number
+          repeats?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number | null
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          first_due?: string
+          id?: string
+          location_id?: string | null
+          name?: string
+          next_due?: string
+          paid_to?: string | null
+          payment_method?: string | null
+          remind_days?: number
+          repeats?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "expense_bills_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "stock_locations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       expense_budgets: {
         Row: {
           amount: number
@@ -932,11 +992,15 @@ export type Database = {
       expenses: {
         Row: {
           amount: number
+          bill_due: string | null
+          bill_id: string | null
           category: string
+          closing_id: string | null
           created_at: string
           created_by: string | null
           description: string | null
           expense_date: string
+          from_drawer: boolean
           id: string
           location_id: string | null
           paid_to: string | null
@@ -948,11 +1012,15 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount?: number
+          bill_due?: string | null
+          bill_id?: string | null
           category: string
+          closing_id?: string | null
           created_at?: string
           created_by?: string | null
           description?: string | null
           expense_date?: string
+          from_drawer?: boolean
           id?: string
           location_id?: string | null
           paid_to?: string | null
@@ -963,11 +1031,15 @@ export type Database = {
         }
         Update: {
           amount?: number
+          bill_due?: string | null
+          bill_id?: string | null
           category?: string
+          closing_id?: string | null
           created_at?: string
           created_by?: string | null
           description?: string | null
           expense_date?: string
+          from_drawer?: boolean
           id?: string
           location_id?: string | null
           paid_to?: string | null
@@ -977,6 +1049,20 @@ export type Database = {
           updated_at?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "expenses_bill_id_fkey"
+            columns: ["bill_id"]
+            isOneToOne: false
+            referencedRelation: "expense_bills"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "expenses_closing_id_fkey"
+            columns: ["closing_id"]
+            isOneToOne: false
+            referencedRelation: "pos_day_closings"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "expenses_location_id_fkey"
             columns: ["location_id"]
@@ -3323,6 +3409,7 @@ export type Database = {
         Returns: undefined
       }
       default_location_id: { Args: Record<PropertyKey, never>; Returns: string }
+      delete_drawer_expense: { Args: { p_id: string }; Returns: undefined }
       delete_my_account: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -3335,6 +3422,10 @@ export type Database = {
       dispatch_zero_sales_check: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      expense_bill_next: {
+        Args: { p_after: string; p_first: string; p_repeats: string }
+        Returns: string
       }
       finish_stock_count: { Args: { p_count_id: string }; Returns: number }
       generate_voucher_code: {
@@ -3489,6 +3580,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      pay_expense_bill: {
+        Args: { p_bill: string; p_due: string; p_expense: Json }
+        Returns: string
+      }
       place_online_order: {
         Args: { p_items: Json; p_order: Json; p_voucher_code?: string }
         Returns: {
@@ -3560,6 +3655,10 @@ export type Database = {
         Args: { p_order_id: string; p_reason: string }
         Returns: number
       }
+      save_drawer_expense: {
+        Args: { p_expense: Json; p_id?: string }
+        Returns: string
+      }
       save_purchase_order: {
         Args: {
           p_expected_delivery?: string
@@ -3593,6 +3692,10 @@ export type Database = {
       set_order_source: {
         Args: { p_order_id: string; p_referrer?: string; p_source: string }
         Returns: number
+      }
+      skip_expense_bill: {
+        Args: { p_bill: string; p_due: string }
+        Returns: string
       }
       staff_access_text: {
         Args: {
