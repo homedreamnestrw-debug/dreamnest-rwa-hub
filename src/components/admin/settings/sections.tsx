@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { BUILT_IN, TEXT_GROUPS } from "@/lib/websiteTexts";
+import { dialCode, PAY_CODE_NETWORKS } from "@/lib/payment";
 import { fullAddress, websiteDiffers, type Draft } from "@/lib/shopSettings";
+import { HoursBlock } from "./HoursBlock";
 import { Block, SettingInput, SettingSwitch, TextInput, useEditing } from "./parts";
 
 export function ShopSection({ saved, saving, onUseEverywhere }: { saved: Draft; saving: boolean; onUseEverywhere: () => void }) {
@@ -35,6 +37,7 @@ export function ShopSection({ saved, saving, onUseEverywhere }: { saved: Draft; 
           <SettingInput field="country" label="Country" />
         </div>
       </Block>
+      <HoursBlock />
       <Block title="How customers see it">
         <div className="grid gap-3 text-sm sm:grid-cols-2">
           <div className="break-words rounded-lg bg-primary p-4 leading-relaxed text-primary-foreground">
@@ -54,6 +57,8 @@ export function ShopSection({ saved, saving, onUseEverywhere }: { saved: Draft; 
 }
 
 export function SellingSection() {
+  const { draft } = useEditing();
+  const code = String(draft.values.pay_code ?? "").trim();
   return (
     <>
       <Block title="Open or closed">
@@ -61,10 +66,25 @@ export function SellingSection() {
         <SettingSwitch field="vouchers_enabled" label="eGift Cards" hint="When off, the page and its menu link are hidden." />
       </Block>
       <Block title="Delivery">
-        <div className="max-w-xs">
+        <div className="grid gap-4 sm:grid-cols-2">
           <SettingInput field="delivery_fee" label="Delivery fee" unit="RWF" type="number" hint="Added to online orders that are delivered. 0 is free delivery. Picking up is always free." />
+          {"free_delivery_from" in draft.values && (
+            <SettingInput field="free_delivery_from" label="Free from" unit="RWF" type="number" placeholder="Never" hint="Orders of this amount or more are delivered free. Empty: never." />
+          )}
         </div>
       </Block>
+      {"pay_code" in draft.values ? (
+        <Block title="Customers pay to" note="Shown at checkout, on eGift Cards and in the POS.">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <SettingInput field="pay_code" label="Pay code" hint={PAY_CODE_NETWORKS} />
+            <SettingInput field="pay_code_name" label="Name they see" hint="Customers check this name before they confirm." />
+          </div>
+          <div className="rounded-lg bg-muted p-3">
+            <p className="text-xs text-muted-foreground">Customers dial</p>
+            <p className="font-mono text-lg font-semibold">{dialCode(code)}</p>
+          </div>
+        </Block>
+      ) : <p className="px-1 text-sm text-muted-foreground">Free delivery, the pay code and opening hours show here after the database update has been run.</p>}
     </>
   );
 }

@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables, TablesUpdate } from "@/integrations/supabase/types";
 import { whatsAppNumber } from "@/lib/purchasing";
+import { hoursProblem } from "@/lib/openingHours";
 import { DEFAULT_PHONE, prettyNumber, shopDetails } from "@/lib/shopDetails";
 import { TEXT_LABELS } from "@/lib/websiteTexts";
 
@@ -17,6 +18,10 @@ const FIELDS = {
   shop_enabled: { label: "Online shop", section: "selling" },
   vouchers_enabled: { label: "eGift Cards", section: "selling" },
   delivery_fee: { label: "Delivery fee", section: "selling", number: true, max: 1_000_000 },
+  free_delivery_from: { label: "Free delivery from", section: "selling", number: true, max: 100_000_000 },
+  pay_code: { label: "Pay code", section: "selling" },
+  pay_code_name: { label: "Pay code name", section: "selling" },
+  opening_hours: { label: "Opening hours", section: "shop" },
   receipt_logo_url: { label: "Receipt logo", section: "receipts" },
   tagline: { label: "Line under the name", section: "receipts" },
   receipt_header: { label: "Text at the top", section: "receipts" },
@@ -36,8 +41,8 @@ const names = Object.keys(FIELDS) as Field[];
 const SHOP_DETAILS: Field[] = ["email", "phone", "whatsapp_number", "address", "city", "country"];
 
 export interface Draft {
-  /** Numbers are kept as typed until they are saved. */
-  values: Record<Field, string | boolean>;
+  /** Numbers are kept as typed until they are saved, opening hours as JSON. A setting whose database update has not been run is absent. */
+  values: Partial<Record<Field, string | boolean>>;
   /** website_content, by key. */
   texts: Record<string, string>;
 }
@@ -54,9 +59,10 @@ export async function loadSettings(): Promise<Loaded> {
 }
 
 export function toDraft(row: Tables<"business_settings">, texts: Record<string, string>): Loaded {
-  const values = Object.fromEntries(names.map((f) => {
-    const v = row[f];
-    return [f, typeof v === "boolean" ? v : v === null || v === undefined ? "" : String(v)];
+  const known = row as Record<string, unknown>;
+  const values = Object.fromEntries(names.filter((f) => f in known).map((f) => {
+    const v = known[f];
+    return [f, typeof v === "boolean" ? v : v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)];
   })) as Draft["values"];
   // The WhatsApp box of the old page was never used by the website, so what it holds may be wrong.
   // The number the website really opens is the one to show.
@@ -64,7 +70,7 @@ export function toDraft(row: Tables<"business_settings">, texts: Record<string, 
   return { id: row.id, draft: { values, texts } };
 }
 
-const text = (d: Draft, f: Field) => String(d.values[f]).trim();
+const text = (d: Draft, f: Field) => String(d.values[f] ?? "").trim();
 /** The address as one line, the way the website writes it. */
 export const fullAddress = (d: Draft) => (["address", "city", "country"] as const).map((f) => text(d, f)).filter(Boolean).join(", ");
 
@@ -108,14 +114,22 @@ export function problems(d: Draft): Partial<Record<Field, string>> {
   if (!whatsAppNumber(text(d, "whatsapp_number"))) found.whatsapp_number = "Write a full phone number";
   for (const f of names) {
     const { number, max = Infinity } = info(f);
-    if (!number) continue;
+    if (!number || !(f in d.values)) continue;
     const typed = text(d, f);
-    // The mail port may stay empty: the usual one is used then.
-    if (f === "smtp_port" && !typed) continue;
+    // Empty: the usual mail port, or never free delivery.
+    if ((f === "smtp_port" || f === "free_delivery_from") && !typed) continue;
     const n = Number(typed);
     if (!typed || !Number.isFinite(n) || n < 0 || n > max) found[f] = `Write a number from 0 to ${max.toLocaleString("en-US")}`;
-    else if ((f === "delivery_fee" || f === "smtp_port") && !Number.isInteger(n)) found[f] = "Write a whole number";
+    else if ((f === "delivery_fee" || f === "smtp_port" || f === "free_delivery_from") && !Number.isInteger(n)) found[f] = "Write a whole number";
   }
+  if ("pay_code" in d.values) {
+    if (!/^\d{3,12}$/.test(text(d, "pay_code"))) found.pay_code = "Write the pay code, digits only";
+    if (text(d, "pay_code_name").length < 2) found.pay_code_name = "Write the name customers see";
+    if (text(d, "free_delivery_from") === "0") found.free_delivery_from = "For always free delivery, set the fee to 0";
+  }
+  const hours = text(d, "opening_hours");
+  const wrongHours = hours ? hoursProblem(JSON.parse(hours)) : null;
+  if (wrongHours) found.opening_hours = wrongHours;
   return found;
 }
 
@@ -125,7 +139,7 @@ export function toSave(from: Draft, to: Draft, copyDetails = false) {
   const row: Record<string, unknown> = {};
   for (const f of fields) {
     const v = to.values[f];
-    row[f] = typeof v === "boolean" ? v : info(f).number ? (v.trim() ? Number(v) : null) : v.trim() || null;
+    row[f] = typeof v === "boolean" ? v : v === undefined ? null : f === "opening_hours" ? (v ? JSON.parse(v) : null) : info(f).number ? (v.trim() ? Number(v) : null) : v.trim() || null;
   }
   // The shop's emails sign in with the shop email when no mailbox is given. Keep signing in with the old
   // one, or a new address here would stop every email.

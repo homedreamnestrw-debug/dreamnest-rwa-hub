@@ -11,6 +11,7 @@ import { Mail, Phone, MapPin, ChevronDown, ArrowUpRight, MessageCircle } from "l
 import { BUILT_IN } from "@/lib/websiteTexts";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { SEO } from "@/components/SEO";
+import { OpeningHoursText } from "@/components/OpeningHoursText";
 import { useShopDetails } from "@/hooks/useShopDetails";
 import { whatsappChatUrl } from "@/lib/whatsapp";
 import { mapsDirectionsUrl, mapsEmbedUrl } from "@/lib/storeAddress";
@@ -131,6 +132,8 @@ export default function Contact() {
               </a>
             ))}
           </div>
+
+          <OpeningHoursText now className="mt-10 space-y-1 text-center text-sm text-[#2C2C2A]/75" />
 
           <p className="text-center text-sm text-[#2C2C2A]/60 mt-10">
             Prefer a quick chat?{" "}

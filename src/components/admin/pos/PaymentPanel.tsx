@@ -1,7 +1,7 @@
 import { Banknote, CreditCard, Smartphone, SplitSquareHorizontal } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { PAY_CODE_NAME, PAY_USSD } from "@/lib/payment";
+import { usePayDetails } from "@/hooks/usePayDetails";
 import { cashSuggestions, COUNTER_METHODS, formatRF, methodLabel, toAmount, type CounterMethod } from "@/lib/pos";
 
 export type PayMode = CounterMethod | "split";
@@ -38,6 +38,7 @@ export function PaymentPanel(props: Props) {
   const received = toAmount(cashReceived);
   const usesPhone = mode === "mtn_momo" || mode === "airtel_money";
   const splitUsesReference = mode === "split" && COUNTER_METHODS.some((m) => m !== "cash" && toAmount(split[m]) > 0);
+  const { pay } = usePayDetails();
 
   return (
     <div className="space-y-2">
@@ -131,9 +132,9 @@ export function PaymentPanel(props: Props) {
         </div>
       )}
 
-      {usesPhone && (
+      {usesPhone && pay && (
         <p className="text-xs text-muted-foreground">
-          Customer dials <span className="font-mono font-medium text-foreground">{PAY_USSD}</span> ({PAY_CODE_NAME})
+          Customer dials <span className="font-mono font-medium text-foreground">{pay.ussd}</span> ({pay.name})
         </p>
       )}
       {allowReference && (usesPhone || mode === "card" || splitUsesReference) && (

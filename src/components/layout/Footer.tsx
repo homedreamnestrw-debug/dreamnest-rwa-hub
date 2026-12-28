@@ -4,6 +4,7 @@ import logo from "@/assets/logo-dreamnest-on-dark.png";
 import { BUILT_IN } from "@/lib/websiteTexts";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { useAuth } from "@/contexts/AuthContext";
+import { OpeningHoursText } from "@/components/OpeningHoursText";
 import { useShopDetails } from "@/hooks/useShopDetails";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -110,6 +111,7 @@ export function Footer() {
               <span>{shop.address}</span>
               <span>{shop.phone}</span>
               <span>{shop.email}</span>
+              <OpeningHoursText className="space-y-0.5 pt-1" />
             </div>
             {(c.social_instagram || c.social_tiktok || c.social_facebook) && (
               <div className="flex items-center gap-3 pt-2">

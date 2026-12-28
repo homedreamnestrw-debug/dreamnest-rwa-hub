@@ -9,6 +9,9 @@ import { EditingProvider } from "@/components/admin/settings/parts";
 import { EmailBlock, ReceiptsSection, ReferralSection, SellingSection, ShopSection, TextsSection } from "@/components/admin/settings/sections";
 import { LoadState } from "@/components/admin/stock/LoadState";
 import { PushToggle } from "@/components/PushToggle";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -16,12 +19,13 @@ import { toast } from "@/hooks/use-toast";
 import { useHideAdminBottomNav } from "@/hooks/useHideAdminBottomNav";
 import { useLeaveWarning } from "@/hooks/useLeaveWarning";
 import { changes, loadSettings, problems, saveSettings, toSave, type Draft, type Loaded, type SectionId } from "@/lib/shopSettings";
+import { dialCode } from "@/lib/payment";
 import { cn } from "@/lib/utils";
 
 /** `find` holds other words people look for. */
 const SECTIONS: { id: SectionId; title: string; about: string; find: string }[] = [
-  { id: "shop", title: "Shop details", about: "Name, address, phone", find: "business email whatsapp city country contact" },
-  { id: "selling", title: "Selling online", about: "Shop open, eGift Cards, delivery", find: "coming soon close gift voucher fee" },
+  { id: "shop", title: "Shop details", about: "Name, address, phone, hours", find: "business email whatsapp city country contact opening hours closed holiday" },
+  { id: "selling", title: "Selling online", about: "Shop open, delivery, pay code", find: "coming soon close egift gift voucher fee free momo mobile money airtel payment" },
   { id: "receipts", title: "Receipts and VAT", about: "Logo, texts, VAT", find: "invoice tax tin footer header tagline finance" },
   { id: "texts", title: "Website texts", about: "Home, About, Contact, legal", find: "hero newsletter terms privacy instagram tiktok facebook social footer" },
   { id: "referral", title: "Referral points", about: "Reward for sending customers", find: "loyalty percent" },
@@ -43,6 +47,7 @@ export default function Settings() {
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notSaved, setNotSaved] = useState<string | null>(null);
+  const [checkPay, setCheckPay] = useState(false);
   const [search, setSearch] = useState("");
   const top = useRef<HTMLDivElement>(null);
 
@@ -91,6 +96,7 @@ export default function Settings() {
   }, [draft, wrong]);
 
   const problem = Object.values(wrong)[0];
+  const newPay = !!loaded && !!draft && (["pay_code", "pay_code_name"] as const).some((f) => loaded.draft.values[f] !== draft.values[f]);
   const save = async (everywhere = false) => {
     if (!loaded || !draft || saving) return;
     if (problem) {
@@ -173,10 +179,28 @@ export default function Settings() {
               {(problem || notSaved) && <span role="alert" className="block font-normal">{problem ? `${problem}.` : notSaved}</span>}
             </p>
             <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setDraft(loaded.draft); setNotSaved(null); }}>Undo</Button>
-            <Button variant="secondary" size="sm" disabled={saving || !!problem} onClick={() => save()}>{saving ? "Saving" : "Save"}</Button>
+            <Button variant="secondary" size="sm" disabled={saving || !!problem} onClick={() => (newPay ? setCheckPay(true) : save())}>{saving ? "Saving" : "Save"}</Button>
           </div>
         )}
       </div>
+      <AlertDialog open={checkPay} onOpenChange={setCheckPay}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Is this pay code right?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2">
+                <p>From now on customers send their money here. Dial it yourself first and check the name.</p>
+                <p className="font-mono text-lg font-semibold text-foreground">{dialCode(String(draft.values.pay_code).trim())}</p>
+                <p>Name: <span className="font-medium text-foreground">{draft.values.pay_code_name}</span></p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Go back</AlertDialogCancel>
+            <AlertDialogAction onClick={() => save()}>Yes, save it</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </EditingProvider>
   );
 }
