@@ -258,9 +258,11 @@ export type Database = {
           created_at: string
           created_by: string | null
           description: string | null
+          done_dates: string[]
           end_date: string | null
           end_time: string | null
           event_type: Database["public"]["Enums"]["calendar_event_type"]
+          for_team: boolean
           id: string
           is_recurring: boolean
           is_system: boolean
@@ -277,6 +279,8 @@ export type Database = {
             | null
           reminder_minutes_before: number | null
           reminder_notified_at: string | null
+          reminder_notified_for: string | null
+          skipped_dates: string[]
           start_date: string
           start_time: string | null
           status: Database["public"]["Enums"]["calendar_event_status"]
@@ -292,9 +296,11 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           description?: string | null
+          done_dates?: string[]
           end_date?: string | null
           end_time?: string | null
           event_type?: Database["public"]["Enums"]["calendar_event_type"]
+          for_team?: boolean
           id?: string
           is_recurring?: boolean
           is_system?: boolean
@@ -311,6 +317,8 @@ export type Database = {
             | null
           reminder_minutes_before?: number | null
           reminder_notified_at?: string | null
+          reminder_notified_for?: string | null
+          skipped_dates?: string[]
           start_date: string
           start_time?: string | null
           status?: Database["public"]["Enums"]["calendar_event_status"]
@@ -325,9 +333,11 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           description?: string | null
+          done_dates?: string[]
           end_date?: string | null
           end_time?: string | null
           event_type?: Database["public"]["Enums"]["calendar_event_type"]
+          for_team?: boolean
           id?: string
           is_recurring?: boolean
           is_system?: boolean
@@ -344,6 +354,8 @@ export type Database = {
             | null
           reminder_minutes_before?: number | null
           reminder_notified_at?: string | null
+          reminder_notified_for?: string | null
+          skipped_dates?: string[]
           start_date?: string
           start_time?: string | null
           status?: Database["public"]["Enums"]["calendar_event_status"]
@@ -362,6 +374,7 @@ export type Database = {
           description: string | null
           due_date: string | null
           due_time: string | null
+          for_team: boolean
           id: string
           is_recurring: boolean
           linked_event_id: string | null
@@ -371,6 +384,7 @@ export type Database = {
           recurrence_rule:
             | Database["public"]["Enums"]["calendar_recurrence"]
             | null
+          reminder_minutes_before: number | null
           reminder_notified_at: string | null
           status: Database["public"]["Enums"]["calendar_task_status"]
           title: string
@@ -386,6 +400,7 @@ export type Database = {
           description?: string | null
           due_date?: string | null
           due_time?: string | null
+          for_team?: boolean
           id?: string
           is_recurring?: boolean
           linked_event_id?: string | null
@@ -395,6 +410,7 @@ export type Database = {
           recurrence_rule?:
             | Database["public"]["Enums"]["calendar_recurrence"]
             | null
+          reminder_minutes_before?: number | null
           reminder_notified_at?: string | null
           status?: Database["public"]["Enums"]["calendar_task_status"]
           title: string
@@ -409,6 +425,7 @@ export type Database = {
           description?: string | null
           due_date?: string | null
           due_time?: string | null
+          for_team?: boolean
           id?: string
           is_recurring?: boolean
           linked_event_id?: string | null
@@ -418,6 +435,7 @@ export type Database = {
           recurrence_rule?:
             | Database["public"]["Enums"]["calendar_recurrence"]
             | null
+          reminder_minutes_before?: number | null
           reminder_notified_at?: string | null
           status?: Database["public"]["Enums"]["calendar_task_status"]
           title?: string
@@ -532,7 +550,7 @@ export type Database = {
           sent_at: string | null
           status: string
           subject: string
-          team_updates: Json
+          team_updates: NonNullable<Json>
           updated_at: string
         }
         ComputedFields: never
@@ -551,7 +569,7 @@ export type Database = {
           sent_at?: string | null
           status?: string
           subject: string
-          team_updates?: Json
+          team_updates?: NonNullable<Json>
           updated_at?: string
         }
         Update: {
@@ -569,7 +587,7 @@ export type Database = {
           sent_at?: string | null
           status?: string
           subject?: string
-          team_updates?: Json
+          team_updates?: NonNullable<Json>
           updated_at?: string
         }
         Relationships: []
@@ -747,10 +765,17 @@ export type Database = {
           created_by: string | null
           download_count: number
           id: string
+          planned_for: string | null
           platform_format: string | null
+          posted_at: string | null
+          posted_on: string[]
           product_id: string | null
+          status: string | null
           style_variant: string | null
           template_key: string | null
+          thumbnail: string | null
+          title: string | null
+          updated_at: string
         }
         ComputedFields: never
         Insert: {
@@ -761,10 +786,17 @@ export type Database = {
           created_by?: string | null
           download_count?: number
           id?: string
+          planned_for?: string | null
           platform_format?: string | null
+          posted_at?: string | null
+          posted_on?: string[]
           product_id?: string | null
+          status?: string | null
           style_variant?: string | null
           template_key?: string | null
+          thumbnail?: string | null
+          title?: string | null
+          updated_at?: string
         }
         Update: {
           asset_type?: string
@@ -774,10 +806,17 @@ export type Database = {
           created_by?: string | null
           download_count?: number
           id?: string
+          planned_for?: string | null
           platform_format?: string | null
+          posted_at?: string | null
+          posted_on?: string[]
           product_id?: string | null
+          status?: string | null
           style_variant?: string | null
           template_key?: string | null
+          thumbnail?: string | null
+          title?: string | null
+          updated_at?: string
         }
         Relationships: []
       }
@@ -1543,6 +1582,221 @@ export type Database = {
         }
         Relationships: []
       }
+      pos_day_closings: {
+        Row: {
+          cash_left: number
+          cash_out: number
+          closed_at: string
+          closed_by: string
+          counted_cash: number
+          difference: number
+          expected_cash: number
+          id: string
+          location_id: string
+          note: string | null
+          opening_cash: number
+          period_start: string
+          summary: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          cash_left: number
+          cash_out: number
+          closed_at: string
+          closed_by: string
+          counted_cash: number
+          difference: number
+          expected_cash: number
+          id?: string
+          location_id: string
+          note?: string | null
+          opening_cash: number
+          period_start: string
+          summary: NonNullable<Json>
+        }
+        Update: {
+          cash_left?: number
+          cash_out?: number
+          closed_at?: string
+          closed_by?: string
+          counted_cash?: number
+          difference?: number
+          expected_cash?: number
+          id?: string
+          location_id?: string
+          note?: string | null
+          opening_cash?: number
+          period_start?: string
+          summary?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pos_day_closings_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "stock_locations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pos_discount_requests: {
+        Row: {
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decided_name: string | null
+          id: string
+          items: NonNullable<Json>
+          location_id: string
+          net_total: number
+          normal_total: number
+          order_id: string | null
+          reason: string | null
+          requested_by: string
+          requested_name: string
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decided_name?: string | null
+          id?: string
+          items: NonNullable<Json>
+          location_id: string
+          net_total: number
+          normal_total: number
+          order_id?: string | null
+          reason?: string | null
+          requested_by: string
+          requested_name: string
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decided_name?: string | null
+          id?: string
+          items?: NonNullable<Json>
+          location_id?: string
+          net_total?: number
+          normal_total?: number
+          order_id?: string | null
+          reason?: string | null
+          requested_by?: string
+          requested_name?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pos_discount_requests_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "stock_locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pos_discount_requests_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pos_held_sales: {
+        Row: {
+          created_at: string
+          draft: NonNullable<Json>
+          held_by: string
+          id: string
+          item_count: number
+          label: string
+          location_id: string
+          total: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          draft: NonNullable<Json>
+          held_by?: string
+          id?: string
+          item_count: number
+          label: string
+          location_id: string
+          total: number
+        }
+        Update: {
+          created_at?: string
+          draft?: NonNullable<Json>
+          held_by?: string
+          id?: string
+          item_count?: number
+          label?: string
+          location_id?: string
+          total?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pos_held_sales_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "stock_locations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pos_sale_payments: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          location_id: string | null
+          order_id: string
+          payment_method: Database["public"]["Enums"]["payment_method"]
+          received_by: string | null
+          reference: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          location_id?: string | null
+          order_id: string
+          payment_method: Database["public"]["Enums"]["payment_method"]
+          received_by?: string | null
+          reference?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          location_id?: string | null
+          order_id?: string
+          payment_method?: Database["public"]["Enums"]["payment_method"]
+          received_by?: string | null
+          reference?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pos_sale_payments_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "stock_locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pos_sale_payments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       product_audit_log: {
         Row: {
           action: string
@@ -1718,11 +1972,12 @@ export type Database = {
           sku: string | null
           slug: string
           stock_quantity: number
+          supplier_id: string | null
           supplier_invoice: string | null
           tax_enabled: boolean
           updated_at: string
-          whats_included: string[]
           variant_attributes: NonNullable<Json>
+          whats_included: string[]
         }
         ComputedFields: never
         Insert: {
@@ -1748,11 +2003,12 @@ export type Database = {
           sku?: string | null
           slug: string
           stock_quantity?: number
+          supplier_id?: string | null
           supplier_invoice?: string | null
           tax_enabled?: boolean
           updated_at?: string
-          whats_included?: string[]
           variant_attributes?: NonNullable<Json>
+          whats_included?: string[]
         }
         Update: {
           ai_attributes?: NonNullable<Json>
@@ -1777,11 +2033,12 @@ export type Database = {
           sku?: string | null
           slug?: string
           stock_quantity?: number
+          supplier_id?: string | null
           supplier_invoice?: string | null
           tax_enabled?: boolean
           updated_at?: string
-          whats_included?: string[]
           variant_attributes?: NonNullable<Json>
+          whats_included?: string[]
         }
         Relationships: [
           {
@@ -1789,6 +2046,13 @@ export type Database = {
             columns: ["category_id"]
             isOneToOne: false
             referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "products_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
             referencedColumns: ["id"]
           },
         ]
@@ -1866,6 +2130,7 @@ export type Database = {
           product_id: string | null
           purchase_order_id: string
           quantity: number
+          received_quantity: number
           total: number
           unit_cost: number
           variant_id: string | null
@@ -1877,6 +2142,7 @@ export type Database = {
           product_id?: string | null
           purchase_order_id: string
           quantity?: number
+          received_quantity?: number
           total?: number
           unit_cost?: number
           variant_id?: string | null
@@ -1887,6 +2153,7 @@ export type Database = {
           product_id?: string | null
           purchase_order_id?: string
           quantity?: number
+          received_quantity?: number
           total?: number
           unit_cost?: number
           variant_id?: string | null
@@ -2062,6 +2329,242 @@ export type Database = {
           },
         ]
       }
+      sales_goals: {
+        Row: {
+          amount: number
+          month: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          month: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          month?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      staff_access_log: {
+        Row: {
+          action: string
+          changed_by: string | null
+          created_at: string
+          detail: string | null
+          id: string
+          person: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          changed_by?: string | null
+          created_at?: string
+          detail?: string | null
+          id?: string
+          person: string
+        }
+        Update: {
+          action?: string
+          changed_by?: string | null
+          created_at?: string
+          detail?: string | null
+          id?: string
+          person?: string
+        }
+        Relationships: []
+      }
+      staff_discount_limits: {
+        Row: {
+          email: string
+          max_percent: number
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          email: string
+          max_percent: number
+          user_id?: string | null
+        }
+        Update: {
+          email?: string
+          max_percent?: number
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      staff_invites: {
+        Row: {
+          created_at: string
+          email: string
+          invited_by: string | null
+          location_id: string | null
+          roles: Database["public"]["Enums"]["app_role"][]
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email: string
+          invited_by?: string | null
+          location_id?: string | null
+          roles: Database["public"]["Enums"]["app_role"][]
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          invited_by?: string | null
+          location_id?: string | null
+          roles?: Database["public"]["Enums"]["app_role"][]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_invites_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "stock_locations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      staff_paused: {
+        Row: {
+          paused_at: string
+          paused_by: string | null
+          roles: Database["public"]["Enums"]["app_role"][]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          paused_at?: string
+          paused_by?: string | null
+          roles: Database["public"]["Enums"]["app_role"][]
+          user_id: string
+        }
+        Update: {
+          paused_at?: string
+          paused_by?: string | null
+          roles?: Database["public"]["Enums"]["app_role"][]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      stock_count_lines: {
+        Row: {
+          count_id: string
+          counted: number
+          counted_at: string
+          counted_by: string | null
+          id: string
+          product_id: string
+          system_quantity: number
+          variant_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          count_id: string
+          counted: number
+          counted_at?: string
+          counted_by?: string | null
+          id?: string
+          product_id: string
+          system_quantity: number
+          variant_id?: string | null
+        }
+        Update: {
+          count_id?: string
+          counted?: number
+          counted_at?: string
+          counted_by?: string | null
+          id?: string
+          product_id?: string
+          system_quantity?: number
+          variant_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_count_lines_count_id_fkey"
+            columns: ["count_id"]
+            isOneToOne: false
+            referencedRelation: "stock_counts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_count_lines_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_count_lines_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_count_lines_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_counts: {
+        Row: {
+          category_id: string | null
+          finished_at: string | null
+          finished_by: string | null
+          id: string
+          location_id: string
+          started_at: string
+          started_by: string | null
+          status: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          category_id?: string | null
+          finished_at?: string | null
+          finished_by?: string | null
+          id?: string
+          location_id: string
+          started_at?: string
+          started_by?: string | null
+          status?: string
+          title: string
+        }
+        Update: {
+          category_id?: string | null
+          finished_at?: string | null
+          finished_by?: string | null
+          id?: string
+          location_id?: string
+          started_at?: string
+          started_by?: string | null
+          status?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_counts_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_counts_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "stock_locations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       stock_locations: {
         Row: {
           address: string | null
@@ -2092,6 +2595,7 @@ export type Database = {
       }
       stock_movements: {
         Row: {
+          cause: string | null
           created_at: string
           id: string
           location_id: string | null
@@ -2106,6 +2610,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          cause?: string | null
           created_at?: string
           id?: string
           location_id?: string | null
@@ -2119,6 +2624,7 @@ export type Database = {
           variant_id?: string | null
         }
         Update: {
+          cause?: string | null
           created_at?: string
           id?: string
           location_id?: string | null
@@ -2158,6 +2664,112 @@ export type Database = {
             columns: ["variant_id"]
             isOneToOne: false
             referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_transfer_lines: {
+        Row: {
+          arrived_quantity: number | null
+          id: string
+          product_id: string
+          quantity: number
+          transfer_id: string
+          variant_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          arrived_quantity?: number | null
+          id?: string
+          product_id: string
+          quantity: number
+          transfer_id: string
+          variant_id?: string | null
+        }
+        Update: {
+          arrived_quantity?: number | null
+          id?: string
+          product_id?: string
+          quantity?: number
+          transfer_id?: string
+          variant_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_transfer_lines_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_transfer_lines_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_transfer_lines_transfer_id_fkey"
+            columns: ["transfer_id"]
+            isOneToOne: false
+            referencedRelation: "stock_transfers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_transfer_lines_variant_id_fkey"
+            columns: ["variant_id"]
+            isOneToOne: false
+            referencedRelation: "product_variants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      stock_transfers: {
+        Row: {
+          closed_at: string | null
+          closed_by: string | null
+          from_location_id: string
+          id: string
+          sent_at: string
+          sent_by: string | null
+          status: string
+          to_location_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          closed_at?: string | null
+          closed_by?: string | null
+          from_location_id: string
+          id?: string
+          sent_at?: string
+          sent_by?: string | null
+          status?: string
+          to_location_id: string
+        }
+        Update: {
+          closed_at?: string | null
+          closed_by?: string | null
+          from_location_id?: string
+          id?: string
+          sent_at?: string
+          sent_by?: string | null
+          status?: string
+          to_location_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stock_transfers_from_location_id_fkey"
+            columns: ["from_location_id"]
+            isOneToOne: false
+            referencedRelation: "stock_locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "stock_transfers_to_location_id_fkey"
+            columns: ["to_location_id"]
+            isOneToOne: false
+            referencedRelation: "stock_locations"
             referencedColumns: ["id"]
           },
         ]
@@ -2326,6 +2938,54 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_order_requests: {
+        Row: {
+          created_at: string
+          id: string
+          items: NonNullable<Json>
+          kind: string
+          order_id: string | null
+          ref: string
+          status: string
+          subtotal: number
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          items: NonNullable<Json>
+          kind: string
+          order_id?: string | null
+          ref: string
+          status?: string
+          subtotal?: number
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          items?: NonNullable<Json>
+          kind?: string
+          order_id?: string | null
+          ref?: string
+          status?: string
+          subtotal?: number
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "whatsapp_order_requests_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       wishlist_items: {
         Row: {
           created_at: string
@@ -2441,6 +3101,21 @@ export type Database = {
         Returns: undefined
       }
       approve_order_payment: { Args: { order_id: string }; Returns: undefined }
+      calendar_occurrences: {
+        Args: {
+          e: Omit<
+            Database["public"]["Tables"]["calendar_events"]["Row"],
+            Database["public"]["Tables"]["calendar_events"]["ComputedFields"]
+          >
+          p_from: string
+          p_to: string
+        }
+        Returns: string[]
+      }
+      calendar_set_done: {
+        Args: { p_date: string; p_done: boolean; p_event_id: string }
+        Returns: undefined
+      }
       campaign_price: {
         Args: { p_discount: number; p_mode: string; p_price: number }
         Returns: number
@@ -2462,6 +3137,22 @@ export type Database = {
         }
         Returns: Json
       }
+      cancel_pos_discount: { Args: { p_id: string }; Returns: undefined }
+      cancel_stock_count: { Args: { p_count_id: string }; Returns: undefined }
+      cancel_stock_move: { Args: { p_transfer_id: string }; Returns: undefined }
+      change_stock: {
+        Args: {
+          p_cause: string
+          p_change?: number
+          p_counted?: number
+          p_location_id: string
+          p_note?: string
+          p_product_id: string
+          p_variant_id?: string
+        }
+        Returns: number
+      }
+      check_stock_team: { Args: { p_location_id: string }; Returns: undefined }
       claim_campaign_recipients: {
         Args: { p_campaign_id: string; p_limit: number }
         Returns: {
@@ -2490,6 +3181,37 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      close_pos_day: {
+        Args: {
+          p_cash_left?: number
+          p_cash_out: number
+          p_counted_cash: number
+          p_location: string
+          p_note?: string
+          p_opening_cash: number
+        }
+        Returns: {
+          cash_left: number
+          cash_out: number
+          closed_at: string
+          closed_by: string
+          counted_cash: number
+          difference: number
+          expected_cash: number
+          id: string
+          location_id: string
+          note: string | null
+          opening_cash: number
+          period_start: string
+          summary: NonNullable<Json>
+        }
+        SetofOptions: {
+          from: "*"
+          to: "pos_day_closings"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       complete_pos_sale: {
         Args: {
           p_initial_payment?: number
@@ -2505,12 +3227,25 @@ export type Database = {
           receipt_id: string
         }[]
       }
+      count_stock_line: {
+        Args: {
+          p_count_id: string
+          p_counted?: number
+          p_product_id: string
+          p_variant_id?: string
+        }
+        Returns: undefined
+      }
       create_guest_order: {
         Args: { p_items: Json; p_order: Json }
         Returns: {
           id: string
           order_number: number
         }[]
+      }
+      decide_pos_discount: {
+        Args: { p_approve: boolean; p_id: string }
+        Returns: undefined
       }
       default_location_id: { Args: Record<PropertyKey, never>; Returns: string }
       delete_my_account: {
@@ -2526,6 +3261,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      finish_stock_count: { Args: { p_count_id: string }; Returns: number }
       generate_voucher_code: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -2548,16 +3284,19 @@ export type Database = {
           images: string[] | null
           is_active: boolean
           is_online: boolean
+          key_features: string[]
           low_stock_threshold: number
           name: string
           price: number
           sku: string | null
           slug: string
           stock_quantity: number
+          supplier_id: string | null
           supplier_invoice: string | null
           tax_enabled: boolean
           updated_at: string
           variant_attributes: NonNullable<Json>
+          whats_included: string[]
         }[]
         SetofOptions: {
           from: "*"
@@ -2565,6 +3304,38 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      get_admin_variants_with_costs: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          attributes: Json | null
+          barcode: string | null
+          compare_at_price: number | null
+          cost_price: number | null
+          created_at: string
+          description: string | null
+          id: string
+          image_url: string | null
+          is_active: boolean
+          price_override: number | null
+          product_id: string
+          sku: string | null
+          stock_quantity: number
+          updated_at: string
+          variant_name: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "product_variants"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      get_bestseller_ids: {
+        Args: { p_days?: number; p_limit?: number }
+        Returns: {
+          product_id: string
+        }[]
       }
       get_campaign_catalogue: { Args: { p_token: string }; Returns: Json }
       get_product_variants: {
@@ -2624,6 +3395,11 @@ export type Database = {
         }
         Returns: boolean
       }
+      log_whatsapp_order_request: {
+        Args: { p_items: Json; p_kind: string; p_ref: string }
+        Returns: undefined
+      }
+      my_discount_limit: { Args: Record<PropertyKey, never>; Returns: number }
       my_newsletter_status: {
         Args: Record<PropertyKey, never>
         Returns: boolean
@@ -2650,6 +3426,34 @@ export type Database = {
           total: number
         }[]
       }
+      pos_day_summary: { Args: { p_location: string }; Returns: Json }
+      pos_item_list: { Args: { p_items: Json }; Returns: Json }
+      put_stock: {
+        Args: {
+          p_cause?: string
+          p_change: number
+          p_location_id: string
+          p_product_id: string
+          p_reason: string
+          p_type: Database["public"]["Enums"]["stock_movement_type"]
+          p_variant_id: string
+        }
+        Returns: undefined
+      }
+      receive_delivery: {
+        Args: {
+          p_close?: boolean
+          p_lines: Json
+          p_location_id: string
+          p_order_id: string
+        }
+        Returns: Database["public"]["Enums"]["po_status"]
+      }
+      receive_stock_move: {
+        Args: { p_lines?: Json; p_lost?: boolean; p_transfer_id: string }
+        Returns: undefined
+      }
+      recount_stock: { Args: { p_product_id?: string }; Returns: undefined }
       redeem_voucher: {
         Args: { p_amount: number; p_order_id: string; p_voucher_code: string }
         Returns: string
@@ -2668,13 +3472,147 @@ export type Database = {
         }
         Returns: string
       }
+      request_pos_discount: {
+        Args: {
+          p_items: Json
+          p_location: string
+          p_net: number
+          p_reason?: string
+        }
+        Returns: string
+      }
       restore_order_stock: {
         Args: { p_order_id: string; p_reason: string }
         Returns: number
       }
+      save_purchase_order: {
+        Args: {
+          p_expected_delivery?: string
+          p_items: Json
+          p_notes?: string
+          p_order_id?: string
+          p_supplier_id: string
+          p_vat?: boolean
+        }
+        Returns: string
+      }
+      send_stock: {
+        Args: {
+          p_arrived?: boolean
+          p_from: string
+          p_items: Json
+          p_to: string
+        }
+        Returns: string
+      }
       set_order_source: {
         Args: { p_order_id: string; p_referrer?: string; p_source: string }
         Returns: number
+      }
+      staff_access_text: {
+        Args: {
+          p_location: string
+          p_roles: Database["public"]["Enums"]["app_role"][]
+        }
+        Returns: string
+      }
+      staff_add: {
+        Args: {
+          p_email: string
+          p_location?: string
+          p_roles: Database["public"]["Enums"]["app_role"][]
+        }
+        Returns: string
+      }
+      staff_apply: {
+        Args: {
+          p_location: string
+          p_roles: Database["public"]["Enums"]["app_role"][]
+          p_user: string
+        }
+        Returns: undefined
+      }
+      staff_cancel_invite: { Args: { p_email: string }; Returns: undefined }
+      staff_check_choice: {
+        Args: {
+          p_location: string
+          p_roles: Database["public"]["Enums"]["app_role"][]
+        }
+        Returns: undefined
+      }
+      staff_log: {
+        Args: {
+          p_action: string
+          p_by: string
+          p_detail: string
+          p_email: string
+          p_user: string
+        }
+        Returns: undefined
+      }
+      staff_remove: { Args: { p_user: string }; Returns: undefined }
+      staff_require_admin: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      staff_role_label: {
+        Args: { p_roles: Database["public"]["Enums"]["app_role"][] }
+        Returns: string
+      }
+      staff_set_discount_limit: {
+        Args: { p_email: string; p_max: number }
+        Returns: undefined
+      }
+      staff_set_paused: {
+        Args: { p_paused: boolean; p_user: string }
+        Returns: undefined
+      }
+      staff_team: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          email: string
+          full_name: string
+          last_seen: string
+          location_id: string
+          phone: string
+          roles: Database["public"]["Enums"]["app_role"][]
+          since: string
+          state: string
+          user_id: string
+        }[]
+      }
+      staff_update: {
+        Args: {
+          p_location: string
+          p_name: string
+          p_phone: string
+          p_roles: Database["public"]["Enums"]["app_role"][]
+          p_user: string
+        }
+        Returns: undefined
+      }
+      start_stock_count: {
+        Args: { p_category_id?: string; p_location_id: string }
+        Returns: string
+      }
+      studio_post_results: {
+        Args: { p_ids: string[] }
+        Returns: {
+          post_id: string
+          sold_after: number
+          sold_before: number
+        }[]
+      }
+      studio_product_activity: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          created_at: string
+          last_post: string
+          planned: boolean
+          product_id: string
+          restocked_at: string
+          slow: boolean
+        }[]
       }
       terminate_active_session: { Args: { _id: string }; Returns: undefined }
       transfer_stock: {
