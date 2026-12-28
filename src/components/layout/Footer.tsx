@@ -1,9 +1,10 @@
 import { Link } from "react-router-dom";
 import { Instagram, Facebook } from "lucide-react";
 import logo from "@/assets/logo-dreamnest-on-dark.png";
+import { BUILT_IN } from "@/lib/websiteTexts";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { useAuth } from "@/contexts/AuthContext";
-import { DEFAULT_SHOP_ADDRESS } from "@/lib/storeAddress";
+import { useShopDetails } from "@/hooks/useShopDetails";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { WhatsAppGlyph } from "@/components/product/WhatsAppActions";
@@ -28,12 +29,13 @@ function FooterNewsletter({ title }: { title?: string }) {
     else toast.success("Welcome to the inner circle.");
     form.reset();
   };
-  const joinWhatsApp = whatsappChatUrl("Hello DreamNest! Please add me to your WhatsApp list for new arrivals and offers.");
+  const { whatsapp } = useShopDetails();
+  const joinWhatsApp = whatsappChatUrl(whatsapp, "Hello DreamNest! Please add me to your WhatsApp list for new arrivals and offers.");
 
   return (
     <div className="max-w-xs space-y-3">
       <div>
-        <p className="font-serif text-base">{title ?? "Stay in the Loop"}</p>
+        <p className="font-serif text-base">{title ?? BUILT_IN.newsletter_title}</p>
         <p className="text-xs text-primary-foreground/60">New arrivals and private offers.</p>
       </div>
       <form onSubmit={subscribe} className="flex">
@@ -67,6 +69,7 @@ function FooterNewsletter({ title }: { title?: string }) {
 
 export function Footer() {
   const { content: c } = useWebsiteContent();
+  const shop = useShopDetails();
   const { user } = useAuth();
   const accountHref = user ? "/account" : "/auth/login";
 
@@ -104,9 +107,9 @@ export function Footer() {
           <div className="space-y-4">
             <h4 className="font-serif text-lg">Get in Touch</h4>
             <div className="flex flex-col gap-2 font-brand text-sm text-primary-foreground/70">
-              <span>{c.contact_address || DEFAULT_SHOP_ADDRESS}</span>
-              <span>{c.contact_phone ?? "+250 788 000 000"}</span>
-              <span>{c.contact_email ?? "sales@dreamnestrw.com"}</span>
+              <span>{shop.address}</span>
+              <span>{shop.phone}</span>
+              <span>{shop.email}</span>
             </div>
             {(c.social_instagram || c.social_tiktok || c.social_facebook) && (
               <div className="flex items-center gap-3 pt-2">

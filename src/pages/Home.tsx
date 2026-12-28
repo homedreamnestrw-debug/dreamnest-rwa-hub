@@ -13,15 +13,16 @@ import igKids from "@/assets/showroom/ig-kids.jpg";
 import igTray from "@/assets/showroom/ig-tray.jpg";
 import igCream from "@/assets/showroom/ig-cream.jpg";
 import igBasket from "@/assets/showroom/ig-basket.jpg";
+import { BUILT_IN } from "@/lib/websiteTexts";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { SEO } from "@/components/SEO";
-import { DEFAULT_SHOP_ADDRESS, mapsSearchUrl } from "@/lib/storeAddress";
+import { mapsSearchUrl } from "@/lib/storeAddress";
 import { visibleImages } from "@/lib/utils";
 import { ProductCard, ProductCardSkeleton, productPriceRange, type ProductCardData } from "@/components/product/ProductCard";
 import { WhatsAppGlyph, WhatsAppOrderLink } from "@/components/product/WhatsAppActions";
 import { whatsappChatUrl } from "@/lib/whatsapp";
-import { WHATSAPP_NUMBER } from "@/components/layout/WhatsAppButton";
+import { useShopDetails } from "@/hooks/useShopDetails";
 import { formatPriceRange } from "@/lib/priceRange";
 import { DEFAULT_INSTAGRAM_URL } from "@/components/VisitShopContent";
 
@@ -78,6 +79,7 @@ function heroTitleLines(raw: string): { text: string; accent: boolean }[] {
 
 export default function Home() {
   const { content: c, isLoading: contentLoading } = useWebsiteContent();
+  const shop = useShopDetails();
   const { shopEnabled, vouchersEnabled } = useShopEnabled();
   const instagramUrl = c.social_instagram || DEFAULT_INSTAGRAM_URL;
   const instagramHandle = "@" + (instagramUrl.replace(/\/+$/, "").split("/").pop() || "dreamnest_rw");
@@ -134,7 +136,7 @@ export default function Home() {
     },
   });
 
-  const titleLines = heroTitleLines(c.hero_title ?? "Sleep, *beautifully.*");
+  const titleLines = heroTitleLines(c.hero_title ?? BUILT_IN.hero_title);
 
   return (
     <PublicLayout>
@@ -150,9 +152,9 @@ export default function Home() {
           description: "Bedding and home decor store in Kigali, Rwanda, offering 100% cotton bedsheets and towels, duvet sets, memory foam pillows, throws, cushions and storage boxes for homes, hotels, apartments and Airbnbs. Same-day delivery in Kigali and delivery upcountry by arrangement.",
           url: "https://www.dreamnestrw.com",
           image: "https://www.dreamnestrw.com/og-image.jpg",
-          telephone: c.contact_phone || `+${WHATSAPP_NUMBER}`,
+          telephone: shop.phone,
           sameAs: [instagramUrl],
-          address: { "@type": "PostalAddress", streetAddress: c.contact_address || DEFAULT_SHOP_ADDRESS, addressLocality: "Kigali", addressCountry: "RW" },
+          address: { "@type": "PostalAddress", streetAddress: shop.address, addressLocality: "Kigali", addressCountry: "RW" },
         }}
       />
 
@@ -171,7 +173,7 @@ export default function Home() {
           <div
             className={`mx-auto w-full max-w-xl px-6 py-12 md:px-12 lg:px-16 ${contentLoading ? "invisible" : "animate-fade-in"}`}
           >
-            <p className={`${EYEBROW} ${GOLD}`}>{c.hero_subtitle ?? "Beddings · Literie · Home Décor"}</p>
+            <p className={`${EYEBROW} ${GOLD}`}>{c.hero_subtitle ?? BUILT_IN.hero_subtitle}</p>
             <h1 className="mt-5 font-serif text-5xl leading-[1.02] text-foreground sm:text-6xl lg:text-7xl">
               {titleLines.map((line, i) => (
                 <span key={i} className={line.accent ? `block italic ${GOLD}` : "block"}>
@@ -180,8 +182,7 @@ export default function Home() {
               ))}
             </h1>
             <p className="mt-6 max-w-md text-base font-light leading-relaxed text-foreground/75 sm:text-lg">
-              {c.hero_description ??
-                "Premium bedding and home décor, chosen for Kigali homes. Visit our showroom or order from your sofa."}
+              {c.hero_description ?? BUILT_IN.hero_description}
             </p>
             <div className="mt-9 flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:gap-8">
               {shopEnabled ? (
@@ -192,7 +193,7 @@ export default function Home() {
                 <Link to="/about" className={`${BTN} bg-primary text-primary-foreground hover:bg-primary/90`}>Our story</Link>
               )}
               <a
-                href={whatsappChatUrl("Hello DreamNest! I'd like some help choosing.")}
+                href={whatsappChatUrl(shop.whatsapp, "Hello DreamNest! I'd like some help choosing.")}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 text-sm text-foreground/85 hover:text-foreground"
@@ -213,14 +214,14 @@ export default function Home() {
             {
               icon: MapPin,
               title: "Visit the showroom",
-              text: c.contact_address || DEFAULT_SHOP_ADDRESS,
-              link: { href: mapsSearchUrl(c.contact_address || DEFAULT_SHOP_ADDRESS), label: "Get directions" },
+              text: shop.address,
+              link: { href: mapsSearchUrl(shop.address), label: "Get directions" },
             },
             {
               icon: MessageCircle,
               title: "Help choosing",
               text: "Tell us your bed size and style. We'll suggest the right set on WhatsApp.",
-              link: { href: whatsappChatUrl("Hello DreamNest! Could you help me choose? My bed size is: "), label: "Chat with us" },
+              link: { href: whatsappChatUrl(shop.whatsapp, "Hello DreamNest! Could you help me choose? My bed size is: "), label: "Chat with us" },
             },
           ].map(({ icon: Icon, title, text, link }) => (
             <div key={title} className="flex gap-4 py-6 md:px-8 md:first:pl-0 md:last:pr-0">

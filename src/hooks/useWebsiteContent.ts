@@ -19,8 +19,9 @@ export function useWebsiteContent() {
       const { data, error } = await supabase.rpc("get_public_website_content");
       if (error) throw error;
       const map: Record<string, string> = {};
+      // A text cleared in Settings goes back to the built-in wording instead of leaving a gap.
       for (const row of data ?? []) {
-        map[row.content_key] = row.content_value;
+        if (row.content_value?.trim()) map[row.content_key] = row.content_value;
       }
       try {
         localStorage.setItem(CACHE_KEY, JSON.stringify(map));

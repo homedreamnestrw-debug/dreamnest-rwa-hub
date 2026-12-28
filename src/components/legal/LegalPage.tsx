@@ -1,3 +1,4 @@
+import { useShopDetails } from "@/hooks/useShopDetails";
 import { useEffect, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import { PublicLayout } from "@/components/layout/PublicLayout";
@@ -67,24 +68,21 @@ export function CustomLegalPage({ title, body, seoTitle, seoDescription, canonic
   );
 }
 
-export const LEGAL_CONTACT = {
-  company: "DreamNest Ltd",
-  address: "Kigali City Tower, KN 81 St, Kigali, Rwanda",
-  phone: "+250 788 742 122",
-  phoneHref: "tel:+250788742122",
-  whatsappHref: "https://wa.me/250788742122",
-  email: "sales@dreamnestrw.com",
-};
+const LEGAL_NAME = "DreamNest Ltd";
 
 export function LegalContactBlock() {
+  const shop = useShopDetails();
   return (
     <ul>
-      <li>{LEGAL_CONTACT.company}, {LEGAL_CONTACT.address}</li>
+      <li>{LEGAL_NAME}, {shop.address}</li>
       <li>
-        Email: <a href={`mailto:${LEGAL_CONTACT.email}`}>{LEGAL_CONTACT.email}</a>
+        Email: <a href={`mailto:${shop.email}`}>{shop.email}</a>
       </li>
       <li>
-        Phone / WhatsApp: <a href={LEGAL_CONTACT.phoneHref}>{LEGAL_CONTACT.phone}</a>
+        Phone: <a href={shop.phoneHref}>{shop.phone}</a>
+      </li>
+      <li>
+        WhatsApp: <a href={`https://wa.me/${shop.whatsapp}`}>{shop.whatsappPretty}</a>
       </li>
     </ul>
   );

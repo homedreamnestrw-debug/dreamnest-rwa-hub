@@ -1,5 +1,4 @@
 import { supabase } from "@/integrations/supabase/client";
-import { WHATSAPP_NUMBER } from "@/components/layout/WhatsAppButton";
 
 export const SITE_URL = "https://dreamnestrw.com";
 
@@ -43,8 +42,9 @@ export function buildOrderMessage(lines: WhatsAppLine[], ref: string, kind: What
   return parts.join("\n");
 }
 
-export const whatsappChatUrl = (text: string) =>
-  `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+/** `number` is the shop's WhatsApp, from useShopDetails(). */
+export const whatsappChatUrl = (number: string, text: string) =>
+  `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
 
 /** Share to any WhatsApp contact (no fixed number). */
 export const whatsappShareUrl = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`;
@@ -53,9 +53,9 @@ export const whatsappShareUrl = (text: string) => `https://wa.me/?text=${encodeU
  * Prepare a WhatsApp order: returns the chat URL right away (so the link can open
  * without popup blockers) and saves the request for the Admin list in the background.
  */
-export function startWhatsAppOrder(lines: WhatsAppLine[], kind: WhatsAppRequestKind): string {
+export function startWhatsAppOrder(number: string, lines: WhatsAppLine[], kind: WhatsAppRequestKind): string {
   const ref = makeOrderRef();
-  const url = whatsappChatUrl(buildOrderMessage(lines, ref, kind));
+  const url = whatsappChatUrl(number, buildOrderMessage(lines, ref, kind));
   (supabase.rpc as any)("log_whatsapp_order_request", {
     p_ref: ref,
     p_kind: kind,
