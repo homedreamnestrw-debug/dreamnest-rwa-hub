@@ -42,15 +42,20 @@ export function CreditPaymentDialog({ debtor, onClose, onSaved }: { debtor: Debt
     } catch (e) {
       const { code, message } = e as { code?: string; message?: string };
       setUnsure(!code);
-      setError(code && message ? `Not saved. ${message}` : "The answer did not arrive. Check the connection and press Try again. The payment is never saved twice.");
+      setError(code && message ? `Not saved. ${message}` : "The answer did not arrive. Check the connection and press Try again, which never saves it twice. If you close this, look at the customer's last payment before you enter it again.");
     } finally {
       setSaving(false);
     }
   };
 
+  const close = () => {
+    // Shows the payment on the page if it was saved after all, so nobody enters it a second time.
+    if (unsure && !saved) onSaved();
+    onClose();
+  };
   const number = whatsAppNumber(debtor.phone);
   return (
-    <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
+    <Dialog open onOpenChange={(open) => { if (!open && !saving) close(); }}>
       <DialogContent className="max-h-[92vh] max-w-md overflow-y-auto">
         {saved ? (
           <>
@@ -117,7 +122,7 @@ export function CreditPaymentDialog({ debtor, onClose, onSaved }: { debtor: Debt
             )}
             {error && <p role="alert" className="rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm">{error}</p>}
             <DialogFooter className="gap-2 sm:gap-0">
-              <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Close</Button>
+              <Button type="button" variant="outline" onClick={close} disabled={saving}>Close</Button>
               <Button type="submit" disabled={saving || !method || paid <= 0 || tooMuch || twoDrawers}>{saving ? "Saving…" : unsure ? "Try again" : "Save payment"}</Button>
             </DialogFooter>
           </form>
