@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 /** How far an online order is. Shown in the admin and in the customer's account. */
 export function OrderSteps({ status, confirmed, pickup }: { status: string; confirmed: boolean; pickup: boolean }) {
   const names = pickup ? ["Ordered", "Confirmed", "Picked up"] : ["Ordered", "Confirmed", "Sent", "Delivered"];
-  const done = status === "delivered" ? names.length : status === "shipped" ? 3 : confirmed ? 2 : 1;
+  const done = status === "delivered" ? names.length : status === "shipped" && !pickup ? 3 : confirmed || status === "shipped" ? 2 : 1;
   return (
     <ol className="grid auto-cols-fr grid-flow-col gap-1.5" aria-label="Order steps">
       {names.map((name, i) => (

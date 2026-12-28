@@ -72,10 +72,11 @@ function ReceiveDialog({ order, onClose, onChanged }: AskProps) {
   // The same number for every try, so a payment that was saved while the answer got lost is not saved twice.
   const batch = useRef(crypto.randomUUID());
   const amount = formatRWF(stillOwed(order));
-  const unpaid = async () => {
+  const unpaid = async (email: boolean) => {
     try {
       await moveOrder(order, order.status, "delivered");
       toast.success(`Order #${order.order_number} is delivered. ${amount} is now on the Credit page.`);
+      void tell(order.id, "delivered", { email });
     } catch (e) {
       toast.error(reasonOf(e));
     }
@@ -91,6 +92,7 @@ function ReceiveDialog({ order, onClose, onChanged }: AskProps) {
         onClose();
         onChanged();
       }}>
+      {(email) => <>
       <div className="space-y-2">
         <p className="text-sm font-medium">Paid with</p>
         <div className="flex flex-wrap gap-2">{CREDIT_METHODS.map((m) => <ChipButton key={m} on={method === m} onClick={() => setMethod(m)}>{methodLabel(m)}</ChipButton>)}</div>
@@ -103,8 +105,9 @@ function ReceiveDialog({ order, onClose, onChanged }: AskProps) {
         </div>
       )}
       {isAdmin && order.status !== "delivered" && (
-        <button type="button" className="justify-self-start text-sm underline underline-offset-4" onClick={() => void unpaid()}>Delivered, but the customer pays later</button>
+        <button type="button" className="justify-self-start text-sm underline underline-offset-4" onClick={() => void unpaid(email)}>Delivered, but the customer pays later</button>
       )}
+      </>}
     </Ask>
   );
 }

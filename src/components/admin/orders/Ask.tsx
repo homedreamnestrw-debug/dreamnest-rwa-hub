@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 
 /** A question with one answer that is saved. It stays open when saving fails. With `mails`, the customer gets an email unless that is ticked off. */
 export function Ask({ title, detail, button, destructive, disabled, mails, children, onSave, onClose }: {
-  title: string; detail: ReactNode; button: string; destructive?: boolean; disabled?: boolean; mails?: boolean; children?: ReactNode;
+  title: string; detail: ReactNode; button: string; destructive?: boolean; disabled?: boolean; mails?: boolean; children?: ReactNode | ((email: boolean) => ReactNode);
   onSave: (email: boolean) => Promise<void>; onClose: () => void;
 }) {
   const [email, setEmail] = useState(true);
@@ -26,7 +26,7 @@ export function Ask({ title, detail, button, destructive, disabled, mails, child
       <DialogContent className="max-h-[92vh] max-w-md overflow-y-auto">
         <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (!disabled && !saving) void save(); }}>
           <DialogHeader><DialogTitle>{title}</DialogTitle><DialogDescription>{detail}</DialogDescription></DialogHeader>
-          {children}
+          {typeof children === "function" ? children(!!mails && email) : children}
           {mails && (
             <label className="flex items-center gap-2 text-sm"><Checkbox checked={email} onCheckedChange={(on) => setEmail(on === true)} /> Email the customer about it</label>
           )}
