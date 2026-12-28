@@ -25,7 +25,7 @@ export function ProtectedRoute({ children, requiredRole }: ProtectedRouteProps) 
   if (requiredRole === "stock_or_admin" && !canManageStock) return <Navigate to="/" replace />;
 
   // A stock manager who follows a link to a sales page goes to their own start page.
-  if (requiredRole === "sales" && !canSell) return <Navigate to={canManageStock ? "/admin/stock" : "/"} replace />;
+  if (requiredRole === "sales" && !canSell) return <Navigate to={canManageStock ? "/admin/home" : "/"} replace />;
 
   return <>{children}</>;
 }

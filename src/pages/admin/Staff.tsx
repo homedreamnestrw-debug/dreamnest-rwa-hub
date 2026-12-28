@@ -6,6 +6,10 @@ import { toast } from "sonner";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { AskDaysOff, DaysOffList, DaysOffRequests, useDaysOff } from "@/components/admin/DaysOff";
+import { kigaliToday } from "@/components/admin/calendar/agenda";
+import { StaffResults } from "@/components/admin/StaffResults";
+import { plural } from "@/components/admin/WorkList";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -17,6 +21,7 @@ import {
   addMember, cancelInvite, initials, inviteMessage, jobOf, JOBS, JOB_KEYS, loadStaffHistory, loadTeam, memberName, removeMember, setPaused, sortTeam, updateMember,
   type JobKey, type TeamMember,
 } from "@/lib/staffTeam";
+import { daysInYear } from "@/lib/daysOff";
 import { loadLimits, saveLimit } from "@/lib/discountLimit";
 import { cn } from "@/lib/utils";
 
@@ -168,6 +173,22 @@ function InviteActions({ email }: { email: string }) {
   );
 }
 
+function PersonDaysOff({ user, name }: { user: string; name: string }) {
+  const { data, isError } = useDaysOff();
+  if (isError) return null; // before the database update
+  const rows = data?.filter((d) => d.user_id === user) ?? [];
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h3 className="text-sm font-medium text-muted-foreground">Days off</h3>
+        <AskDaysOff approved person={{ id: user, name }} />
+      </div>
+      <DaysOffList rows={rows} asAdmin empty="Nothing planned." />
+      <p className="text-xs text-muted-foreground">{plural(daysInYear(rows, kigaliToday().slice(0, 4)), "day")} off this year, weekends included</p>
+    </div>
+  );
+}
+
 type Ask = { kind: "remove" | "pause" | "cancel"; member: TeamMember };
 
 function PersonDetails({ member, isMe, branch, limit, onEdit, onAsk }: {
@@ -230,6 +251,9 @@ function PersonDetails({ member, isMe, branch, limit, onEdit, onAsk }: {
           </ul>
         </div>
       )}
+
+      {onTeam && <StaffResults user={member.user_id!} />}
+      {member.state === "active" && <PersonDaysOff user={member.user_id!} name={memberName(member)} />}
 
       {!isMe && (
         <div className="flex gap-2">
@@ -308,6 +332,8 @@ export default function Staff() {
         <Button variant="outline" onClick={() => setDialog("history")}><History className="mr-2 h-4 w-4" />History</Button>
         <Button onClick={() => { setInvited(null); setDialog("add"); }}><UserPlus className="mr-2 h-4 w-4" />Add a person</Button>
       </div>
+
+      <DaysOffRequests />
 
       {error ? (
         <div className="rounded-xl border bg-card p-6 text-sm">{(error as Error).message}</div>

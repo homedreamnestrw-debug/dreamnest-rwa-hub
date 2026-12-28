@@ -20,6 +20,7 @@ import {
   Megaphone,
   MessageCircle,
   Star,
+  Home,
 } from "lucide-react";
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -40,8 +41,8 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
-/** "sales" pages hold orders and customers, which someone who is only a stock manager cannot open. */
-type Visibility = "admin" | "sales" | "both" | "stockPlus";
+/** "team" is for everyone but admins, who have the Dashboard. "sales" pages hold orders and customers, which someone who is only a stock manager cannot open. */
+type Visibility = "admin" | "sales" | "both" | "stockPlus" | "team";
 
 type NavItem = {
   title: string;
@@ -51,6 +52,7 @@ type NavItem = {
 };
 
 const homeItems: NavItem[] = [
+  { title: "Home", url: "/admin/home", icon: Home, visibility: "team" },
   { title: "Dashboard", url: "/admin/dashboard", icon: LayoutDashboard, visibility: "admin" },
 ];
 
@@ -140,6 +142,7 @@ export function AdminSidebar({ calendarOverdueCount = 0 }: AdminSidebarProps) {
   const filterItems = (items: NavItem[]) =>
     items.filter((item) => {
       if (item.visibility === "admin") return isAdmin;
+      if (item.visibility === "team") return !isAdmin;
       if (item.visibility === "sales") return canSell;
       if (item.visibility === "stockPlus") return canManageStock;
       return true;
@@ -171,7 +174,7 @@ export function AdminSidebar({ calendarOverdueCount = 0 }: AdminSidebarProps) {
                           >
                             {count > 99 ? "99+" : count}
                           </span>
-                        ) : (
+                        ) : item.visibility !== "team" && (
                           <VisibilityTag visibility={item.visibility} />
                         )}
                       </>

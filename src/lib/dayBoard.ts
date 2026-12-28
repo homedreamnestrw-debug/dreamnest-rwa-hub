@@ -141,11 +141,14 @@ export async function loadMenuCounts(): Promise<Record<string, number>> {
     ["/admin/messages", supabase.from("contact_submissions").select("id", { count: "exact", head: true }).eq("is_read", false)],
     ["/admin/reviews", supabase.from("reviews").select("id", { count: "exact", head: true }).eq("is_approved", false)],
   ];
-  // Only an admin sees requests of others, and only an admin sees this page in the menu.
+  // Only an admin sees requests of others, and only an admin sees these two pages in the menu.
   const discounts = (supabase.from as any)("pos_discount_requests").select("id", { count: "exact", head: true })
     .eq("status", "pending").gte("created_at", waitingSince()) as PromiseLike<{ count: number | null }>;
-  const [waiting, ...counts] = await Promise.all([discounts, ...pages.map(([, query]) => query)]);
+  const daysOff = (supabase.from as any)("staff_days_off").select("id", { count: "exact", head: true })
+    .eq("status", "pending") as PromiseLike<{ count: number | null }>;
+  const [waiting, off, ...counts] = await Promise.all([discounts, daysOff, ...pages.map(([, query]) => query)]);
   const result = Object.fromEntries(pages.map(([url], i) => [url, counts[i].count ?? 0]));
   result["/admin/finance"] += waiting.count ?? 0;
+  result["/admin/staff"] = off.count ?? 0;
   return result;
 }
