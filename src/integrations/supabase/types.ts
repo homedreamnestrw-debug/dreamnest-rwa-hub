@@ -910,6 +910,25 @@ export type Database = {
           },
         ]
       }
+      expense_budgets: {
+        Row: {
+          amount: number
+          category: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          category: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          category?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       expenses: {
         Row: {
           amount: number
@@ -920,6 +939,8 @@ export type Database = {
           expense_date: string
           id: string
           location_id: string | null
+          paid_to: string | null
+          payment_method: string | null
           receipt_drive_file_id: string | null
           receipt_url: string | null
           updated_at: string
@@ -934,6 +955,8 @@ export type Database = {
           expense_date?: string
           id?: string
           location_id?: string | null
+          paid_to?: string | null
+          payment_method?: string | null
           receipt_drive_file_id?: string | null
           receipt_url?: string | null
           updated_at?: string
@@ -947,6 +970,8 @@ export type Database = {
           expense_date?: string
           id?: string
           location_id?: string | null
+          paid_to?: string | null
+          payment_method?: string | null
           receipt_drive_file_id?: string | null
           receipt_url?: string | null
           updated_at?: string
