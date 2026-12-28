@@ -11,6 +11,7 @@ import { cn, visibleImages } from "@/lib/utils";
 import { buildStockGroups, filterGroups, groupSummary, loadStock, STATUS_LABELS, statusCount, STOCK_QUERY, type StockBranch, type StockGroup, type StockLine, type StockStatus } from "@/lib/stock";
 import { ChangeStockDialog } from "./ChangeStockDialog";
 import { MoveStockDialog } from "./MoveStockDialog";
+import { MovesOnTheWay } from "./MovesOnTheWay";
 import { ChipButton } from "./ChipButton";
 
 const TONE: Record<StockStatus, string> = {
@@ -71,14 +72,15 @@ export function StockList({ menu }: { menu?: ReactNode }) {
     id === main ? quantity(at[id] ?? 0) : <span className={cn("tabular-nums", !at[id] && "text-muted-foreground")}>{at[id] ?? 0}</span>;
   const elsewhere = (l: StockLine, all: StockBranch[]) =>
     all.filter((b) => b.id !== main && (l.at[b.id] ?? 0) > 0).map((b) => `${l.at[b.id]} in ${b.name}`).join(", ");
+  const onTheWay = (l: StockLine) => (l.moving > 0 ? `${l.moving} on the way` : "");
   const canBring = (l: StockLine) => l.status === "empty_main";
 
   const line = (l: StockLine, nested: boolean, g: StockGroup) => (
     <TableRow key={l.key} className={nested ? "bg-muted/30" : ""}>
       <TableCell className={nested ? "!pl-16" : ""}>
-        {nested ? <span>{l.option?.variant_name}</span> : (
+        {nested ? <span>{l.option?.variant_name}{l.moving > 0 && <span className="block text-xs text-muted-foreground">{onTheWay(l)}</span>}</span> : (
           <div className="flex items-center gap-3">{thumb(g)}
-            <span><span className="block font-medium">{g.product.name}</span>{l.option && <span className="text-xs text-muted-foreground">{l.option.variant_name}</span>}</span>
+            <span><span className="block font-medium">{g.product.name}</span>{(l.option || l.moving > 0) && <span className="text-xs text-muted-foreground">{[l.option?.variant_name, onTheWay(l)].filter(Boolean).join(" · ")}</span>}</span>
           </div>
         )}
       </TableCell>
@@ -117,6 +119,8 @@ export function StockList({ menu }: { menu?: ReactNode }) {
         )}
         {menu}
       </div>
+
+      {!!data.transfers?.length && <MovesOnTheWay transfers={data.transfers} branches={branches} />}
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
         <ChipButton on={statuses.size === 0} onClick={() => setStatuses(new Set())}>All {groups.length}</ChipButton>
@@ -186,7 +190,7 @@ export function StockList({ menu }: { menu?: ReactNode }) {
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium leading-snug">{g.product.name}</span>
                     <span className="block text-xs text-muted-foreground">
-                      {single ? [elsewhere(g.lines[0], branches), g.lines[0].sold30 ? `${g.lines[0].sold30} sold in 30 days` : ""].filter(Boolean).join(" · ") : groupSummary(g)}
+                      {single ? [elsewhere(g.lines[0], branches), onTheWay(g.lines[0]), g.lines[0].sold30 ? `${g.lines[0].sold30} sold in 30 days` : ""].filter(Boolean).join(" · ") : groupSummary(g)}
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">
@@ -208,7 +212,7 @@ export function StockList({ menu }: { menu?: ReactNode }) {
                           <button type="button" className="flex w-full items-center gap-3 py-2.5 pl-[4.25rem] pr-3 text-left" onClick={() => setChanging(l)}>
                             <span className="min-w-0 flex-1">
                               <span className="block text-sm">{l.option!.variant_name}</span>
-                              <span className="block text-xs text-muted-foreground">{[elsewhere(l, branches), l.sold30 ? `${l.sold30} sold in 30 days` : ""].filter(Boolean).join(" · ")}</span>
+                              <span className="block text-xs text-muted-foreground">{[elsewhere(l, branches), onTheWay(l), l.sold30 ? `${l.sold30} sold in 30 days` : ""].filter(Boolean).join(" · ")}</span>
                             </span>
                             <span className="font-semibold">{quantity(branch === "all" ? l.total : l.at[branch] ?? 0)}</span>
                             {tag(l.status)}
