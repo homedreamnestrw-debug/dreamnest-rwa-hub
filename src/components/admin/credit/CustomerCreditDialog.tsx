@@ -63,7 +63,7 @@ export function CustomerCreditDialog({ debtor, removed, followUps, names, ready,
     })),
     ...[...new Map(followUps.map((f) => [f.batch_id, f])).values()].map((f) => ({
       key: f.batch_id, at: f.created_at, node: (
-        <Line title={<span className="font-medium">{f.kind === "date" ? `New date agreed: ${dueDay(f.new_due!)}` : "Reminder on WhatsApp"}</span>}
+        <Line title={<span className="font-medium">{f.kind === "date" ? `New date agreed: ${dueDay(f.new_due!)}` : "Reminder opened in WhatsApp"}</span>}
           detail={`${when(f.created_at)}${by(f.created_by, "by")}`} amount="" />
       ),
     })),
