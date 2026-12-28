@@ -76,6 +76,7 @@ export default function Products() {
     return () => { active = false; };
   }, [branch]);
   const [loading, setLoading] = useState(true);
+  const [suppliers, setSuppliers] = useState<{ id: string; name: string }[]>([]);
   // The Dashboard opens this form with ?new=1.
   const [dialogOpen, setDialogOpen] = useState(() => new URLSearchParams(window.location.search).get("new") === "1");
   const [editing, setEditing] = useState<Product | null>(null);
@@ -223,6 +224,7 @@ export default function Products() {
     is_online: false,
     country_of_origin: "",
     supplier_invoice: "",
+    supplier_id: "",
     featured: false,
     images: [] as string[],
     hidden_images: [] as string[],
@@ -294,9 +296,12 @@ export default function Products() {
   };
 
   useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    if (canManageStock) void supabase.from("suppliers").select("id, name").order("name").then(({ data }) => setSuppliers(data ?? []));
+  }, [canManageStock]);
 
   const resetForm = () => {
-    setForm({ name: "", slug: "", description: "", description_fr: "", description_rw: "", price: 0, compare_at_price: null, cost_price: 0, sku: "", low_stock_threshold: 5, category_id: "", tax_enabled: true, is_active: true, is_online: false, country_of_origin: "", supplier_invoice: "", featured: false, images: [], hidden_images: [], ai_attributes: {}, key_features_text: "", whats_included_text: "" });
+    setForm({ name: "", slug: "", description: "", description_fr: "", description_rw: "", price: 0, compare_at_price: null, cost_price: 0, sku: "", low_stock_threshold: 5, category_id: "", tax_enabled: true, is_active: true, is_online: false, country_of_origin: "", supplier_invoice: "", supplier_id: "", featured: false, images: [], hidden_images: [], ai_attributes: {}, key_features_text: "", whats_included_text: "" });
     setLocationStock({});
     setLoadedStock({});
     setOptionsSchema({ ...DEFAULT_OPTIONS });
@@ -323,6 +328,7 @@ export default function Products() {
       is_online: (p as any).is_online ?? false,
       country_of_origin: (p as any).country_of_origin || "",
       supplier_invoice: (p as any).supplier_invoice || "",
+      supplier_id: (p as any).supplier_id || "",
       featured: p.featured,
       images: p.images || [],
       hidden_images: ((p as any).hidden_images ?? []) as string[],
@@ -431,6 +437,9 @@ export default function Products() {
         variant: "destructive",
       });
     }
+    // Sent only when changed, so that products can be saved before the database knows the column.
+    if (form.supplier_id === ((editing as any)?.supplier_id ?? "")) delete payload.supplier_id;
+    else payload.supplier_id = form.supplier_id || null;
     if (editing) { delete payload.is_active; delete payload.is_online; }
 
     let productId: string;
@@ -833,6 +842,18 @@ export default function Products() {
                   <SelectContent>{categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
+              {canManageStock && suppliers.length > 0 && (
+                <div>
+                  <Label>Supplier</Label>
+                  <Select value={form.supplier_id || "none"} onValueChange={(v) => setForm({ ...form, supplier_id: v === "none" ? "" : v })}>
+                    <SelectTrigger aria-label="Supplier"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No supplier yet</SelectItem>
+                      {suppliers.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div><Label>Country of origin</Label><Input value={form.country_of_origin} onChange={(e) => setForm({ ...form, country_of_origin: e.target.value })} placeholder="e.g. Turkey" /></div>
                 <div><Label>Supplier invoice #</Label><Input value={form.supplier_invoice} onChange={(e) => setForm({ ...form, supplier_invoice: e.target.value })} placeholder="e.g. INV-2026-014" /></div>

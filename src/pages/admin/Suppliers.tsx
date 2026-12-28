@@ -81,7 +81,12 @@ export default function Suppliers() {
 
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this supplier?")) return;
-    await supabase.from("suppliers").delete().eq("id", id);
+    const { error } = await supabase.from("suppliers").delete().eq("id", id);
+    if (error) {
+      const used = error.code === "23503"; // orders keep their supplier
+      toast({ title: "Supplier not deleted", description: used ? "There are orders from this supplier." : error.message, variant: "destructive" });
+      return;
+    }
     toast({ title: "Supplier deleted" });
     fetchData();
   };

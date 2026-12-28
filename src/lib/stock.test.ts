@@ -81,4 +81,14 @@ describe("import", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ quantity: 1, price: 120, cost: 40, branch: "Showroom" });
   });
+
+  it("lists a product or option without any stock row as zero", () => {
+    const rows = stockByPlace({
+      products: ["Sheets", "Towel"].map((id) => ({ ...product(id), price: 100, cost_price: 40, category_id: null })),
+      options: ["king", "grey"].map((id) => ({ id, product_id: "Sheets", variant_name: id, sku: null, price_override: null, cost_price: null })),
+      productStock: [{ product_id: "Towel", location_id: "closed", quantity: 50 }], optionStock: data.optionStock,
+      branches: [{ id: "closed", name: "Old", is_active: false }, { id: "shop", name: "Showroom", is_active: true }],
+    });
+    expect(rows.map((r) => [r.option?.id ?? r.product.id, r.quantity])).toEqual([["grey", 0], ["king", 1], ["Towel", 0]]);
+  });
 });

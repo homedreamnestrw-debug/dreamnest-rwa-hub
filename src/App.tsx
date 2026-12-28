@@ -40,7 +40,6 @@ import Stock from "./pages/admin/Stock";
 import Suppliers from "./pages/admin/Suppliers";
 import Invoices from "./pages/admin/Invoices";
 import Expenses from "./pages/admin/Expenses";
-import PurchaseOrders from "./pages/admin/PurchaseOrders";
 import Settings from "./pages/admin/Settings";
 import POS from "./pages/admin/POS";
 import Staff from "./pages/admin/Staff";
@@ -131,7 +130,7 @@ const App = () => (
               <Route path="dashboard" element={<ProtectedRoute requiredRole="admin"><Dashboard /></ProtectedRoute>} />
               <Route path="analytics" element={<ProtectedRoute requiredRole="admin"><Analytics /></ProtectedRoute>} />
               <Route path="suppliers" element={<ProtectedRoute requiredRole="stock_or_admin"><Suppliers /></ProtectedRoute>} />
-              <Route path="purchase-orders" element={<ProtectedRoute requiredRole="stock_or_admin"><PurchaseOrders /></ProtectedRoute>} />
+              <Route path="purchase-orders" element={<Navigate to="/admin/stock?tab=deliveries" replace />} />
 
               <Route path="expenses" element={<ProtectedRoute requiredRole="admin"><Expenses /></ProtectedRoute>} />
               <Route path="campaigns" element={<ProtectedRoute requiredRole="admin"><Campaigns /></ProtectedRoute>} />

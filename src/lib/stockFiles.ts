@@ -47,11 +47,18 @@ export function stockByPlace(d: {
     if (!product || branch === undefined) return [];
     return [{ product, option, branch, quantity, price: option?.price_override ?? product.price ?? 0, cost: option?.cost_price ?? product.cost_price ?? 0 }];
   };
+  // Something that never had stock in any open branch has no row, but it is sold out all the same.
+  const stocked = new Set<string>();
+  d.productStock.forEach((s) => { if (open.has(s.location_id)) stocked.add(s.product_id); });
+  d.optionStock.forEach((s) => { if (open.has(s.location_id)) stocked.add(s.variant_id); });
+  const [firstOpen] = open.keys();
   return [
     ...d.productStock.flatMap((s) => (withOptions.has(s.product_id) ? [] : line(products.get(s.product_id), null, s.location_id, s.quantity))),
     ...d.optionStock.flatMap((s) => {
       const option = options.get(s.variant_id);
       return option ? line(products.get(option.product_id), option, s.location_id, s.quantity) : [];
     }),
+    ...d.products.flatMap((p) => (withOptions.has(p.id) || stocked.has(p.id) ? [] : line(p, null, firstOpen, 0))),
+    ...d.options.flatMap((o) => (stocked.has(o.id) ? [] : line(products.get(o.product_id), o, firstOpen, 0))),
   ].sort((a, b) => a.product.name.localeCompare(b.product.name) || (a.option?.variant_name ?? "").localeCompare(b.option?.variant_name ?? "") || a.branch.localeCompare(b.branch));
 }

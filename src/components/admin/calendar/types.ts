@@ -78,7 +78,7 @@ export const PRIORITIES: { value: Priority; label: string }[] = [
 /** What an entry can be linked to by hand, and where that leads. */
 export const LINKS: Record<string, { label: string; to: string }> = {
   invoice: { label: "Invoice", to: "/admin/invoices" },
-  purchase_order: { label: "Purchase order", to: "/admin/purchase-orders" },
+  purchase_order: { label: "Purchase order", to: "/admin/stock?tab=deliveries" },
   product: { label: "Product", to: "/admin/stock?view=low-stock" },
   customer: { label: "Customer", to: "/admin/customers" },
 };

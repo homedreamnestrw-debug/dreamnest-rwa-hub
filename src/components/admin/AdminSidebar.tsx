@@ -81,7 +81,6 @@ const peopleItems: NavItem[] = [
 const operationsItems: NavItem[] = [
   { title: "Calendar", url: "/admin/calendar", icon: CalendarDays, visibility: "both" },
   { title: "Suppliers", url: "/admin/suppliers", icon: Truck, visibility: "stockPlus" },
-  { title: "Purchase Orders", url: "/admin/purchase-orders", icon: FileText, visibility: "stockPlus" },
   { title: "Expenses", url: "/admin/expenses", icon: DollarSign, visibility: "admin" },
 ];
 

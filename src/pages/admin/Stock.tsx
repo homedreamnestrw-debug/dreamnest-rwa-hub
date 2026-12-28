@@ -10,6 +10,8 @@ import { nextSku, buildVariantSku, parseVariantAttributes } from "@/lib/sku";
 import { ImportExportBar } from "@/components/admin/stock/ImportExportBar";
 import type { ImportResult } from "@/components/admin/stock/ImportDialog";
 import { StockHistory } from "@/components/admin/stock/StockHistory";
+import { Deliveries } from "@/components/admin/stock/Deliveries";
+import { ToOrder } from "@/components/admin/stock/ToOrder";
 import { StockList } from "@/components/admin/stock/StockList";
 import { fetchAll } from "@/lib/fetchAll";
 import { movementDelta } from "@/lib/inventoryLedger";
@@ -23,14 +25,16 @@ import Locations from "./Locations";
 import { useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 
-const TABS = ["inventory", "history", "products", "categories", "locations"] as const;
+const TABS = ["inventory", "order", "deliveries", "history", "products", "categories", "locations"] as const;
 type TabKey = (typeof TABS)[number];
+/** Tabs that need more than selling. */
+const MANAGER_TABS: TabKey[] = ["order", "deliveries", "locations"];
 
 export default function Stock() {
   const { canManageStock } = useAuth();
   const [params, setParams] = useSearchParams();
   const initial = (params.get("tab") as TabKey) || "inventory";
-  const [tab, setTab] = useState<TabKey>(TABS.includes(initial) ? initial : "inventory");
+  const [tab, setTab] = useState<TabKey>(TABS.includes(initial) && (canManageStock || !MANAGER_TABS.includes(initial)) ? initial : "inventory");
   const [reloadKey, setReloadKey] = useState(0);
   const cache = useQueryClient();
 
@@ -571,6 +575,8 @@ export default function Stock() {
       <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)}>
         <TabsList className="h-auto max-w-full flex-wrap justify-start">
           <TabsTrigger value="inventory">Stock</TabsTrigger>
+          {canManageStock && <TabsTrigger value="order">To order</TabsTrigger>}
+          {canManageStock && <TabsTrigger value="deliveries">Deliveries</TabsTrigger>}
           <TabsTrigger value="history">History</TabsTrigger>
           <TabsTrigger value="products">Products</TabsTrigger>
           <TabsTrigger value="categories">Categories</TabsTrigger>
@@ -580,6 +586,9 @@ export default function Stock() {
         <TabsContent value="inventory" className="space-y-4">
           <StockList menu={inventoryBar} />
         </TabsContent>
+
+        {canManageStock && <TabsContent value="order"><ToOrder /></TabsContent>}
+        {canManageStock && <TabsContent value="deliveries"><Deliveries /></TabsContent>}
 
         <TabsContent value="history" className="space-y-4">
           <StockHistory />
