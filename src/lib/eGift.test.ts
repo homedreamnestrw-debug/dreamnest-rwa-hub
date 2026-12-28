@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
-import { eGiftMessage, eGiftSummary, lastEmail, listedCards, stateOf, type EGift, type EGiftEvent } from "./eGift";
+import { canCancelSold, eGiftMessage, eGiftProblem, eGiftSummary, lastEmail, listedCards, stateOf, type EGift, type EGiftEvent } from "./eGift";
 
 const now = new Date("2026-12-28T10:00:00Z");
 const card = (id: string, o: Partial<EGift> = {}): EGift => ({
@@ -22,6 +22,13 @@ const cards = [
 describe("eGift Cards", () => {
   it("knows the state of each card", () => {
     expect(cards.map((g) => stateOf(g, now))).toEqual(["waiting", "usable", "used", "ended", "refused", "usable"]);
+  });
+  it("says why a card can not pay, and only takes back an unspent card sold at the counter", () => {
+    expect(cards.map((g) => eGiftProblem(g, now))).toEqual([
+      "This card is not paid yet", null, "Nothing is left on this card", "This card ended on 1 December 2026. An admin can give it more time", "This card was cancelled", null,
+    ]);
+    const sold = card("7", { sold_location_id: "main" });
+    expect([sold, { ...sold, balance: 40 }, card("8"), { ...sold, status: "cancelled" }].map((g) => canCancelSold(g, now))).toEqual([true, false, false, false]);
   });
   it("leaves ended cards out of what can still be spent", () => {
     const s = eGiftSummary(cards, now);

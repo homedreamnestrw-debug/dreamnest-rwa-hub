@@ -79,6 +79,14 @@ describe("sales", () => {
     expect(s).toMatchObject({ salesTotal: 70_000, received: 95_000, eGiftSold: 75_000 });
   });
 
+  it("counts a card sold at the POS for its branch, and one bought online only for the whole business", () => {
+    const d = data({ eGiftCards: [
+      { amount: 75_000, payment_method: "cash", created_at: at(2), payment_approved_at: at(2), sold_location_id: "main" },
+      { amount: 50_000, payment_method: "mtn_momo", created_at: at(2), payment_approved_at: at(2) },
+    ] });
+    expect([null, "main", "second"].map((b) => summary(d, b).eGiftSold)).toEqual([125_000, 75_000, 0]);
+  });
+
   it("uses the cost of the option sold and reports missing costs", () => {
     const costs = costLookup([{ id: "set", cost_price: 40_000 }, { id: "pillow", cost_price: 0 }], [{ id: "king", cost_price: 70_000 }, { id: "single", cost_price: null }]);
     const item = (product_id: string, variant_id: string | null) => ({ order_id: "o", product_id, variant_id, quantity: 1, total: 0 });

@@ -26,7 +26,7 @@ export async function loadSales({ from, to }: Period): Promise<SalesData> {
     loadPosPayments(start),
     fetchAll<any>((a, b) => supabase.from("voucher_redemptions").select("order_id, amount_used, orders!inner(created_at)")
       .gte("orders.created_at", start).lte("orders.created_at", end).order("id").range(a, b)),
-    fetchAll<any>((a, b) => supabase.from("gift_vouchers").select("amount, payment_method, created_at, payment_approved_at")
+    fetchAll<any>((a, b) => supabase.from("gift_vouchers").select("*") // sold_location_id is there only after its database update
       .eq("payment_approved", true).neq("status", "cancelled").order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("expenses").select("amount, expense_date, location_id, category")
       .gte("expense_date", format(from, "yyyy-MM-dd")).lte("expense_date", format(to, "yyyy-MM-dd")).order("id").range(a, b)),

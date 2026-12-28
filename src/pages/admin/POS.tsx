@@ -19,7 +19,7 @@ import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/componen
 import { toast as sonner } from "sonner";
 import {
   Search, Plus, Minus, Loader2, Receipt, X, Printer, Download, MapPin, ArrowUpDown, ArrowLeft,
-  HandCoins, PauseCircle, ListOrdered, Lock, Wallet, List, Columns2, LayoutGrid,
+  Gift, HandCoins, PauseCircle, ListOrdered, Lock, Wallet, List, Columns2, LayoutGrid,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { buildOrderInvoicePdfFromData } from "@/lib/receiptUtils";
@@ -39,8 +39,10 @@ import { inDays, setFirstDue } from "@/lib/credit";
 import { CREDIT_DAYS, creditDue } from "@/lib/dayBoard";
 import { askDiscount, cancelDiscount, coversSale, isOverLimit, loadMyLimit, loadRequest, percentBelow } from "@/lib/discountLimit";
 import { askCredit, cancelCredit, checkCredit, coversCredit, loadCreditRequest, needsAdmin } from "@/lib/creditLimit";
+import { eGiftProblem, findEGift } from "@/lib/eGift";
 import { whatsAppNumber } from "@/lib/purchasing";
 import { CreditApproval, CreditSummary } from "@/components/admin/pos/CreditApproval";
+import { EGiftCounterDialog } from "@/components/admin/pos/EGiftCounterDialog";
 import { RepaymentDialog } from "@/components/admin/pos/RepaymentDialog";
 import { DiscountApproval } from "@/components/admin/pos/DiscountApproval";
 import { PaymentPanel, type PayMode } from "@/components/admin/pos/PaymentPanel";
@@ -126,7 +128,7 @@ export default function POS() {
   const [cartView, setCartView] = useState<CartView>(() => (localStorage.getItem(CART_VIEW_KEY) === "columns" ? "columns" : "list"));
   const [productView, setProductView] = useState<ProductView>(() => (localStorage.getItem(PRODUCT_VIEW_KEY) === "compact" ? "compact" : "photos"));
   const [orderSource, setOrderSource] = useState<string | null>(savedDraft?.source ?? null);
-  const [dialog, setDialog] = useState<"held" | "today" | "close" | "expense" | "repay" | null>(null);
+  const [dialog, setDialog] = useState<"held" | "today" | "close" | "expense" | "repay" | "egift" | null>(null);
   const [repayCustomer, setRepayCustomer] = useState<string | null>(null);
   const [heldBusy, setHeldBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -902,16 +904,13 @@ export default function POS() {
     if (!voucherCode.trim()) return;
     setVoucherLoading(true);
     try {
-      const { data, error } = await supabase.rpc("validate_voucher", { voucher_code: voucherCode.trim() });
-      if (error) throw error;
-      if (!data || data.length === 0) {
-        toast.error("Invalid, expired, or already redeemed voucher");
-        return;
-      }
-      setVoucherData(data[0] as any);
-      toast.success(`Voucher applied! Balance: ${formatPrice(data[0].balance)}`);
+      const card = await findEGift(voucherCode);
+      const problem = card ? eGiftProblem(card, new Date()) : "No eGift Card has this code. Check each letter";
+      if (!card || problem) { toast.error(problem); return; }
+      setVoucherData(card);
+      toast.success(`eGift Card added, ${formatPrice(card.balance)} left on it`);
     } catch {
-      toast.error("Could not validate voucher");
+      toast.error("The eGift Card could not be checked. Please try again");
     } finally {
       setVoucherLoading(false);
     }
@@ -1252,7 +1251,7 @@ export default function POS() {
     source: orderSource ? sourceLabel(orderSource) : waRequest ? "WhatsApp" : null,
   };
   const extraLabels: [Extra, string][] = [
-    ["customer", "Customer"], ["discount", "Discount"], ["voucher", "Voucher"], ["credit", "Credit"], ["note", "Note"], ["source", "Source"],
+    ["customer", "Customer"], ["discount", "Discount"], ["voucher", "eGift Card"], ["credit", "Credit"], ["note", "Note"], ["source", "Source"],
   ];
   // A credit sale cannot be saved without the customer, so that part opens by itself.
   const extraOpen = (extra: Extra) => openExtras.includes(extra) || (extra === "customer" && creditBlocked);
@@ -1304,6 +1303,9 @@ export default function POS() {
             </Button>
             <Button variant="outline" size="sm" className={toolButton} onClick={() => { setRepayCustomer(null); setDialog("repay"); }}>
               <HandCoins className="mr-1 h-4 w-4" /> Repayment
+            </Button>
+            <Button variant="outline" size="sm" className={toolButton} onClick={() => setDialog("egift")}>
+              <Gift className="mr-1 h-4 w-4" /> eGift Card
             </Button>
             {drawerReady && (
               <Button variant="outline" size="sm" className={toolButton} onClick={() => setDialog("expense")}>
@@ -1530,11 +1532,11 @@ export default function POS() {
           {voucherData ? (
             <div className="flex items-center justify-between text-sm">
               <span><span className="font-mono font-bold">{voucherData.code}</span><Badge variant="secondary" className="ml-2 text-xs">-{formatPrice(voucherDiscount)}</Badge></span>
-              <Button type="button" variant="ghost" size="sm" aria-label="Remove voucher" onClick={removeVoucher}><X className="h-4 w-4" /></Button>
+              <Button type="button" variant="ghost" size="sm" aria-label="Remove eGift Card" onClick={removeVoucher}><X className="h-4 w-4" /></Button>
             </div>
           ) : (
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void applyVoucher(); }}>
-              <Input placeholder="Voucher code" value={voucherCode} onChange={(e) => setVoucherCode(e.target.value.toUpperCase())} className="h-9 font-mono text-sm" />
+              <Input placeholder="eGift Card code" value={voucherCode} onChange={(e) => setVoucherCode(e.target.value.toUpperCase())} className="h-9 font-mono text-sm" />
               <Button type="submit" variant="outline" size="sm" className="h-9" disabled={voucherLoading}>
                 {voucherLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
               </Button>
@@ -1630,7 +1632,7 @@ export default function POS() {
                 <div className="flex flex-wrap justify-between gap-x-3 text-xs text-muted-foreground">
                   <span>Subtotal {formatPrice(subtotal)}</span>
                   {discountAmount > 0 && <span className="text-destructive">Discount -{formatPrice(discountAmount)}</span>}
-                  {voucherDiscount > 0 && <span className="text-green-700">Voucher -{formatPrice(voucherDiscount)}</span>}
+                  {voucherDiscount > 0 && <span className="text-green-700">eGift Card -{formatPrice(voucherDiscount)}</span>}
                 </div>
               )}
               <div className="flex items-baseline justify-between gap-2">
@@ -1669,7 +1671,7 @@ export default function POS() {
               disabled={submitting || !stockReady || creditBlocked || discountBlocked || creditNeedsAdmin || !paymentReady || paidAmountTooHigh}
             >
               {submitting ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Processing...</>)
-                : isFullyPaidByVoucher ? "Pay with Voucher"
+                : isFullyPaidByVoucher ? "Pay with eGift Card"
                 : isCredit ? "Sell on Credit" : "Complete Sale"}
             </Button>
           </div>
@@ -1970,6 +1972,14 @@ export default function POS() {
       {dialog === "repay" && (
         <RepaymentDialog locationId={selectedLocation} locationName={locationName} customer={repayCustomer} onClose={() => setDialog(null)}
           onSaved={() => ["pos-credit-standing", "pos-day-summary", "pos-today-sales", "admin-menu-counts", "dashboard"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }))} />
+      )}
+      {dialog === "egift" && (
+        <EGiftCounterDialog locationId={selectedLocation} locationName={locationName} buyer={{ name: customerName, phone: customerPhone }} onClose={() => setDialog(null)}
+          onSold={() => ["pos-day-summary", "admin-egift-cards", "dashboard"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }))}
+          onUse={cart.length > 0 ? (card) => {
+            setVoucherData(card); setVoucherCode(card.code); setDialog(null);
+            setOpenExtras((open) => (open.includes("voucher") ? open : [...open, "voucher"]));
+          } : undefined} />
       )}
       {dialog === "expense" && <DrawerExpenseDialog expense={null} locationId={selectedLocation} locationName={locationName} onClose={() => setDialog(null)} />}
     </>

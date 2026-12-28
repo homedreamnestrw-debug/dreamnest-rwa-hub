@@ -75,7 +75,7 @@ export function SendEGiftDialog({ card, events, now, canEmail, onClose, onSaved 
           </Button>
           {!number && <p className="text-xs text-muted-foreground">No phone number is saved for this person, so you choose the chat in WhatsApp.</p>}
         </div>
-        <section>
+        {people.some((p) => p.email) && <section>
           <h3 className="mb-1 text-sm font-semibold">Email</h3>
           <ul className="rounded-lg border px-3">
             {people.map((p) => {
@@ -96,7 +96,7 @@ export function SendEGiftDialog({ card, events, now, canEmail, onClose, onSaved 
               );
             })}
           </ul>
-        </section>
+        </section>}
       </DialogContent>
     </Dialog>
   );

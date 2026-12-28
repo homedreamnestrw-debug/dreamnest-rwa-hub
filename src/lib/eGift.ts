@@ -28,6 +28,8 @@ export interface EGift {
   refused_at?: string | null;
   /** Not there until the database update of step 2 has been run. */
   reminded_at?: string | null;
+  /** The branch that sold it at the POS. Not there until the database update of step 3 has been run. */
+  sold_location_id?: string | null;
   expires_at: string;
   created_at: string;
 }
@@ -63,6 +65,19 @@ export function stateOf(g: Pick<EGift, "status" | "payment_approved" | "balance"
   if (g.balance <= 0) return "used";
   return new Date(g.expires_at) <= now ? "ended" : "usable";
 }
+/** Why a card can't pay for a sale, or null when it can. */
+export function eGiftProblem(g: EGift, now: Date): string | null {
+  switch (stateOf(g, now)) {
+    case "waiting": return "This card is not paid yet";
+    case "refused": return "This card was cancelled";
+    case "used": return "Nothing is left on this card";
+    case "ended": return `This card ended on ${format(new Date(g.expires_at), "d MMMM yyyy")}. An admin can give it more time`;
+    default: return null;
+  }
+}
+/** A card sold at the counter can be taken back while nothing was spent. */
+export const canCancelSold = (g: EGift, now: Date) => !!g.sold_location_id && ["usable", "ended"].includes(stateOf(g, now)) && g.balance === g.amount;
+
 /** Whole days until the card ends, 0 = within a day. */
 export const daysLeft = (g: Pick<EGift, "expires_at">, now: Date) => Math.floor((new Date(g.expires_at).getTime() - now.getTime()) / DAY);
 
@@ -131,6 +146,25 @@ async function call<T>(name: string, args: Record<string, unknown>): Promise<T> 
 
 export const approveEGift = (id: string, reference: string) => call<string>("decide_egift_card", { p_id: id, p_approve: true, p_note: reference });
 export const refuseEGift = (id: string, reason: string) => call<string>("decide_egift_card", { p_id: id, p_approve: false, p_note: reason });
+
+export const cancelSoldEGift = (id: string, reason: string) => call<void>("cancel_sold_egift_card", { p_id: id, p_reason: reason });
+
+/** The card with this code, for the team at the counter. Spaces and small letters are fine. */
+export async function findEGift(code: string): Promise<EGift | null> {
+  const { data, error } = await supabase.from("gift_vouchers").select("*").eq("code", code.replace(/[\s-]/g, "").toUpperCase()).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+/** False until the database update of step 3 has been run. */
+export async function canSellEGift(): Promise<boolean> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (supabase.from as any)("gift_vouchers").select("sold_location_id").limit(1);
+  if (error && !["42703", "PGRST204"].includes(error.code)) throw error;
+  return !error;
+}
+/** `id` is made by the page and kept for a second try, so a lost answer never makes two cards. */
+export const sellEGift = (id: string, location: string, card: Omit<NewEGift, "buyer_email" | "recipient_email"> & { payment_reference: string }) =>
+  call<EGift>("sell_egift_card", { p_id: id, p_location: location, p_card: card });
 
 export const logEGiftMessage = (id: string, kind: "whatsapp" | "reminder", to: EGiftPerson) => call<void>("log_egift_message", { p_id: id, p_kind: kind, p_to: to });
 export const extendEGift = (id: string, until: string, note: string) => call<string>("extend_egift_card", { p_id: id, p_until: until, p_note: note });

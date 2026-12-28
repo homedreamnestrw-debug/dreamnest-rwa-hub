@@ -62,7 +62,7 @@ export const COUNTER_METHODS = ["cash", "mtn_momo", "airtel_money", "card"] as c
 export type CounterMethod = (typeof COUNTER_METHODS)[number];
 
 const METHOD_LABELS: Record<string, string> = {
-  cash: "Cash", mtn_momo: "MTN MoMo", airtel_money: "Airtel Money", card: "Card", bank: "Bank", bank_transfer: "Bank transfer", voucher: "Gift voucher",
+  cash: "Cash", mtn_momo: "MTN MoMo", airtel_money: "Airtel Money", card: "Card", bank: "Bank", bank_transfer: "Bank transfer", voucher: "eGift Card",
 };
 export const methodLabel = (method: string | null | undefined) =>
   method ? METHOD_LABELS[method] ?? method.replace(/_/g, " ") : "";

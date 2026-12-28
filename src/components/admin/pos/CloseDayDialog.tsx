@@ -22,6 +22,9 @@ interface DaySummary {
   sales: Record<string, number>;
   credit_payments: Record<string, number>;
   refunds: Record<string, number>;
+  /** eGift Cards sold at this counter. Missing until their database update has been run. */
+  egift?: Record<string, number>;
+  egift_count?: number;
   /** Cash expenses since the last closing. Missing until the drawer expenses database update has been run. */
   expenses?: { id: string; amount: number; what: string; at: string; by: string | null }[];
   expenses_total?: number;
@@ -139,7 +142,8 @@ export function CloseDayDialog({ open, onOpenChange, locationId, locationName, h
               {money(`${day.sales_count} sale${day.sales_count === 1 ? "" : "s"}`, Number(day.sales_total), true)}
               {COUNTER_METHODS.filter((m) => day.sales[m]).map((m) => <div key={m}>{money(`Paid by ${methodLabel(m)}`, Number(day.sales[m]))}</div>)}
               {COUNTER_METHODS.filter((m) => day.credit_payments[m]).map((m) => <div key={m}>{money(`Credit payments, ${methodLabel(m)}`, Number(day.credit_payments[m]))}</div>)}
-              {Object.entries(day.refunds).map(([m, amount]) => <div key={m}>{money(`Earlier sales cancelled, ${methodLabel(m)}`, -Number(amount))}</div>)}
+              {!!day.egift_count && COUNTER_METHODS.filter((m) => day.egift?.[m]).map((m) => <div key={m}>{money(`eGift Cards sold, ${methodLabel(m)}`, Number(day.egift![m]))}</div>)}
+              {Object.entries(day.refunds).map(([m, amount]) => <div key={m}>{money(`Earlier sales and cards cancelled, ${methodLabel(m)}`, -Number(amount))}</div>)}
               {Number(day.still_owed) > 0 && money("Still owed on credit", Number(day.still_owed))}
             </div>
             {heldCount > 0 && <p className="text-xs text-muted-foreground">{heldCount} sale{heldCount === 1 ? " is" : "s are"} still on hold and not counted.</p>}

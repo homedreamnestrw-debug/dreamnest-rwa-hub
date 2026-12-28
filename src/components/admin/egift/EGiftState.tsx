@@ -11,7 +11,7 @@ export function EGiftStateTag({ card, now }: { card: EGift; now: Date }) {
       case "waiting": return ["amber", "Waiting"];
       case "used": return ["grey", "Used up"];
       case "ended": return ["red", "Ended"];
-      case "refused": return ["grey", "Refused"];
+      case "refused": return ["grey", card.payment_approved ? "Cancelled" : "Refused"];
       default:
         if (days < ENDS_SOON_DAYS) return ["amber", days < 1 ? "Ends today" : `Ends in ${days} ${days === 1 ? "day" : "days"}`];
         return ["green", card.balance < card.amount ? "Partly used" : "Not used"];

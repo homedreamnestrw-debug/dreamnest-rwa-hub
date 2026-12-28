@@ -137,7 +137,7 @@ export default function Analytics() {
         <div ref={reportRef} className="bg-background">
           {branchId && tab !== "stock" && (
             <p className="mb-3 text-xs text-muted-foreground">
-              {branchName(branchId)} only. eGift Cards, and online orders without a branch, are counted under All branches.
+              {branchName(branchId)} only. eGift Cards bought online, and online orders without a branch, are counted under All branches.
             </p>
           )}
           {tab === "overview" && (
