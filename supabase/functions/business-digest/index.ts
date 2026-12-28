@@ -69,6 +69,7 @@ Deno.serve(async (req) => {
 // deno-lint-ignore no-explicit-any
 async function buildDigest(sb: any, kind: string, start: Date, end: Date, brand: string) {
   const s = start.toISOString(), e = end.toISOString();
+  // Expenses have a Kigali calendar day, not a time. Payments for stock are not a running cost.
   const [ordersR, payR, msgR, expR, invR, creditR, eventsR] = await Promise.all([
     sb.from("orders").select("id, order_number, channel, status, payment_status, total, guest_name, customer_id, created_at")
       .gte("created_at", s).lt("created_at", e).neq("status", "cancelled").limit(5000),
@@ -76,7 +77,7 @@ async function buildDigest(sb: any, kind: string, start: Date, end: Date, brand:
       .gte("created_at", s).lt("created_at", e).limit(2000),
     sb.from("contact_submissions").select("name, subject, message, is_read, created_at")
       .gte("created_at", s).lt("created_at", e).order("created_at", { ascending: false }).limit(200),
-    sb.from("expenses").select("amount, category").gte("expense_date", s.slice(0, 10)).lt("expense_date", e.slice(0, 10)),
+    sb.from("expenses").select("amount, category").gte("expense_date", fmt(start)).lt("expense_date", fmt(end)).neq("category", "Stock payment"),
     sb.from("invoices").select("document_number, client_name, total, status, paid_at, document_type")
       .eq("document_type", "invoice").gte("paid_at", s).lt("paid_at", e),
     sb.from("orders").select("id, order_number, guest_name, total, payment_status").in("payment_status", ["unpaid", "partial"]).neq("status", "cancelled").limit(5000),

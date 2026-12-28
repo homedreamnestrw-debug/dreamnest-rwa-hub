@@ -121,6 +121,11 @@ export const UPDATE_LIBRARY: LibraryUpdate[] = [
     what: "Set a goal for the month and follow it on the Dashboard and in Analytics.",
     helps: "You know early if the month is on track." },
 
+  // Expenses
+  { id: "expenses-page", area: "expenses", jobs: [], needs: ["expense_budgets", "*"], title: "Expenses with a true profit",
+    what: "Each expense shows how it was paid, who was paid, who added it and if the receipt is missing. Payments for stock have their own category, because goods lower the profit when they sell. Monthly budgets are shared by all admins.",
+    helps: "You see what the business really costs, and no payment is counted twice." },
+
   // Staff
   { id: "staff-menu", area: "staff", jobs: ["sales", "stock"], needs: SAFE_ACCESS, title: "Everyone sees the pages for their own job",
     what: "The menu shows only the pages you can use, and you go straight to work after signing in. Approving eGift Cards, changing the amount of an order and deleting orders are now for admins only.",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   costLookup, EMPTY_SALES, productsWithoutCost, runningOut, stockByProduct, stockRows, summarizeSales,
-  type Catalog, type SaleOrder, type SalesData,
+  STOCK_PAYMENT, type Catalog, type SaleOrder, type SalesData,
 } from "./salesReport";
 import { toCSV } from "./reportAggregations";
 import { previousRange, comparisonRange } from "@/components/admin/reports/useDateRange";
@@ -86,18 +86,19 @@ describe("sales", () => {
       orders: [order("o", { total: 300_000 }), online("waiting")],
       items: [item("set", "king"), item("set", "single"), item("pillow", null), { ...item("set", "king"), order_id: "waiting" }],
       expenses: [
-        { amount: 10_000, expense_date: "2026-12-01", location_id: null }, { amount: 5_000, expense_date: "2026-12-26", location_id: "main" },
-        { amount: 99_000, expense_date: "2026-11-30", location_id: null },
+        { amount: 10_000, expense_date: "2026-12-01", location_id: null, category: "Rent" }, { amount: 5_000, expense_date: "2026-12-26", location_id: "main", category: "Rent" },
+        { amount: 800_000, expense_date: "2026-12-10", location_id: null, category: STOCK_PAYMENT },
+        { amount: 99_000, expense_date: "2026-11-30", location_id: null, category: "Rent" },
       ],
     }, null, costs);
-    expect(s).toMatchObject({ productCosts: 110_000, missingCosts: 1, grossProfit: 190_000, expenses: 15_000, netProfit: 175_000, itemCount: 3 });
+    expect(s).toMatchObject({ productCosts: 110_000, missingCosts: 1, grossProfit: 190_000, expenses: 15_000, stockPayments: 800_000, netProfit: 175_000, itemCount: 3 });
   });
 
   it("filters by branch", () => {
     const d = {
       orders: [order("a"), order("b", { location_id: "second", total: 40_000 })],
       eGiftCards: [{ amount: 75_000, payment_method: "cash", created_at: at(2), payment_approved_at: null }],
-      expenses: [{ amount: 10_000, expense_date: "2026-12-05", location_id: null }, { amount: 3_000, expense_date: "2026-12-05", location_id: "second" }],
+      expenses: [{ amount: 10_000, expense_date: "2026-12-05", location_id: null, category: "Rent" }, { amount: 3_000, expense_date: "2026-12-05", location_id: "second", category: "Rent" }],
     };
     expect(summary(d, "second")).toMatchObject({ salesTotal: 40_000, received: 40_000, expenses: 3_000, eGiftSold: 0 });
   });

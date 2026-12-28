@@ -28,7 +28,7 @@ export async function loadSales({ from, to }: Period): Promise<SalesData> {
       .gte("orders.created_at", start).lte("orders.created_at", end).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("gift_vouchers").select("amount, payment_method, created_at, payment_approved_at")
       .eq("payment_approved", true).neq("status", "cancelled").order("id").range(a, b)),
-    fetchAll<any>((a, b) => supabase.from("expenses").select("amount, expense_date, location_id")
+    fetchAll<any>((a, b) => supabase.from("expenses").select("amount, expense_date, location_id, category")
       .gte("expense_date", format(from, "yyyy-MM-dd")).lte("expense_date", format(to, "yyyy-MM-dd")).order("id").range(a, b)),
   ]);
   const byId = new Map<string, SaleOrder>();
