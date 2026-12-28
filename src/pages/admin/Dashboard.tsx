@@ -1,11 +1,12 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { differenceInCalendarDays, format, formatDistance, startOfDay, subDays } from "date-fns";
+import { differenceInCalendarDays, format, formatDistance, parseISO, startOfDay, subDays } from "date-fns";
 import { RefreshCw } from "lucide-react";
 import { GoalCard } from "@/components/admin/analytics/GoalCard";
 import { CHART, compact, Panel } from "@/components/admin/analytics/shared";
 import { BranchFilter } from "@/components/admin/BranchFilter";
+import { kigaliToday } from "@/components/admin/calendar/agenda";
 import { DashboardCalendarWidget } from "@/components/admin/calendar/DashboardCalendarWidget";
 import { OrdersToSend } from "@/components/admin/dashboard/OrdersToSend";
 import { KpiCard } from "@/components/admin/reports/KpiCard";
@@ -61,7 +62,7 @@ export default function Dashboard() {
 
   const items = useMemo(() => {
     if (!work.data) return [];
-    const { now, eGiftCards, whatsApp, messages, reviews, lateDeliveries } = work.data;
+    const { now, eGiftCards, whatsApp, messages, reviews, lateDeliveries, bills } = work.data;
     const since = (iso: string | null) => (iso ? `Oldest came in ${formatDistance(new Date(iso), now, { addSuffix: true })}` : "");
     const total = (rows: typeof orders) => rows.reduce((sum, o) => sum + stillOwed(o), 0);
     const list: WorkItem[] = [];
@@ -77,6 +78,14 @@ export default function Dashboard() {
       key: "whatsapp", urgent: true, title: plural(whatsApp.count, "new WhatsApp order"),
       detail: since(whatsApp.oldest), action: "Open", to: "/admin/whatsapp-orders",
     });
+    if (bills.length) {
+      const late = bills.filter((b) => b.next_due < kigaliToday());
+      list.push({
+        key: "bills", urgent: late.length > 0,
+        title: late.length ? `${plural(late.length, "bill is", "bills are")} late` : `${plural(bills.length, "bill")} to pay soon`,
+        detail: (late.length ? late : bills).slice(0, 3).map((b) => `${b.name}, ${format(parseISO(b.next_due), "d MMM")}`).join(" · "), action: "Pay", to: "/admin/expenses",
+      });
+    }
     if (low.length) {
       const out = low.filter((p) => p.quantity <= 0).length;
       const almost = low.length - out;

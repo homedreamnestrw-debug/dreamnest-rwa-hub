@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
 import type { BranchOption } from "@/hooks/useLocations";
-import { EXPENSE_CATEGORIES, EXPENSE_METHODS, isStockPayment, saveExpense, STOCK_PAYMENT, type Expense } from "@/lib/expenses";
+import { EXPENSE_CATEGORIES, EXPENSE_METHODS, isStockPayment, saveExpense, STOCK_PAYMENT, type Expense, type ExpenseInput } from "@/lib/expenses";
+import { paymentName, payBill, type Bill } from "@/lib/expenseBills";
 import { uploadReceipt } from "@/lib/googleDrive";
 import { methodLabel } from "@/lib/pos";
 import { formatInt, formatRWF } from "@/lib/reportAggregations";
@@ -18,6 +19,8 @@ import { ReceiptField } from "./ReceiptField";
 interface Props {
   /** The expense to change, or null for a new one. */
   expense: Expense | null;
+  /** The regular bill a new expense pays. It then moves on to its next due day. */
+  bill?: Bill | null;
   /** False until the database update has been run: "paid with" and "paid to" cannot be saved then. */
   full: boolean;
   branches: BranchOption[];
@@ -28,17 +31,18 @@ interface Props {
   onDelete: (e: Expense) => void;
 }
 
-export function ExpenseDialog({ expense, full, branches, payees, addedBy, onClose, onSaved, onDelete }: Props) {
+export function ExpenseDialog({ expense, bill = null, full, branches, payees, addedBy, onClose, onSaved, onDelete }: Props) {
   const today = kigaliToday();
   const yesterday = kigaliToday(subDays(new Date(), 1));
-  const [amount, setAmount] = useState(expense ? formatInt(expense.amount) : "");
-  const [category, setCategory] = useState(expense?.category ?? "");
-  const [description, setDescription] = useState(expense?.description ?? "");
-  const [method, setMethod] = useState(expense?.payment_method ?? "");
-  const [paidTo, setPaidTo] = useState(expense?.paid_to ?? "");
+  const start = expense ?? bill;
+  const [amount, setAmount] = useState(start?.amount ? formatInt(start.amount) : "");
+  const [category, setCategory] = useState(start?.category ?? "");
+  const [description, setDescription] = useState(expense?.description ?? (bill ? paymentName(bill, bill.next_due) : ""));
+  const [method, setMethod] = useState(start?.payment_method ?? "");
+  const [paidTo, setPaidTo] = useState(start?.paid_to ?? "");
   const [date, setDate] = useState(expense?.expense_date ?? today);
   const [otherDay, setOtherDay] = useState(!!expense && ![today, yesterday].includes(expense.expense_date));
-  const [branch, setBranch] = useState(expense?.location_id ?? "");
+  const [branch, setBranch] = useState(start?.location_id ?? "");
   const [receipt, setReceipt] = useState({ url: expense?.receipt_url ?? "", fileId: expense?.receipt_drive_file_id ?? null });
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
@@ -74,11 +78,12 @@ export function ExpenseDialog({ expense, full, branches, payees, addedBy, onClos
         setReceipt(saved);
         setFile(null);
       }
-      await saveExpense({
+      const input: ExpenseInput = {
         category, amount: value, description: description.trim() || null, expense_date: date,
         receipt_url: saved.url || null, receipt_drive_file_id: saved.url ? saved.fileId : null,
         location_id: branch || null, payment_method: method || null, paid_to: paidTo.trim() || null,
-      }, expense?.id ?? null, full);
+      };
+      await (bill ? payBill(bill, input) : saveExpense(input, expense?.id ?? null, full));
       toast({ title: expense ? "Expense changed" : `${formatRWF(value)} recorded`, description: file ? "The receipt is in Google Drive." : undefined });
       onSaved(date);
     } catch (e) {
@@ -92,13 +97,13 @@ export function ExpenseDialog({ expense, full, branches, payees, addedBy, onClos
     <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
       <DialogContent className="max-h-[92dvh] w-[calc(100vw-1rem)] max-w-lg overflow-y-auto p-4 sm:p-6">
         <DialogHeader>
-          <DialogTitle className="text-left">{expense ? "Change expense" : "Add expense"}</DialogTitle>
+          <DialogTitle className="text-left">{bill ? `Pay ${bill.name}` : expense ? "Change expense" : "Add expense"}</DialogTitle>
           <DialogDescription className={addedBy ? "text-left" : "sr-only"}>{addedBy ? `Added by ${addedBy}` : "Amount, reason and receipt"}</DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="expense-amount">How much? (RWF)</Label>
-            <Input id="expense-amount" inputMode="numeric" autoComplete="off" autoFocus={!expense} placeholder="0" value={amount} maxLength={14}
+            <Input id="expense-amount" inputMode="numeric" autoComplete="off" autoFocus={!start?.amount} placeholder="0" value={amount} maxLength={14}
               onChange={(e) => { const digits = e.target.value.replace(/\D/g, ""); setAmount(digits ? formatInt(Number(digits)) : ""); }}
               className="h-14 text-center text-2xl font-semibold tabular-nums md:text-2xl" />
           </div>

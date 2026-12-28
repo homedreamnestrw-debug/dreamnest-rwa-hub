@@ -1,6 +1,7 @@
 /** Rules and data for the admin Dashboard: what happened today and what is waiting for someone. */
-import { endOfDay, format, startOfDay, subDays } from "date-fns";
+import { addDays, endOfDay, format, startOfDay, subDays } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
+import { DUE_SOON_DAYS } from "@/lib/expenseBills";
 import { waitingSince } from "@/lib/discountLimit";
 import { fetchAll } from "@/lib/fetchAll";
 import { posTable } from "@/lib/pos";
@@ -86,7 +87,11 @@ export interface OpenWork {
   reviews: Waiting;
   lateDeliveries: { po_number: string; expected_delivery: string }[];
   closings: DayClosing[];
+  /** Regular bills that are late or due within a few days, soonest first. */
+  bills: { name: string; next_due: string }[];
 }
+
+const billsUntil = (now: Date) => format(addDays(now, DUE_SOON_DAYS), "yyyy-MM-dd");
 
 type Answer = { data: unknown; error: unknown; count?: number | null };
 
@@ -105,7 +110,7 @@ const waiting = async (query: PromiseLike<Answer>): Promise<Waiting> => {
 /** Everything that is open right now, however old it is. Throws when a part can't be read, so nothing is silently left out. */
 export async function loadOpenWork(now: Date): Promise<OpenWork> {
   const oldest = { count: "exact" } as const;
-  const [orders, eGiftCards, whatsApp, messages, reviews, late, closings] = await Promise.all([
+  const [orders, eGiftCards, whatsApp, messages, reviews, late, closings, bills] = await Promise.all([
     fetchAll<OpenOrder>((a, b) => supabase.from("orders")
       .select("id, order_number, created_at, channel, status, payment_status, payment_approved, total, location_id, guest_name, guest_phone, shipping_city, shipping_address, delivery_method, credit_payments(amount)")
       .neq("status", "cancelled")
@@ -121,10 +126,12 @@ export async function loadOpenWork(now: Date): Promise<OpenWork> {
       .eq("status", "sent").lt("expected_delivery", format(now, "yyyy-MM-dd")).order("expected_delivery")),
     optional(posTable("pos_day_closings").select("location_id, closed_at, difference")
       .gte("closed_at", startOfDay(now).toISOString()).order("closed_at")),
+    optional((supabase.from as any)("expense_bills").select("name, next_due").lte("next_due", billsUntil(now)).order("next_due")),
   ]);
   return {
     orders, eGiftCards, whatsApp, messages, reviews,
     lateDeliveries: late.data as OpenWork["lateDeliveries"], closings: closings.data as DayClosing[],
+    bills: bills.data as OpenWork["bills"],
   };
 }
 
@@ -141,14 +148,17 @@ export async function loadMenuCounts(): Promise<Record<string, number>> {
     ["/admin/messages", supabase.from("contact_submissions").select("id", { count: "exact", head: true }).eq("is_read", false)],
     ["/admin/reviews", supabase.from("reviews").select("id", { count: "exact", head: true }).eq("is_approved", false)],
   ];
-  // Only an admin sees requests of others, and only an admin sees these two pages in the menu.
+  // Only an admin sees requests of others and bills, and only an admin sees these pages in the menu.
   const discounts = (supabase.from as any)("pos_discount_requests").select("id", { count: "exact", head: true })
     .eq("status", "pending").gte("created_at", waitingSince()) as PromiseLike<{ count: number | null }>;
   const daysOff = (supabase.from as any)("staff_days_off").select("id", { count: "exact", head: true })
     .eq("status", "pending") as PromiseLike<{ count: number | null }>;
-  const [waiting, off, ...counts] = await Promise.all([discounts, daysOff, ...pages.map(([, query]) => query)]);
+  const bills = (supabase.from as any)("expense_bills").select("id", { count: "exact", head: true })
+    .lte("next_due", billsUntil(new Date())) as PromiseLike<{ count: number | null }>;
+  const [waiting, off, due, ...counts] = await Promise.all([discounts, daysOff, bills, ...pages.map(([, query]) => query)]);
   const result = Object.fromEntries(pages.map(([url], i) => [url, counts[i].count ?? 0]));
   result["/admin/finance"] += waiting.count ?? 0;
   result["/admin/staff"] = off.count ?? 0;
+  result["/admin/expenses"] = due.count ?? 0;
   return result;
 }

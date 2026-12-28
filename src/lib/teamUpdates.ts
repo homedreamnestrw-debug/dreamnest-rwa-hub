@@ -125,6 +125,9 @@ export const UPDATE_LIBRARY: LibraryUpdate[] = [
   { id: "expenses-page", area: "expenses", jobs: [], needs: ["expense_budgets", "*"], title: "Expenses with a true profit",
     what: "Each expense shows how it was paid, who was paid, who added it and if the receipt is missing. Payments for stock have their own category, because goods lower the profit when they sell. Monthly budgets are shared by all admins.",
     helps: "You see what the business really costs, and no payment is counted twice." },
+  { id: "expenses-bills", area: "expenses", jobs: [], needs: ["expense_bills", "id"], title: "Regular bills remind you",
+    what: "Add rent, salaries or internet once. Each bill comes back on its due day on Expenses, the Dashboard and the Calendar, with a reminder. Press Paid and it is recorded as an expense.",
+    helps: "No bill is forgotten or paid twice, and you type much less." },
 
   // Staff
   { id: "staff-menu", area: "staff", jobs: ["sales", "stock"], needs: SAFE_ACCESS, title: "Everyone sees the pages for their own job",

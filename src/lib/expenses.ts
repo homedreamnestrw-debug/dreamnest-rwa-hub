@@ -12,8 +12,8 @@ export const EXPENSE_CATEGORIES = [
 ];
 export const EXPENSE_METHODS = ["cash", "mtn_momo", "airtel_money", "bank", "card"] as const;
 
-/** The last three are newer than the generated Supabase types and missing until the database update has been run. */
-export type Expense = Tables<"expenses"> & { payment_method?: string | null; paid_to?: string | null };
+/** The added ones are newer than the generated Supabase types and missing until the database update has been run. */
+export type Expense = Tables<"expenses"> & { payment_method?: string | null; paid_to?: string | null; bill_id?: string | null };
 
 export type ExpenseInput = Pick<Expense,
   "category" | "amount" | "description" | "expense_date" | "receipt_url" | "receipt_drive_file_id" | "location_id" | "payment_method" | "paid_to">;
