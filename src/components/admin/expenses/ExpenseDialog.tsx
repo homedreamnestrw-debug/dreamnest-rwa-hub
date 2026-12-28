@@ -15,6 +15,7 @@ import { paymentName, payBill, type Bill } from "@/lib/expenseBills";
 import { saveDrawerExpense, STAFF_CATEGORIES, STAFF_LIMIT } from "@/lib/drawerExpenses";
 import { uploadReceipt } from "@/lib/googleDrive";
 import { methodLabel } from "@/lib/pos";
+import { keepFile } from "@/lib/keepFile";
 import { readReceipt, type ReceiptDetails } from "@/lib/receiptPhoto";
 import { formatInt, formatRWF } from "@/lib/reportAggregations";
 import { ReceiptField } from "./ReceiptField";
@@ -54,6 +55,8 @@ export function ExpenseDialog({ expense, bill = null, full, drawerReady = false,
   const dayChosen = useRef(!!expense);
   const [reading, setReading] = useState<"busy" | "failed" | ReceiptDetails | null>(null);
   const photo = useRef<File | null>(null);
+  // Why the receipt could not be uploaded. The form stays filled in.
+  const [driveProblem, setDriveProblem] = useState<string | null>(null);
   const [receipt, setReceipt] = useState({ url: expense?.receipt_url ?? "", fileId: expense?.receipt_drive_file_id ?? null });
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
@@ -75,6 +78,7 @@ export function ExpenseDialog({ expense, bill = null, full, drawerReady = false,
 
   const pickFile = async (picked: File | null) => {
     setFile(picked);
+    setDriveProblem(null);
     photo.current = picked;
     setReading(null);
     if (!picked?.type.startsWith("image/")) return;
@@ -106,18 +110,18 @@ export function ExpenseDialog({ expense, bill = null, full, drawerReady = false,
   };
   const chooseDay = (day: string) => { dayChosen.current = true; setDate(day); };
 
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
+  const save = async (withReceipt = true) => {
     if (problem || saving) return;
     setSaving(true);
+    setDriveProblem(null);
     try {
       let saved = { url: link, fileId: receipt.fileId };
-      if (file) {
+      if (file && withReceipt) {
         try {
           const up = await uploadReceipt(file, { expense_date: date, category, amount: value, description });
           saved = { url: up.url, fileId: up.file_id };
         } catch (e) {
-          toast({ title: "Receipt not saved to Google Drive", description: e instanceof Error ? e.message : String(e), variant: "destructive" });
+          setDriveProblem(e instanceof Error ? e.message : String(e));
           return;
         }
         // Keep the uploaded file, so a second try after a failed save does not upload it again.
@@ -131,7 +135,7 @@ export function ExpenseDialog({ expense, bill = null, full, drawerReady = false,
         ...(drawer ? { location_id: drawer.locationId } : drawerReady && { from_drawer: canUseDrawer && fromDrawer }),
       };
       await (drawer ? saveDrawerExpense(input, expense?.id ?? null) : bill ? payBill(bill, input) : saveExpense(input, expense?.id ?? null, full));
-      toast({ title: expense ? "Expense changed" : `${formatRWF(value)} recorded`, description: file ? "The receipt is in Google Drive." : undefined });
+      toast({ title: expense ? "Expense changed" : `${formatRWF(value)} recorded`, description: !file ? undefined : withReceipt ? "The receipt is in Google Drive." : "The receipt was not saved. You can add it later." });
       onSaved(date);
     } catch (e) {
       toast({ title: "Expense not saved", description: (e as { message?: string }).message, variant: "destructive" });
@@ -149,7 +153,7 @@ export function ExpenseDialog({ expense, bill = null, full, drawerReady = false,
             {drawer ? `Paid from the drawer, ${drawer.locationName}. It comes off the cash when you close the day.` : addedBy ? `Added by ${addedBy}` : "Amount, reason and receipt"}
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={save} className="space-y-4">
+        <form onSubmit={(event: FormEvent) => { event.preventDefault(); void save(); }} className="space-y-4">
           <ReceiptField file={file} onFile={pickFile} url={receipt.url} onUrl={(url) => setReceipt({ url, fileId: null })} note={readNote()} admin={!drawer?.staff} />
           <div className="space-y-1.5">
             <Label htmlFor="expense-amount">How much? (RWF)</Label>
@@ -213,6 +217,19 @@ export function ExpenseDialog({ expense, bill = null, full, drawerReady = false,
                 <span>Taken from the drawer of this branch<span className="block text-xs text-muted-foreground">The next "Close the day" takes it off the cash.</span></span>
               </label>
             ))}
+          {driveProblem && file && (
+            <div role="alert" className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm">
+              <p><b>Nothing is saved yet: the receipt did not reach Google Drive.</b> {driveProblem}</p>
+              <p className="text-muted-foreground">
+                {drawer?.staff ? "Ask an admin to connect Google Drive again." : <><a href="/admin/settings?tab=finance" target="_blank" rel="noreferrer" className="underline">Open the Google Drive settings</a> in a new tab, then come back and press Save expense.</>}
+                {" "}Or keep the photo on this device and add it later.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => void keepFile(file)}>Keep the photo</Button>
+                <Button type="button" variant="outline" size="sm" disabled={!!problem || saving} onClick={() => void save(false)}>Save without the receipt</Button>
+              </div>
+            </div>
+          )}
           <div className="flex gap-2">
             {expense && <Button type="button" variant="outline" className="h-12 text-destructive" disabled={saving} onClick={() => onDelete(expense)}>Delete</Button>}
             <Button type="submit" className="h-12 flex-1" disabled={!!problem || saving}>
