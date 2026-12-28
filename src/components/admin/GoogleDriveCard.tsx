@@ -11,7 +11,7 @@ export function GoogleDriveCard() {
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
-    try { setStatus(await getDriveStatus()); setError(null); }
+    try { setStatus(await getDriveStatus(true)); setError(null); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
   useEffect(() => { load(); }, []);
@@ -23,7 +23,7 @@ export function GoogleDriveCard() {
   };
 
   const disconnect = async () => {
-    if (!confirm("Stop saving receipts to this Google Drive? Receipts already saved stay in Drive.")) return;
+    if (!confirm("Stop saving receipts and backups to this Google Drive? Files already saved stay in Drive.")) return;
     setBusy(true);
     try { await disconnectDrive(); toast({ title: "Google Drive disconnected" }); await load(); }
     catch (e) { toast({ title: "Error", description: e instanceof Error ? e.message : String(e), variant: "destructive" }); }
@@ -33,9 +33,9 @@ export function GoogleDriveCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Expense receipts (Google Drive)</CardTitle>
+        <CardTitle>Google Drive</CardTitle>
         <CardDescription>
-          Receipt photos and PDFs you add to expenses are saved in a "DreamNest Receipts" folder in Google Drive, one folder per month.
+          Receipts of expenses are saved in the "DreamNest Receipts" folder, and the weekly backup in "DreamNest Backups".
           The app can only see the files it saves there, nothing else in the Drive.
         </CardDescription>
       </CardHeader>
@@ -58,13 +58,18 @@ export function GoogleDriveCard() {
             </p>
             <div className="flex gap-2">
               <Button variant="outline" size="sm" asChild>
-                <a href="https://drive.google.com/drive/search?q=DreamNest%20Receipts" target="_blank" rel="noreferrer"><FolderOpen className="h-4 w-4 mr-1" /> Open in Drive</a>
+                <a href="https://drive.google.com/drive/search?q=DreamNest" target="_blank" rel="noreferrer"><FolderOpen className="h-4 w-4 mr-1" /> Open in Drive</a>
               </Button>
               <Button variant="ghost" size="sm" onClick={disconnect} disabled={busy}><CloudOff className="h-4 w-4 mr-1" /> Disconnect</Button>
             </div>
           </div>
         ) : (
           <div className="space-y-2">
+            {status.stopped && (
+              <p role="alert" className="text-sm font-medium text-destructive">
+                Google ended the access, so receipts and backups are not being saved. Connect it again. If this keeps happening after a week, press "Publish app" for DreamNest in Google Cloud.
+              </p>
+            )}
             <p className="text-sm text-muted-foreground">Sign in with the shop's Google account (homedreamnestrw@gmail.com) and allow access to Google Drive.</p>
             <Button onClick={connect} disabled={busy}>
               {busy ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null} Connect Google Drive

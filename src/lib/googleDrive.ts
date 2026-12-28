@@ -4,6 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 export type DriveStatus = {
   configured: boolean;
   connected: boolean;
+  /** Google has just refused the saved access. */
+  stopped?: boolean;
   email: string | null;
   connected_at: string | null;
   redirect_uri: string;
@@ -33,7 +35,7 @@ async function call<T>(body: Record<string, unknown> | FormData): Promise<T> {
   return data as T;
 }
 
-export const getDriveStatus = () => call<DriveStatus>({ action: "status" });
+export const getDriveStatus = (check = false) => call<DriveStatus>({ action: "status", check });
 
 export async function connectDrive() {
   const returnTo = `${window.location.origin}/admin/settings`;

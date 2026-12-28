@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Loader2, Upload } from "lucide-react";
+import { AlertTriangle, Loader2, Send, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
+import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { BUILT_IN, TEXT_GROUPS } from "@/lib/websiteTexts";
 import { dialCode, PAY_CODE_NETWORKS } from "@/lib/payment";
+import { sendTestEmail } from "@/lib/safety";
 import { fullAddress, websiteDiffers, type Draft } from "@/lib/shopSettings";
 import { HoursBlock } from "./HoursBlock";
 import { Block, SettingInput, SettingSwitch, TextInput, useEditing } from "./parts";
@@ -168,12 +170,35 @@ export function ReferralSection() {
 
 export function EmailBlock() {
   const { draft } = useEditing();
+  const { user } = useAuth();
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const test = async () => {
+    if (!user?.email) return;
+    setTesting(true);
+    setResult(null);
+    try {
+      await sendTestEmail(user.email);
+      setResult({ ok: true, text: `Sent to ${user.email}. Check that it arrived, also in the spam folder.` });
+    } catch (e) {
+      setResult({ ok: false, text: e instanceof Error ? e.message : "The email could not be sent." });
+    }
+    setTesting(false);
+  };
   return (
     <Block title="Shop email" note="The mailbox that sends orders, eGift Cards and reports. Change this only if the shop moves to another mail service: a mistake here stops these emails.">
       <SettingInput field="smtp_user" label="Mailbox" type="email" placeholder={String(draft.values.email)} hint="Its password is kept in Supabase, not here." />
       <div className="grid grid-cols-2 gap-4">
         <SettingInput field="smtp_host" label="Mail server" placeholder="smtp.zoho.com" />
         <SettingInput field="smtp_port" label="Port" type="number" placeholder="465" />
+      </div>
+      <div className="space-y-2">
+        <Button type="button" size="sm" variant="outline" disabled={testing || !user?.email} onClick={test}>
+          {testing ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />} Send me a test
+        </Button>
+        <p role="status" className={result ? (result.ok ? "text-sm font-medium" : "text-sm font-medium text-destructive") : "text-xs text-muted-foreground"}>
+          {result?.text ?? "Uses the saved mailbox. Save your changes first."}
+        </p>
       </div>
     </Block>
   );

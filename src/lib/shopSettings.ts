@@ -5,7 +5,7 @@ import { hoursProblem } from "@/lib/openingHours";
 import { DEFAULT_PHONE, prettyNumber, shopDetails } from "@/lib/shopDetails";
 import { TEXT_LABELS } from "@/lib/websiteTexts";
 
-export type SectionId = "shop" | "selling" | "receipts" | "texts" | "referral" | "connections" | "backup" | "devices";
+export type SectionId = "shop" | "selling" | "receipts" | "texts" | "referral" | "connections" | "backup" | "usage" | "history" | "devices";
 
 const FIELDS = {
   business_name: { label: "Shop name", section: "shop" },
@@ -37,6 +37,8 @@ const FIELDS = {
 export type Field = keyof typeof FIELDS;
 type Info = { label: string; section: SectionId; number?: boolean; max?: number };
 const info = (f: Field): Info => FIELDS[f];
+/** A setting by the name it has on the page. */
+export const settingLabel = (field: string) => (FIELDS as Record<string, Info>)[field]?.label ?? field.replace(/_/g, " ");
 const names = Object.keys(FIELDS) as Field[];
 const SHOP_DETAILS: Field[] = ["email", "phone", "whatsapp_number", "address", "city", "country"];
 

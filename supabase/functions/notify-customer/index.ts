@@ -104,7 +104,17 @@ Deno.serve(async (req) => {
     if (html) message.attachment = [{ data: html, alternative: true }]
     if (text && !html) message.text = text
 
-    await client.sendAsync(message as any)
+    try {
+      await client.sendAsync(message as any)
+    } catch (err) {
+      // An admin who tests the mailbox in Settings needs to know what the mail server said.
+      console.error('Mail server refused:', err)
+      const reason = err instanceof Error ? err.message : String(err)
+      return new Response(
+        JSON.stringify({ error: 'Failed to send email', ...(roles.includes('admin') && { reason }) }),
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
 
     return new Response(
       JSON.stringify({ success: true }),

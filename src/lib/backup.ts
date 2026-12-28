@@ -1,27 +1,11 @@
 import { supabase } from "@/integrations/supabase/client";
-import { BACKUP_GROUPS, type BackupList } from "../../supabase/functions/_shared/backupLists";
+import { BACKUP_GROUPS, readAll, type BackupList, type BackupRow } from "../../supabase/functions/_shared/backupLists";
 
-export { BACKUP_GROUPS };
-export type BackupRow = Record<string, unknown>;
+export { BACKUP_GROUPS, readAll };
 export interface BackupResult { lists: { list: BackupList; rows: BackupRow[] }[]; missing: string[] }
 
-const PAGE = 1000;
 /** Excel refuses longer text in one cell. */
 const CELL = 32_767;
-
-/** Reads a whole list. The database answers a limited number of rows at a time, so it goes page by page. */
-export async function readAll(page: (from: number, to: number) => PromiseLike<{ data: BackupRow[] | null; count: number | null; error: { message: string } | null }>) {
-  const rows: BackupRow[] = [];
-  for (;;) {
-    const { data, count, error } = await page(rows.length, rows.length + PAGE - 1);
-    if (error) throw new Error(error.message);
-    rows.push(...(data ?? []));
-    if (!data?.length || rows.length >= (count ?? 0)) {
-      if (rows.length < (count ?? 0)) throw new Error("The list stopped before its end");
-      return rows;
-    }
-  }
-}
 
 const readList = ({ table, key = "id", rpc }: BackupList) =>
   readAll((from, to) => {
