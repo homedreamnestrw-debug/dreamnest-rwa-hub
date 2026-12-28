@@ -62,7 +62,7 @@ export default function Dashboard() {
 
   const items = useMemo(() => {
     if (!work.data) return [];
-    const { now, eGiftCards, whatsApp, messages, reviews, lateDeliveries, bills } = work.data;
+    const { now, eGiftCards, whatsApp, messages, reviews, lateDeliveries, bills, eGiftsEnding } = work.data;
     const since = (iso: string | null) => (iso ? `Oldest came in ${formatDistance(new Date(iso), now, { addSuffix: true })}` : "");
     const total = (rows: typeof orders) => rows.reduce((sum, o) => sum + stillOwed(o), 0);
     const list: WorkItem[] = [];
@@ -102,6 +102,11 @@ export default function Dashboard() {
     if (reviews.count) list.push({
       key: "reviews", urgent: false, title: `${plural(reviews.count, "customer review")} to approve`,
       detail: "Not in the shop until you approve", action: "Check", to: "/admin/reviews",
+    });
+    if (eGiftsEnding.length) list.push({
+      key: "egift-ending", urgent: false, title: `${plural(eGiftsEnding.length, "eGift Card ends", "eGift Cards end")} soon`,
+      detail: `${formatRWF(eGiftsEnding.reduce((sum, g) => sum + g.balance, 0))} not spent yet, first one on ${format(new Date(eGiftsEnding[0].expires_at), "d MMM")}`,
+      action: "Remind", to: "/admin/gift-vouchers?view=soon",
     });
     const late = lateCredit(orders, now);
     if (late.length) list.push({

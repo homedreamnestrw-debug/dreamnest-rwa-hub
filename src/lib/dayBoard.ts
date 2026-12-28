@@ -3,6 +3,7 @@ import { addDays, endOfDay, format, startOfDay, subDays } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { DUE_SOON_DAYS } from "@/lib/expenseBills";
 import { waitingSince } from "@/lib/discountLimit";
+import { ENDS_SOON_DAYS } from "@/lib/eGift";
 import { fetchAll } from "@/lib/fetchAll";
 import { posTable } from "@/lib/pos";
 import { isMissingTable } from "@/lib/salesReportData";
@@ -113,16 +114,19 @@ export interface OpenWork {
   closings: DayClosing[];
   /** Regular bills that are late or due within a few days, soonest first. */
   bills: { name: string; next_due: string }[];
+  /** eGift Cards with money left that end soon, and nobody was reminded. */
+  eGiftsEnding: { balance: number; expires_at: string }[];
 }
 
 const billsUntil = (now: Date) => format(addDays(now, DUE_SOON_DAYS), "yyyy-MM-dd");
 
 type Answer = { data: unknown; error: unknown; count?: number | null };
 
-/** Rows of a table that may not exist yet because its database update has not been run. */
+/** Rows of a table or column that may not exist yet because its database update has not been run. */
 async function optional(query: PromiseLike<Answer>): Promise<Answer> {
   const answer = await query;
-  if (answer.error && !isMissingTable(answer.error)) throw answer.error;
+  // 42703: a column that the database update has yet to add.
+  if (answer.error && !isMissingTable(answer.error) && (answer.error as { code?: string }).code !== "42703") throw answer.error;
   return answer.error ? { data: [], error: null, count: 0 } : answer;
 }
 
@@ -134,7 +138,7 @@ const waiting = async (query: PromiseLike<Answer>): Promise<Waiting> => {
 /** Everything that is open right now, however old it is. Throws when a part can't be read, so nothing is silently left out. */
 export async function loadOpenWork(now: Date): Promise<OpenWork> {
   const oldest = { count: "exact" } as const;
-  const [orders, eGiftCards, whatsApp, messages, reviews, late, closings, bills] = await Promise.all([
+  const [orders, eGiftCards, whatsApp, messages, reviews, late, closings, bills, ending] = await Promise.all([
     fetchAll<OpenOrder>((a, b) => supabase.from("orders")
       .select("id, order_number, created_at, channel, status, payment_status, payment_approved, total, location_id, guest_name, guest_phone, shipping_city, shipping_address, delivery_method, credit_payments(amount)")
       .neq("status", "cancelled")
@@ -151,11 +155,13 @@ export async function loadOpenWork(now: Date): Promise<OpenWork> {
     optional(posTable("pos_day_closings").select("location_id, closed_at, difference")
       .gte("closed_at", startOfDay(now).toISOString()).order("closed_at")),
     optional((supabase.from as any)("expense_bills").select("name, next_due").lte("next_due", billsUntil(now)).order("next_due")),
+    optional((supabase.from as any)("gift_vouchers").select("balance, expires_at").eq("status", "active").eq("payment_approved", true).gt("balance", 0)
+      .is("reminded_at", null).gt("expires_at", now.toISOString()).lt("expires_at", addDays(now, ENDS_SOON_DAYS).toISOString()).order("expires_at")),
   ]);
   return {
     orders, eGiftCards, whatsApp, messages, reviews,
     lateDeliveries: late.data as OpenWork["lateDeliveries"], closings: closings.data as DayClosing[],
-    bills: bills.data as OpenWork["bills"],
+    bills: bills.data as OpenWork["bills"], eGiftsEnding: ending.data as OpenWork["eGiftsEnding"],
   };
 }
 
