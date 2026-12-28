@@ -6,6 +6,7 @@
  *   payment is approved or part-paid, or it has been shipped. Until then an online order is only "waiting".
  * - A sale is worth its total plus what an eGift Card paid. Buying an eGift Card is money received, not a sale;
  *   it becomes a sale when the card is used. So nothing is counted twice.
+ * - Paying for stock is not a running cost: the goods lower the profit when they are sold, through their cost price.
  * - Money received is dated on the day it came in, also when it pays for an older credit sale.
  */
 export interface SaleOrder {
@@ -25,7 +26,11 @@ export interface SaleItem { order_id: string; product_id: string | null; variant
 export interface OrderPayment { order_id: string; amount: number; payment_method: string; created_at: string }
 export interface VoucherUse { order_id: string; amount_used: number }
 export interface EGiftCard { amount: number; payment_method: string; created_at: string; payment_approved_at: string | null }
-export interface Expense { amount: number; expense_date: string; location_id: string | null }
+export interface Expense { amount: number; expense_date: string; location_id: string | null; category: string }
+
+/** The expense category for paying a supplier for goods to sell. */
+export const STOCK_PAYMENT = "Stock payment";
+export const isStockPayment = (e: { category: string }) => e.category === STOCK_PAYMENT;
 
 export interface SalesData {
   /** Orders created in the period, plus older ones that got a payment in it. */
@@ -124,7 +129,9 @@ export interface SalesSummary {
   missingCosts: number;
   grossProfit: number;
   margin: number;
+  /** Running costs, without payments for stock. */
   expenses: number;
+  stockPayments: number;
   netProfit: number;
   cancelledTotal: number;
   cancelledCount: number;
@@ -162,10 +169,9 @@ export function summarizeSales(data: SalesData, period: Period, costOf: CostLook
     return (cost ?? 0) * i.quantity;
   });
   const [firstDay, lastDay] = [dayKey(period.from), dayKey(period.to)];
-  const expenses = sum(
-    data.expenses.filter((e) => (!branch || e.location_id === branch) && e.expense_date >= firstDay && e.expense_date <= lastDay),
-    (e) => e.amount,
-  );
+  const spent = data.expenses.filter((e) => (!branch || e.location_id === branch) && e.expense_date >= firstDay && e.expense_date <= lastDay);
+  const stockPayments = sum(spent.filter(isStockPayment), (e) => e.amount);
+  const expenses = sum(spent, (e) => e.amount) - stockPayments;
 
   const salesTotal = sum(sales, (s) => s.value);
   const grossProfit = salesTotal - productCosts;
@@ -185,7 +191,7 @@ export function summarizeSales(data: SalesData, period: Period, costOf: CostLook
     toCollect: creditOwed + waitingAmount,
     productCosts, missingCosts: missing.size, grossProfit,
     margin: salesTotal ? (grossProfit / salesTotal) * 100 : 0,
-    expenses, netProfit: grossProfit - expenses,
+    expenses, stockPayments, netProfit: grossProfit - expenses,
     cancelledTotal: sum(cancelled, (o) => o.total), cancelledCount: cancelled.length,
     eGiftSold: sum(eGift, (r) => r.amount),
   };

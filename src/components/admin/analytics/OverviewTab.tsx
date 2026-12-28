@@ -60,6 +60,9 @@ export function OverviewTab({ summary: s, previous, range, granularity, catalog,
               {s.missingCosts === 1 ? "1 sold product has" : `${formatInt(s.missingCosts)} sold products have`} no cost price, so the real profit is lower.
             </p>
           )}
+          {s.stockPayments > 0 && (
+            <p className="mt-1 text-xs text-muted-foreground">{formatRWF(s.stockPayments)} was paid for stock. It counts as product costs when the goods sell.</p>
+          )}
           {s.vat > 0 && <p className="mt-1 text-xs text-muted-foreground">Sales include {formatRWF(s.vat)} VAT.</p>}
         </Panel>
         <GoalCard />

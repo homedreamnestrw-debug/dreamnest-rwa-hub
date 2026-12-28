@@ -85,7 +85,7 @@ export default function Analytics() {
     const totals: [string, number][] = [
       ["Sales", s.salesTotal], ["Money received", s.received], ["Owed on credit sales", s.creditOwed],
       ["Online orders not yet paid", s.waitingAmount], ["Product costs", s.productCosts], ["Profit after product costs", s.grossProfit],
-      ["Expenses", s.expenses], ["Left at the end", s.netProfit], ["VAT included in sales", s.vat],
+      ["Expenses", s.expenses], ["Paid for stock (not in profit)", s.stockPayments], ["Left at the end", s.netProfit], ["VAT included in sales", s.vat],
       ["eGift Cards sold", s.eGiftSold], ["Cancelled or refunded", s.cancelledTotal],
     ];
     downloadCSV(`${fileName}.csv`, [
