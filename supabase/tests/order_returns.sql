@@ -62,6 +62,7 @@ BEGIN
   r := public.return_order_items(gen_random_uuid(), o, jsonb_build_array(jsonb_build_object('item_id', i, 'quantity', 1)), 50000, 30000, 'cash', 'Wrong size');
   ASSERT (SELECT total = 50000 AND payment_status = 'refunded' AND stock_reverted FROM public.orders WHERE id = o), 'refunded';
   ASSERT (public.pos_day_summary(l)->>'cash_in')::bigint = 0, 'till even';
+  ASSERT (public.pos_day_summary(l)->>'sales_total')::bigint = 0 AND (public.pos_day_summary(l)->>'sales_count')::int = 0, 'all back is no sale';
   BEGIN PERFORM public.remove_credit_payment((SELECT id FROM public.credit_payments WHERE order_id = o), 'By mistake'); ASSERT false, 'payment removed'; EXCEPTION WHEN raise_exception THEN NULL; END;
   BEGIN PERFORM public.return_order_items(gen_random_uuid(), o, jsonb_build_array(jsonb_build_object('item_id', i, 'quantity', 1)), 0, 0, NULL, 'Again'); ASSERT false, 'twice back'; EXCEPTION WHEN raise_exception THEN NULL; END;
 
