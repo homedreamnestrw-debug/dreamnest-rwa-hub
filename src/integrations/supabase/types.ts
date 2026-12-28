@@ -532,6 +532,7 @@ export type Database = {
           sent_at: string | null
           status: string
           subject: string
+          team_updates: Json
           updated_at: string
         }
         ComputedFields: never
@@ -550,6 +551,7 @@ export type Database = {
           sent_at?: string | null
           status?: string
           subject: string
+          team_updates?: Json
           updated_at?: string
         }
         Update: {
@@ -567,6 +569,7 @@ export type Database = {
           sent_at?: string | null
           status?: string
           subject?: string
+          team_updates?: Json
           updated_at?: string
         }
         Relationships: []

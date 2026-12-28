@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { SEO_SITE_URL } from "@/lib/seo";
+import { jobOf, type JobKey } from "../../supabase/functions/_shared/teamEmail";
 
 export type StaffRole = "admin" | "staff" | "stock_manager";
 /** signed_up: has an account now, but the email was never proven, so an admin lets them in. */
@@ -21,7 +22,7 @@ export interface StaffChange {
   id: string; person: string; action: string; detail: string | null; changed_by: string | null; created_at: string;
 }
 
-export type JobKey = "sales" | "stock" | "both" | "admin";
+export { jobOf, type JobKey };
 
 const SALES_CAN = ["Sell at the POS and handle orders", "See customers, messages and reviews", "Count and move stock"];
 const STOCK_CAN = ["Change products, prices and costs", "Count and move stock", "Work with suppliers and purchase orders"];
@@ -47,12 +48,6 @@ export const JOBS: Record<JobKey, { label: string; roles: StaffRole[]; summary: 
   },
 };
 export const JOB_KEYS = Object.keys(JOBS) as JobKey[];
-
-export function jobOf(roles: StaffRole[]): JobKey {
-  if (roles.includes("admin")) return "admin";
-  if (roles.includes("stock_manager")) return roles.includes("staff") ? "both" : "stock";
-  return "sales";
-}
 
 export const memberName = (m: TeamMember) => m.full_name?.trim() || m.email;
 

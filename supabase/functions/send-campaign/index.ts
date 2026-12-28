@@ -11,6 +11,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { SMTPClient } from 'npm:emailjs@4.0.3'
+import { buildTeamEmail, jobOf, updatesFor, type JobKey, type TeamUpdate } from '../_shared/teamEmail.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -49,11 +50,12 @@ type Campaign = {
   name: string
   subject: string
   message: string
-  audience: 'business' | 'newsletter'
+  audience: 'business' | 'newsletter' | 'team'
   include_catalogue: boolean
   price_mode: string
   discount_percent: number
   status: string
+  team_updates?: TeamUpdate[]
 }
 
 function buildEmail(c: Campaign, r: Recipient, opts: { siteUrl: string; businessName: string; address: string; phone: string }) {
@@ -137,12 +139,27 @@ Deno.serve(async (req) => {
     const { data: roleRows } = await supabase.from('user_roles').select('role').eq('user_id', claimsData.claims.sub as string)
     if (!(roleRows ?? []).some((r: { role: string }) => r.role === 'admin')) return json({ error: 'Forbidden' }, 403)
 
-    const { campaign_id, test_email } = await req.json()
+    // Team emails arrive as team_campaign_id, so an older copy of this function refuses them
+    // instead of sending them as a promotion without the updates.
+    const { campaign_id: promoId, team_campaign_id, test_email, test_job } = await req.json()
+    const campaign_id = promoId || team_campaign_id
     if (!campaign_id) return json({ error: 'campaign_id required' }, 400)
 
     const { data: campaign, error: cErr } = await supabase.from('campaigns').select('*').eq('id', campaign_id).single()
     if (cErr || !campaign) return json({ error: 'Campaign not found' }, 404)
     const c = campaign as Campaign
+    const isTeam = c.audience === 'team'
+
+    // Who is on the team right now, and their job. A team email shows only what concerns that job,
+    // and someone who was paused or removed after the email was prepared gets nothing.
+    const team = new Map<string, { name: string | null; job: JobKey }>()
+    if (isTeam) {
+      const { data: members, error: teamErr } = await supabaseAuth.rpc('staff_team')
+      if (teamErr) return json({ error: teamErr.message }, 500)
+      for (const m of (members ?? []) as { email: string; full_name: string | null; roles: string[]; state: string }[]) {
+        if (m.state === 'active') team.set(m.email.toLowerCase(), { name: m.full_name?.trim() || null, job: jobOf(m.roles) })
+      }
+    }
 
     const smtpPassword = Deno.env.get('PROMO_SMTP_PASSWORD')
     if (!smtpPassword) {
@@ -187,6 +204,33 @@ Deno.serve(async (req) => {
         attachment: [{ data: email.html, alternative: true }],
         'list-unsubscribe': `<${email.unsubscribeUrl}>, <mailto:${smtpUser}?subject=unsubscribe>`,
       } as any)
+    }
+
+    const sendTeam = async (client: SMTPClient, to: string, name: string | null, job: JobKey, test = false) => {
+      const email = buildTeamEmail({
+        subject: c.subject, message: c.message, updates: c.team_updates ?? [], job, name, siteUrl, businessName,
+      })
+      await client.sendAsync({
+        from: `${businessName} <${smtpUser}>`,
+        to,
+        'reply-to': replyTo,
+        subject: test ? `[Test] ${email.subject}` : email.subject,
+        text: email.text,
+        attachment: [{ data: email.html, alternative: true }],
+      } as any)
+    }
+
+    // A team test is not a recipient: it leaves no line in the list.
+    if (isTeam && test_email) {
+      const to = String(test_email).trim().toLowerCase()
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return json({ error: 'Invalid test email' }, 400)
+      const job = (['sales', 'stock', 'both', 'admin'] as JobKey[]).find((j) => j === test_job) ?? 'admin'
+      try {
+        await sendTeam(smtpClient(), to, team.get(to)?.name ?? null, job, true)
+      } catch (err) {
+        return json({ error: `Test email failed: ${err instanceof Error ? err.message : String(err)}` }, 502)
+      }
+      return json({ test_sent: true })
     }
 
     // Test email to the admin: a real recipient row (marked as a test) so the
@@ -264,21 +308,28 @@ Deno.serve(async (req) => {
 
     for (const [i, r] of ((queue ?? []) as Recipient[]).entries()) {
       handled.push(r.id)
-      // Respect unsubscribes made after the campaign was prepared.
-      const { data: blocked } = await supabase
-        .from('business_contacts')
-        .select('id')
-        .ilike('email', r.email.replace(/[\\%_]/g, (m) => `\\${m}`))
-        .not('unsubscribed_at', 'is', null)
-        .limit(1)
-      let skipReason: string | null = blocked?.length ? 'Unsubscribed' : null
-      if (!skipReason && c.audience === 'newsletter') {
-        const { data: sub } = await supabase
-          .from('newsletter_subscribers')
+      const member = team.get(r.email.toLowerCase())
+      let skipReason: string | null = null
+      if (isTeam) {
+        if (!member) skipReason = 'Not on the team any more'
+        else if (!updatesFor(c.team_updates ?? [], member.job).length) skipReason = 'No update concerns their job'
+      } else {
+        // Respect unsubscribes made after the campaign was prepared.
+        const { data: blocked } = await supabase
+          .from('business_contacts')
           .select('id')
           .ilike('email', r.email.replace(/[\\%_]/g, (m) => `\\${m}`))
+          .not('unsubscribed_at', 'is', null)
           .limit(1)
-        if (!sub?.length) skipReason = 'No longer subscribed'
+        skipReason = blocked?.length ? 'Unsubscribed' : null
+        if (!skipReason && c.audience === 'newsletter') {
+          const { data: sub } = await supabase
+            .from('newsletter_subscribers')
+            .select('id')
+            .ilike('email', r.email.replace(/[\\%_]/g, (m) => `\\${m}`))
+            .limit(1)
+          if (!sub?.length) skipReason = 'No longer subscribed'
+        }
       }
       if (skipReason) {
         await supabase.from('campaign_recipients').update({ status: 'skipped', error: skipReason }).eq('id', r.id)
@@ -287,7 +338,8 @@ Deno.serve(async (req) => {
       }
 
       try {
-        await sendOne(client, r)
+        if (member) await sendTeam(client, r.email, member.name, member.job)
+        else await sendOne(client, r)
         await supabase
           .from('campaign_recipients')
           .update({ status: 'sent', sent_at: new Date().toISOString(), error: null })
