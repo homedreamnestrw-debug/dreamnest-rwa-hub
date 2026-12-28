@@ -24,6 +24,8 @@ describe("credit limits", () => {
     expect(coversCredit(r, "k", "l", 400, "2027-01-10")).toBe(true);
     expect(coversCredit(r, "k", "l", 501, "2027-01-10")).toBe(false);
     expect(coversCredit(r, "k", "l", 400, "2027-02-10")).toBe(false);
+    expect(coversCredit({ ...r, decided_at: new Date(Date.now() - 3600_000).toISOString() }, "k", "l", 400, "2027-01-10")).toBe(true);
+    expect(coversCredit({ ...r, decided_at: new Date(Date.now() - 25 * 3600_000).toISOString() }, "k", "l", 400, "2027-01-10")).toBe(false);
     expect(coversCredit(r, "x", "l", 400, "2027-01-10")).toBe(false);
   });
 

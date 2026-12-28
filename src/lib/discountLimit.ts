@@ -15,6 +15,7 @@ export interface DiscountRequest {
   reason: string | null;
   status: DiscountRequestStatus;
   decided_name: string | null;
+  decided_at: string | null;
   created_at: string;
 }
 
@@ -28,9 +29,10 @@ export const percentBelow = (normal: number, net: number) => (normal > 0 ? Math.
 
 const itemsKey = (items: SaleItem[]) => items.map((i) => `${i.product_id}:${i.variant_id ?? ""}:${i.quantity}`).sort().join("|");
 
-/** A request answers for these exact items at this branch, for at least the amount asked. */
+/** A request answers for these exact items at this branch, for at least the amount asked. An answer counts for a day, like in the database. */
 export const coversSale = (request: DiscountRequest, location: string, items: SaleItem[], net: number) =>
-  request.location_id === location && net >= request.net_total && itemsKey(request.items) === itemsKey(items);
+  request.location_id === location && net >= request.net_total && itemsKey(request.items) === itemsKey(items)
+  && (!request.decided_at || request.decided_at > waitingSince());
 
 // The generated database types do not know these yet.
 const call = async (name: string, args?: Record<string, unknown>) => {

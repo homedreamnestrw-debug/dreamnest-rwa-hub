@@ -34,6 +34,7 @@ export interface CreditRequest {
   reason: string | null;
   status: DiscountRequestStatus;
   decided_name: string | null;
+  decided_at: string | null;
   created_at: string;
 }
 
@@ -51,9 +52,10 @@ export function whyAsk(c: Pick<CreditStanding, "owed" | "days_late" | "max_owed"
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** A request answers for this customer at this branch, up to the amount and the day that were asked for. */
+/** A request answers for this customer at this branch, up to the amount and the day that were asked for. An answer counts for a day, like in the database. */
 export const coversCredit = (r: CreditRequest, key: string, location: string, amount: number, due: string) =>
-  r.customer_key === key && r.location_id === location && amount <= r.amount && r.due === due;
+  r.customer_key === key && r.location_id === location && amount <= r.amount && r.due === due
+  && (!r.decided_at || r.decided_at > waitingSince());
 
 // The generated database types do not know these yet.
 const call = async (name: string, args: Record<string, unknown>) => {
