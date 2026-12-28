@@ -21,7 +21,7 @@ import {
   Search, Plus, Minus, Loader2, Receipt, X, Printer, Download, MapPin, ArrowUpDown, ArrowLeft,
   PauseCircle, ListOrdered, Lock, Wallet, List, Columns2, LayoutGrid,
 } from "lucide-react";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { buildOrderInvoicePdfFromData } from "@/lib/receiptUtils";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useHideAdminBottomNav } from "@/hooks/useHideAdminBottomNav";
@@ -34,6 +34,9 @@ import {
   cartKey, formatRF as formatPrice, loadDraft, loadSalePayments, methodLabel, paymentsLabel, posTable, saveDraft, splitPayments, toAmount,
   type CartItem, type CounterMethod, type PaymentMethod, type PosDraft, type SalePayment,
 } from "@/lib/pos";
+import { DueChips } from "@/components/admin/credit/DueChips";
+import { inDays, setFirstDue } from "@/lib/credit";
+import { CREDIT_DAYS, creditDue } from "@/lib/dayBoard";
 import { askDiscount, cancelDiscount, coversSale, isOverLimit, loadMyLimit, loadRequest, percentBelow } from "@/lib/discountLimit";
 import { DiscountApproval } from "@/components/admin/pos/DiscountApproval";
 import { PaymentPanel, type PayMode } from "@/components/admin/pos/PaymentPanel";
@@ -85,8 +88,11 @@ interface CompletedOrder {
   payments?: SalePayment[];
   cash_received?: number;
   notes?: string | null;
+  credit_due?: string | null;
 }
 
+const payBy = (order: CompletedOrder) =>
+  ["unpaid", "partial"].includes(order.payment_status) ? format(parseISO(creditDue(order)), "d MMM yyyy") : null;
 const salePaymentLabel = (order: CompletedOrder) =>
   order.payments && order.payments.length > 0 ? paymentsLabel(order.payments) : methodLabel(order.payment_method);
 const changeDue = (order: CompletedOrder) => (order.cash_received ? Math.max(0, order.cash_received - order.total) : 0);
@@ -137,6 +143,7 @@ export default function POS() {
   const [customerSearchResults, setCustomerSearchResults] = useState<any[]>([]);
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
   const [amountPaid, setAmountPaid] = useState<string>(savedDraft?.amountPaid ?? "");
+  const [creditDay, setCreditDay] = useState<string | null>(savedDraft?.creditDue ?? null);
   // Quantity prompt dialog
   const [qtyPromptProduct, setQtyPromptProduct] = useState<any | null>(null);
   const [qtyPromptVariant, setQtyPromptVariant] = useState<VariantOption | null>(null);
@@ -693,7 +700,7 @@ export default function POS() {
 
   const removeFromCart = (key: string) => setCart((prev) => prev.filter((i) => cartKey(i.product_id, i.variant_id) !== key));
   const resetSale = () => {
-    setWaRequest(null); setCart([]); setCustomerNote(""); setIsCredit(false); setAmountPaid("");
+    setWaRequest(null); setCart([]); setCustomerNote(""); setIsCredit(false); setAmountPaid(""); setCreditDay(null);
     setDiscountType("none"); setDiscountValue(""); setVoucherCode(""); setVoucherData(null); clearCustomer();
     setPayMode("cash"); setCashReceived(""); setPaymentReference(""); setSplitAmounts({});
     setOrderSource(null); setOpenExtras([]); setShowCheckout(false); setDiscountRequestId(null);
@@ -743,7 +750,7 @@ export default function POS() {
 
   const draft: PosDraft = {
     locationId: selectedLocation, cart, customer: selectedCustomer, customerName, customerPhone, customerEmail, customerAddress,
-    customerTin, note: customerNote, discountType, discountValue, voucherCode, isCredit, amountPaid, source: orderSource, waRequest, discountRequestId,
+    customerTin, note: customerNote, discountType, discountValue, voucherCode, isCredit, amountPaid, creditDue: creditDay, source: orderSource, waRequest, discountRequestId,
   };
   const draftJson = JSON.stringify(draft);
   useEffect(() => { saveDraft(user?.id, JSON.parse(draftJson)); }, [user?.id, draftJson]);
@@ -792,7 +799,7 @@ export default function POS() {
       setCustomerAddress(held.customerAddress); setCustomerTin(held.customerTin); setCustomerNote(held.note);
       setDiscountType(held.discountType); setDiscountValue(held.discountValue);
       setVoucherCode(held.voucherCode); setVoucherData(null); setOpenExtras(held.voucherCode ? ["voucher"] : []);
-      setIsCredit(held.isCredit); setAmountPaid(held.amountPaid); setOrderSource(held.source); setWaRequest(held.waRequest);
+      setIsCredit(held.isCredit); setAmountPaid(held.amountPaid); setCreditDay(held.creditDue ?? null); setOrderSource(held.source); setWaRequest(held.waRequest);
       setDiscountRequestId(held.discountRequestId ?? null);
       setDialog(null);
       setShowCheckout(true);
@@ -835,6 +842,7 @@ export default function POS() {
       served_by_name: seller?.full_name ?? null,
       payments: salePayments ?? undefined,
       notes: order.notes,
+      credit_due: (order as { credit_due?: string | null }).credit_due,
     });
   };
 
@@ -942,6 +950,17 @@ export default function POS() {
       const order = data?.[0];
       if (!order) throw new Error("Sale confirmation was not returned. Check Orders before retrying.");
 
+      // A day from a sale that waited too long is over by now; the usual 30 days count then.
+      let agreedDay = isCredit && paymentStatus !== "paid" && creditDay && creditDay >= inDays(new Date(), 0) ? creditDay : null;
+      if (agreedDay) {
+        try {
+          await setFirstDue(order.id, agreedDay);
+        } catch {
+          agreedDay = null;
+          toast.warning(`Sale saved, but not the pay-by date. It is due in ${CREDIT_DAYS} days.`);
+        }
+      }
+
       const sourceTarget = { id: order.id, total: Math.max(0, total), customerId: selectedCustomer?.user_id || null };
       const source = orderSource ?? (waRequest ? "whatsapp" : null);
       if (source === "referral") setSourcePrompt({ ...sourceTarget, source }); // who referred them is asked next
@@ -972,6 +991,7 @@ export default function POS() {
         payments,
         cash_received: mode === "cash" && !isCredit ? toAmount(cashReceived) : 0,
         notes: customerNote || null,
+        credit_due: agreedDay,
       });
 
       // The receipt that opens now is the confirmation.
@@ -1016,7 +1036,7 @@ export default function POS() {
         taxAmount: receiptOrder.tax,
         total: receiptOrder.total,
         amountPaid: receiptOrder.amount_paid ?? null,
-        notes: receiptOrder.notes || null,
+        notes: [receiptOrder.notes, payBy(receiptOrder) && `Balance to pay by ${payBy(receiptOrder)}`].filter(Boolean).join("\n") || null,
       });
     } catch (e: any) {
       toast.error(e?.message || "Failed to generate PDF");
@@ -1109,6 +1129,7 @@ export default function POS() {
           {(order.payment_status === "unpaid" || order.payment_status === "partial") && (
             <div className="flex justify-between text-red-600 font-bold"><span>Balance Due</span><span>{formatPrice(order.total - (order.amount_paid || 0))}</span></div>
           )}
+          {payBy(order) && <div className="flex justify-between"><span>Pay by</span><span>{payBy(order)}</span></div>}
         </div>
       </div>
 
@@ -1155,6 +1176,7 @@ export default function POS() {
       {(order.payment_status === "unpaid" || order.payment_status === "partial") && (
         <div className="flex justify-between font-bold mt-1"><span>BALANCE DUE</span><span>{formatPrice(order.total - (order.amount_paid || 0))}</span></div>
       )}
+      {payBy(order) && <div className="flex justify-between"><span>PAY BY</span><span>{payBy(order)}</span></div>}
       {changeDue(order) > 0 && (
         <div className="flex justify-between"><span>Cash received {formatPrice(order.cash_received ?? 0)}</span><span>Change {formatPrice(changeDue(order))}</span></div>
       )}
@@ -1475,6 +1497,8 @@ export default function POS() {
               <p className={cn("text-xs", paidAmountTooHigh ? "text-destructive" : "text-muted-foreground")}>
                 {paidAmountTooHigh ? "More than the total" : `Still to pay later: ${formatPrice(total - toAmount(amountPaid))}`}
               </p>
+              <p className="font-medium">Pay the rest by</p>
+              <DueChips value={creditDay ?? inDays(new Date(), CREDIT_DAYS)} onChange={setCreditDay} options={[{ label: "In 2 weeks", days: 14 }, { label: "In a month", days: CREDIT_DAYS }]} />
             </>
           )}
         </div>
@@ -1817,6 +1841,7 @@ export default function POS() {
                     <div className="flex justify-between font-medium text-base pt-1"><span>Total</span><span className="tabular-nums">{formatPrice(receiptOrder.total)}</span></div>
                     {receiptOrder.amount_paid != null && receiptOrder.amount_paid > 0 && <div className="flex justify-between text-green-600 font-medium"><span>Amount Paid</span><span>{formatPrice(receiptOrder.amount_paid)}</span></div>}
                     {(receiptOrder.payment_status === "unpaid" || receiptOrder.payment_status === "partial") && <div className="flex justify-between text-destructive font-medium"><span>Balance Due</span><span>{formatPrice(receiptOrder.total - (receiptOrder.amount_paid || 0))}</span></div>}
+                    {payBy(receiptOrder) && <div className="flex justify-between"><span>Pay by</span><span>{payBy(receiptOrder)}</span></div>}
                   </div>
 
                   {changeDue(receiptOrder) > 0 && (

@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { format } from "date-fns";
-import { Phone } from "lucide-react";
+import { FileText, MessageCircle, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { payments, removedOnce, saleItems, type Debtor, type PaidLine, type RemovedPayment } from "@/lib/credit";
-import { stillOwed } from "@/lib/dayBoard";
+import { dueDay, payments, removedOnce, saleItems, type Debtor, type FollowUp, type PaidLine, type RemovedPayment } from "@/lib/credit";
+import { creditDue, stillOwed } from "@/lib/dayBoard";
 import { methodLabel } from "@/lib/pos";
 import { formatInt, formatRWF } from "@/lib/reportAggregations";
 import { phoneHref } from "@/lib/shopDetails";
@@ -13,11 +13,15 @@ import { cn } from "@/lib/utils";
 interface Props {
   debtor: Debtor;
   removed: RemovedPayment[];
+  followUps: FollowUp[];
   names: Record<string, string>;
   /** False until the database update has been run. */
   ready: boolean;
   onClose: () => void;
   onPay: () => void;
+  /** Missing until the database update for reminders has been run. */
+  onRemind?: () => void;
+  onStatement: () => void;
   onOpenSale: (id: string) => void;
   onRemove: (payment: PaidLine) => void;
 }
@@ -25,7 +29,7 @@ interface Props {
 const when = (iso: string) => format(new Date(iso), "d MMM yyyy");
 
 /** Everything between the shop and one customer: sales on credit, payments, and payments that were taken back. */
-export function CustomerCreditDialog({ debtor, removed, names, ready, onClose, onPay, onOpenSale, onRemove }: Props) {
+export function CustomerCreditDialog({ debtor, removed, followUps, names, ready, onClose, onPay, onRemind, onStatement, onOpenSale, onRemove }: Props) {
   const number = new Map(debtor.sales.map((s) => [s.id, s.order_number]));
   const by = (id: string | null, verb: string) => (id && names[id] ? `, ${verb} ${names[id]}` : "");
   const lines: { key: string; at: string; node: ReactNode }[] = [
@@ -35,7 +39,7 @@ export function CustomerCreditDialog({ debtor, removed, names, ready, onClose, o
         key: s.id, at: s.created_at, node: (
           <Line title={<button type="button" className="text-left font-medium underline-offset-4 hover:underline" onClick={() => onOpenSale(s.id)}>Sale #{s.order_number}</button>}
             detail={`${when(s.created_at)}${by(s.served_by, "sold by")}${s.order_items.length ? `. ${saleItems(s)}` : ""}`}
-            amount={formatInt(Number(s.total))} under={owed ? `${formatInt(owed)} open` : "Paid"} late={owed > 0} />
+            amount={formatInt(Number(s.total))} under={owed ? `${formatInt(owed)} open, pay by ${dueDay(creditDue(s))}` : "Paid"} late={owed > 0} />
         ),
       };
     }),
@@ -54,6 +58,12 @@ export function CustomerCreditDialog({ debtor, removed, names, ready, onClose, o
           amount={<s className="font-normal text-muted-foreground">{formatInt(r.amount)}</s>} />
       ),
     })),
+    ...[...new Map(followUps.map((f) => [f.batch_id, f])).values()].map((f) => ({
+      key: f.batch_id, at: f.created_at, node: (
+        <Line title={<span className="font-medium">{f.kind === "date" ? `New date agreed: ${dueDay(f.new_due!)}` : "Reminder on WhatsApp"}</span>}
+          detail={`${when(f.created_at)}${by(f.created_by, "by")}`} amount="" />
+      ),
+    })),
   ];
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -61,11 +71,13 @@ export function CustomerCreditDialog({ debtor, removed, names, ready, onClose, o
         <DialogHeader>
           <DialogTitle>{debtor.name}</DialogTitle>
           <DialogDescription>
-            {debtor.owed ? `Owes ${formatRWF(debtor.owed)}, the oldest sale is ${debtor.age} ${debtor.age === 1 ? "day" : "days"} old` : "Everything is paid"}
+            {debtor.owed ? `Owes ${formatRWF(debtor.owed)}, to pay by ${dueDay(debtor.due!)}${debtor.late > 0 ? ` (${debtor.late} ${debtor.late === 1 ? "day" : "days"} late)` : ""}` : "Everything is paid"}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap gap-2">
           {debtor.owed > 0 && ready && <Button onClick={onPay}>Take payment</Button>}
+          {debtor.owed > 0 && onRemind && <Button variant="outline" onClick={onRemind}><MessageCircle className="mr-2 h-4 w-4" /> Remind</Button>}
+          <Button variant="outline" onClick={onStatement}><FileText className="mr-2 h-4 w-4" /> Statement</Button>
           {debtor.phone && <Button variant="outline" asChild><a href={phoneHref(debtor.phone)}><Phone className="mr-2 h-4 w-4" /> {debtor.phone}</a></Button>}
         </div>
         <ul className="min-h-0 overflow-y-auto rounded-lg border px-3">

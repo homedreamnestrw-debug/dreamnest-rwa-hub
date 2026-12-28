@@ -14,7 +14,7 @@ import { plural, WorkList, type WorkItem } from "@/components/admin/WorkList";
 import { Button } from "@/components/ui/button";
 import { useLocations } from "@/hooks/useLocations";
 import {
-  daySummary, LATE_CREDIT_DAYS, lateCredit, loadOpenWork, lowStock, ordersToSend, paymentsToApprove, stillOwed,
+  daySummary, lateCredit, loadOpenWork, lowStock, ordersToSend, paymentsToApprove, stillOwed,
 } from "@/lib/dayBoard";
 import { methodLabel } from "@/lib/pos";
 import { formatRWF, pctDelta } from "@/lib/reportAggregations";
@@ -105,7 +105,7 @@ export default function Dashboard() {
     });
     const late = lateCredit(orders, now);
     if (late.length) list.push({
-      key: "credit", urgent: false, title: `${plural(late.length, "credit sale is", "credit sales are")} older than ${LATE_CREDIT_DAYS} days`,
+      key: "credit", urgent: false, title: `${plural(late.length, "credit sale is", "credit sales are")} past the pay-by date`,
       detail: `${formatRWF(total(late))} still to collect`, action: "View", to: "/admin/credit",
     });
     if (lateDeliveries.length) list.push({

@@ -88,6 +88,7 @@ export const shopLink = (e: Pick<CalendarEvent, "linked_entity_type" | "linked_e
   e.linked_entity_type === "studio_post"
     ? { label: "Post", open: "Open the post", to: `/admin/creative-studio?post=${e.linked_entity_id}` }
     : e.linked_entity_type === "expense_bill" ? { label: "Regular bill", open: "Open Expenses", to: "/admin/expenses" }
+    : e.linked_entity_type === "credit_sale" ? { label: "Credit sale", open: "Open Credit", to: "/admin/credit" }
     : LINKS[e.linked_entity_type ?? ""] && {
         ...LINKS[e.linked_entity_type!],
         open: `Open ${LINKS[e.linked_entity_type!].label.toLowerCase()}s`,

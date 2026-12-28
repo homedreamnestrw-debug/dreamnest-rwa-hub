@@ -50,6 +50,8 @@ export interface PosDraft {
   voucherCode: string;
   isCredit: boolean;
   amountPaid: string;
+  /** Agreed day to pay the rest, yyyy-MM-dd; empty means the usual 30 days. */
+  creditDue?: string | null;
   source: string | null;
   waRequest: { id: string; ref: string } | null;
   discountRequestId?: string | null;

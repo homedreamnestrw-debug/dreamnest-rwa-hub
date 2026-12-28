@@ -8,7 +8,8 @@ import { posTable } from "@/lib/pos";
 import { isMissingTable } from "@/lib/salesReportData";
 import { isCancelled, isSale, summarizeSales, type SaleOrder, type SalesData, type StockRow } from "@/lib/salesReport";
 
-export const LATE_CREDIT_DAYS = 30;
+/** Time to pay a credit sale when no other day was agreed. credit_due_on() in the database has the same number. */
+export const CREDIT_DAYS = 30;
 
 export interface OpenOrder extends Pick<
   SaleOrder, "id" | "created_at" | "channel" | "status" | "payment_status" | "payment_approved" | "total" | "location_id"
@@ -20,6 +21,7 @@ export interface OpenOrder extends Pick<
   shipping_address: string | null;
   delivery_method: "ship" | "pickup" | null;
   credit_payments: { amount: number }[];
+  credit_due?: string | null;
 }
 
 const oldestFirst = (a: { created_at: string }, b: { created_at: string }) => a.created_at.localeCompare(b.created_at);
@@ -38,10 +40,30 @@ export const stillOwed = (o: Owing) =>
   o.payment_status === "paid" || isCancelled(o) ? 0
     : Math.max(0, Number(o.total) - o.credit_payments.reduce((sum, p) => sum + Number(p.amount), 0));
 
-export const lateCredit = (orders: OpenOrder[], now: Date) => {
-  const before = subDays(now, LATE_CREDIT_DAYS).getTime();
-  return orders.filter((o) => isSale(o) && stillOwed(o) > 0 && new Date(o.created_at).getTime() < before);
+/** The day a credit sale should be paid, as yyyy-MM-dd. */
+export const creditDue = (o: { created_at: string; credit_due?: string | null }) =>
+  o.credit_due ?? format(addDays(new Date(o.created_at), CREDIT_DAYS), "yyyy-MM-dd");
+
+type CreditOrder = Parameters<typeof isSale>[0] & Owing & { created_at: string; credit_due?: string | null };
+
+/** Credit sales that should have been paid before today. */
+export const lateCredit = <T extends CreditOrder>(orders: T[], now: Date) => {
+  const today = format(now, "yyyy-MM-dd");
+  return orders.filter((o) => isSale(o) && stillOwed(o) > 0 && creditDue(o) < today);
 };
+
+/** Adds the agreed days. They are read apart, because the column is missing until the credit database update has been run. */
+export async function withCreditDue<T extends { id: string }>(orders: T[]): Promise<(T & { credit_due?: string | null })[]> {
+  try {
+    const agreed = await fetchAll<{ id: string; credit_due: string }>((a, b) => (supabase.from as any)("orders").select("id, credit_due")
+      .not("credit_due", "is", null).in("payment_status", ["unpaid", "partial"]).order("id").range(a, b));
+    const days = new Map(agreed.map((o) => [o.id, o.credit_due]));
+    return orders.map((o) => ({ ...o, credit_due: days.get(o.id) ?? null }));
+  } catch (e) {
+    if ((e as { code?: string }).code === "42703") return orders;
+    throw e;
+  }
+}
 
 export interface LowStock { name: string; quantity: number }
 
@@ -117,7 +139,7 @@ export async function loadOpenWork(now: Date): Promise<OpenWork> {
       .select("id, order_number, created_at, channel, status, payment_status, payment_approved, total, location_id, guest_name, guest_phone, shipping_city, shipping_address, delivery_method, credit_payments(amount)")
       .neq("status", "cancelled")
       .or("payment_status.in.(unpaid,partial),and(channel.eq.online,status.in.(pending,processing)),and(channel.eq.online,payment_approved.eq.false)")
-      .order("id").range(a, b)),
+      .order("id").range(a, b)).then(withCreditDue),
     waiting(supabase.from("gift_vouchers").select("created_at", oldest)
       .eq("payment_approved", false).neq("status", "cancelled").order("created_at").limit(1)),
     waiting((supabase.from as any)("whatsapp_order_requests").select("created_at", oldest)

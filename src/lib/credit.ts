@@ -1,16 +1,14 @@
 /** Customer credit: who owes what, how old it is, and the payments that came in. */
-import { differenceInCalendarDays, isSameMonth } from "date-fns";
+import { addDays, differenceInCalendarDays, format, isSameMonth, parseISO } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
-import { LATE_CREDIT_DAYS, stillOwed } from "@/lib/dayBoard";
+import { creditDue, stillOwed, withCreditDue } from "@/lib/dayBoard";
 import { fetchAll } from "@/lib/fetchAll";
 import { methodLabel } from "@/lib/pos";
 import { whatsAppNumber } from "@/lib/purchasing";
 import { formatRWF } from "@/lib/reportAggregations";
 import { isSale } from "@/lib/salesReport";
 import { isMissingTable } from "@/lib/salesReportData";
-
-export { LATE_CREDIT_DAYS };
 
 export const CREDIT_METHODS = ["cash", "mtn_momo", "airtel_money", "card", "bank_transfer"] as const;
 export type CreditMethod = (typeof CREDIT_METHODS)[number];
@@ -31,6 +29,7 @@ export interface CreditPayment {
 export type CreditSale = Pick<Tables<"orders">,
   "id" | "order_number" | "created_at" | "channel" | "status" | "payment_status" | "payment_approved" | "total" | "location_id"
   | "customer_id" | "guest_name" | "guest_phone" | "guest_email" | "served_by"> & {
+  credit_due?: string | null;
   credit_payments: CreditPayment[];
   order_items: { quantity: number; products: { name: string } | null }[];
 };
@@ -47,6 +46,9 @@ export interface RemovedPayment {
   removed_at: string;
 }
 
+/** A reminder that was sent or a new day that was agreed, one row per sale. */
+export interface FollowUp { batch_id: string; order_id: string; kind: "reminder" | "date"; new_due: string | null; created_by: string | null; created_at: string }
+
 export interface Account { user_id: string; full_name: string | null; phone: string | null; email?: string | null }
 
 export interface Debtor {
@@ -58,8 +60,10 @@ export interface Debtor {
   sales: CreditSale[];
   open: CreditSale[];
   owed: number;
-  /** Days since the oldest sale that is still open. */
-  age: number;
+  /** The first pay-by day of the open sales, as yyyy-MM-dd. */
+  due: string | null;
+  /** Days since that day; negative while there is still time. */
+  late: number;
   lastPayment: PaidLine | null;
 }
 
@@ -108,7 +112,9 @@ export function removedOnce(rows: RemovedPayment[]): RemovedPayment[] {
   return [...out.values()];
 }
 
-const daysSince = (iso: string, now: Date) => differenceInCalendarDays(now, new Date(iso));
+export const DUE_SOON_DAYS = 7;
+export const dueDay = (day: string) => format(parseISO(day), "d MMMM");
+const daysLate = (due: string, now: Date) => differenceInCalendarDays(now, parseISO(due));
 const newestFirst = (a: CreditSale, b: CreditSale) => b.created_at.localeCompare(a.created_at);
 
 /** One entry per customer. The same phone number is the same person, however it was typed and with or without an account. */
@@ -124,6 +130,7 @@ export function debtors(sales: CreditSale[], accounts: Account[], now: Date): De
     const latest = [...rows].sort(newestFirst);
     const known = latest.map((s) => (s.customer_id ? account.get(s.customer_id) : undefined)).find(Boolean);
     const open = rows.filter((s) => stillOwed(s) > 0).sort((a, b) => a.created_at.localeCompare(b.created_at));
+    const due = open.map(creditDue).sort()[0] ?? null;
     return {
       key, open,
       name: known?.full_name?.trim() || latest.map((s) => s.guest_name?.trim()).find(Boolean) || "Name not saved",
@@ -131,42 +138,47 @@ export function debtors(sales: CreditSale[], accounts: Account[], now: Date): De
       email: known?.email || latest.map((s) => s.guest_email).find(Boolean) || null,
       sales: [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at)),
       owed: open.reduce((sum, s) => sum + stillOwed(s), 0),
-      age: open.length ? daysSince(open[0].created_at, now) : 0,
+      due, late: due ? daysLate(due, now) : 0,
       lastPayment: payments(rows)[0] ?? null,
     };
   });
 }
 
-export type CreditFilter = "owing" | "late" | "paid";
+export type CreditFilter = "owing" | "late" | "soon" | "paid";
+
+const isLate = (d: Debtor) => d.owed > 0 && d.late > 0;
+const isSoon = (d: Debtor) => d.owed > 0 && d.late <= 0 && d.late >= -DUE_SOON_DAYS;
 
 export function listed(all: Debtor[], filter: CreditFilter, search: string): Debtor[] {
   const words = search.trim().toLowerCase();
   const digits = words.replace(/\D/g, "").replace(/^(250|0)/, "");
   return all
-    .filter((d) => (filter === "paid" ? d.owed === 0 : d.owed > 0 && (filter === "owing" || d.age > LATE_CREDIT_DAYS)))
+    .filter((d) => ({ owing: d.owed > 0, late: isLate(d), soon: isSoon(d), paid: d.owed === 0 })[filter])
     .filter((d) => !words || d.name.toLowerCase().includes(words) || !!d.email?.toLowerCase().includes(words)
       || (digits.length > 2 && !!d.phone?.replace(/\D/g, "").includes(digits))
       || d.sales.some((s) => String(s.order_number) === words.replace(/^#/, "")))
-    .sort((a, b) => (filter === "paid" ? (b.lastPayment?.at ?? "").localeCompare(a.lastPayment?.at ?? "") : b.age - a.age || b.owed - a.owed));
+    .sort((a, b) => (filter === "paid" ? (b.lastPayment?.at ?? "").localeCompare(a.lastPayment?.at ?? "") : b.late - a.late || b.owed - a.owed));
 }
 
 export const AGES = [
-  { label: "Up to 30 days", upTo: 30 }, { label: "31 to 60 days", upTo: 60 }, { label: "61 to 90 days", upTo: 90 },
-  { label: "More than 90 days", upTo: Infinity },
+  { label: "Not yet late", upTo: 0 }, { label: "1 to 30 days late", upTo: 30 }, { label: "31 to 60 days late", upTo: 60 },
+  { label: "More than 60 days late", upTo: Infinity },
 ];
 
 export function summary(all: Debtor[], now: Date) {
   const open = all.flatMap((d) => d.open);
   const sum = (sales: CreditSale[]) => sales.reduce((total, s) => total + stillOwed(s), 0);
-  const age = (s: CreditSale) => daysSince(s.created_at, now);
+  const age = (s: CreditSale) => daysLate(creditDue(s), now);
   const received = payments(all.flatMap((d) => d.sales)).filter((p) => isSameMonth(new Date(p.at), now));
-  const late = open.filter((s) => age(s) > LATE_CREDIT_DAYS);
+  const late = open.filter((s) => age(s) > 0);
+  const soon = open.filter((s) => age(s) <= 0 && age(s) >= -DUE_SOON_DAYS);
   return {
     owed: sum(open), openSales: open.length, customers: all.filter((d) => d.owed > 0).length,
-    late: sum(late), lateCustomers: all.filter((d) => d.age > LATE_CREDIT_DAYS).length,
+    late: sum(late), lateCustomers: all.filter(isLate).length,
+    soon: sum(soon), soonCustomers: all.filter(isSoon).length,
     received: received.reduce((total, p) => total + p.amount, 0), receivedCount: received.length,
     ages: AGES.map(({ label, upTo }, i) => ({
-      label, amount: sum(open.filter((s) => age(s) <= upTo && age(s) > (AGES[i - 1]?.upTo ?? -1))),
+      label, amount: sum(open.filter((s) => age(s) <= upTo && age(s) > (AGES[i - 1]?.upTo ?? -Infinity))),
     })),
   };
 }
@@ -186,6 +198,28 @@ export const saleItems = (s: CreditSale) => {
   const names = s.order_items.map((i) => i.products?.name ?? "deleted product");
   return names.slice(0, 2).join(", ") + (names.length > 2 ? ` and ${names.length - 2} more` : "");
 };
+
+export function reminderMessage(d: Debtor, pay?: { ussd: string; name: string }): string {
+  const sales = d.open.map((s) => `#${s.order_number}`);
+  const which = sales.length === 1 ? `sale ${sales[0]}` : `sales ${sales.slice(0, -1).join(", ")} and ${sales.at(-1)}`;
+  // Only the first day counts here: with more sales, just a part may be due on it.
+  const first = d.open.filter((s) => creditDue(s) === d.due);
+  const part = first.length === d.open.length ? "It" : `${formatRWF(first.reduce((sum, s) => sum + stillOwed(s), 0))} of it`;
+  const when = d.due ? ` ${part} ${d.late > 0 ? "was" : "is"} due on ${dueDay(d.due)}.` : "";
+  return [
+    `Hello ${d.name}, this is DreamNest. A friendly reminder that ${formatRWF(d.owed)} is still open for ${which}.${when}`,
+    ...(pay ? ["", `You can pay with MTN MoMo or Airtel Money: dial ${pay.ussd} (${pay.name}).`] : []),
+    "", "If you have already paid, please send us the message you received. Thank you!",
+  ].join("\n");
+}
+
+/** The sales a newly promised day is for: those that are due before it. When a customer will pay sooner, all of them. */
+export function salesToMove(d: Debtor, day: string): string[] {
+  const earlier = d.open.filter((s) => creditDue(s) < day);
+  return (earlier.length ? earlier : d.open).map((s) => s.id);
+}
+
+export const inDays = (now: Date, days: number) => format(addDays(now, days), "yyyy-MM-dd");
 
 export function receiptMessage(name: string, amount: number, method: string, left: number): string {
   return [
@@ -209,7 +243,7 @@ export async function loadCredit(): Promise<{ sales: CreditSale[]; accounts: Acc
     fetchAll<CreditSale>((a, b) => orders().select(`${FIELDS}, credit_payments!inner(*)`)
       .neq("status", "cancelled").order("id").range(a, b)),
   ]);
-  const sales = [...new Map([...open, ...partly].map((s) => [s.id, s])).values()].filter(isCreditSale);
+  const sales = await withCreditDue([...new Map([...open, ...partly].map((s) => [s.id, s])).values()].filter(isCreditSale));
   const ids = [...new Set(sales.flatMap((s) => s.customer_id ?? []))];
   const parts = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
   const accounts = (await Promise.all(parts.map(async (part) => {
@@ -228,6 +262,28 @@ export async function loadRemoved(): Promise<RemovedPayment[] | null> {
     if (isMissingTable(e)) return null;
     throw e;
   }
+}
+
+/** Null until the database update for dates and reminders has been run. */
+export async function loadFollowUps(): Promise<FollowUp[] | null> {
+  try {
+    return await fetchAll<FollowUp>((a, b) => (supabase.from as any)("credit_followups")
+      .select("batch_id, order_id, kind, new_due, created_by, created_at").order("id").range(a, b));
+  } catch (e) {
+    if (isMissingTable(e)) return null;
+    throw e;
+  }
+}
+
+export async function followUp(orders: string[], kind: FollowUp["kind"], due: string | null = null) {
+  const { error } = await (supabase.rpc as any)("follow_up_credit", { p_orders: orders, p_kind: kind, p_due: due });
+  if (error) throw error;
+}
+
+/** The day agreed at the counter, right after the sale. */
+export async function setFirstDue(order: string, due: string) {
+  const { error } = await (supabase.rpc as any)("set_first_credit_due", { p_order: order, p_due: due });
+  if (error) throw error;
 }
 
 export async function takePayment(p: { orders: string[]; amount: number; method: CreditMethod; batch: string; reference: string; note: string }) {
