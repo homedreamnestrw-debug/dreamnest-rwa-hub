@@ -25,7 +25,7 @@ export interface SaleOrder {
 export interface SaleItem { order_id: string; product_id: string | null; variant_id: string | null; quantity: number; total: number }
 export interface OrderPayment { order_id: string; amount: number; payment_method: string; created_at: string }
 export interface VoucherUse { order_id: string; amount_used: number }
-export interface EGiftCard { amount: number; payment_method: string; created_at: string; payment_approved_at: string | null }
+export interface EGiftCard { amount: number; payment_method: string; created_at: string; payment_approved_at: string | null; /** The branch that sold it at the POS. */ sold_location_id?: string | null }
 export interface Expense { amount: number; expense_date: string; location_id: string | null; category: string }
 
 /** The expense category for paying a supplier for goods to sell. */
@@ -138,7 +138,7 @@ export interface SalesSummary {
   eGiftSold: number;
 }
 
-/** @param branch a stock location id, or null for the whole business (shared expenses, eGift Cards and unassigned orders included) */
+/** @param branch a stock location id, or null for the whole business (shared expenses, eGift Cards bought online and unassigned orders included) */
 export function summarizeSales(data: SalesData, period: Period, costOf: CostLookup, branch: string | null = null): SalesSummary {
   const branchOrders = data.orders.filter((o) => !branch || o.location_id === branch);
   const orders = branchOrders.filter((o) => within(o.created_at, period));
@@ -156,8 +156,8 @@ export function summarizeSales(data: SalesData, period: Period, costOf: CostLook
   const cancelled = orders.filter(isCancelled);
   const credit = sales.filter((s) => s.owed > 0);
 
-  // eGift Cards are sold for the whole business, not for one branch.
-  const eGift: Receipt[] = branch ? [] : data.eGiftCards.map((g) => ({
+  // A card sold at the POS belongs to that branch, one bought online to the whole business.
+  const eGift: Receipt[] = data.eGiftCards.filter((g) => !branch || g.sold_location_id === branch).map((g) => ({
     at: g.payment_approved_at ?? g.created_at, method: g.payment_method, amount: Number(g.amount) || 0,
   })).filter((r) => within(r.at, period));
   const receipts = [...orderReceipts(data, branchOrders).filter((r) => within(r.at, period)), ...eGift];

@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
 import { Download, Search } from "lucide-react";
+import { CancelEGiftDialog } from "@/components/admin/egift/CancelEGiftDialog";
 import { DecideEGiftDialog } from "@/components/admin/egift/DecideEGiftDialog";
 import { EGiftDialog } from "@/components/admin/egift/EGiftDialog";
 import { EGiftList } from "@/components/admin/egift/EGiftList";
@@ -38,6 +39,7 @@ export default function AdminGiftVouchers() {
   const [deciding, setDeciding] = useState<EGift | null>(null);
   const [sending, setSending] = useState<EGift | null>(null);
   const [extending, setExtending] = useState<EGift | null>(null);
+  const [cancelling, setCancelling] = useState<EGift | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
 
   const now = useMemo(() => new Date(dataUpdatedAt || Date.now()), [dataUpdatedAt]);
@@ -131,10 +133,15 @@ export default function AdminGiftVouchers() {
       {opened && (
         <EGiftDialog card={opened} events={events} names={names} now={now} onClose={() => setOpenId(null)} onOpenOrder={setOrderId}
           onDecide={canDecide ? () => { setOpenId(null); setDeciding(opened); } : undefined}
-          onSend={canSend ? () => setSending(opened) : undefined} onMoreTime={canSend && isAdmin ? () => setExtending(opened) : undefined} />
+          onSend={canSend ? () => setSending(opened) : undefined} onMoreTime={canSend && isAdmin ? () => setExtending(opened) : undefined}
+          onCancel={isAdmin ? () => { setOpenId(null); setCancelling(opened); } : undefined} />
       )}
       {deciding && <DecideEGiftDialog card={deciding} onClose={() => { setDeciding(null); changed(); }} onDecided={(ok) => void decided(deciding, ok)} />}
       {sending && <SendEGiftDialog card={sending} events={events} now={now} canEmail={canEmail} onClose={() => setSending(null)} onSaved={changed} />}
+      {cancelling && (
+        <CancelEGiftDialog card={cancelling} onClose={() => { setCancelling(null); changed(); }}
+          onCancelled={() => { setCancelling(null); changed(); toast({ title: "Card cancelled", description: "Its code no longer works." }); }} />
+      )}
       {extending && (
         <MoreTimeDialog card={extending} now={now} onClose={() => setExtending(null)}
           onSaved={(until) => { setExtending(null); changed(); toast({ title: "More time given", description: `The card can be used until ${format(parseISO(until), "d MMMM yyyy")}.` }); }} />

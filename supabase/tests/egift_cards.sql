@@ -2,6 +2,7 @@
 BEGIN;
 DO $t$
 DECLARE
+  l uuid; k uuid := gen_random_uuid(); j jsonb; before bigint; closing public.pos_day_closings;
   a uuid := gen_random_uuid(); s uuid := gen_random_uuid(); c uuid := gen_random_uuid(); o uuid := gen_random_uuid(); r record; v_code text;
   card jsonb := '{"amount":"100000","buyer_name":"A","buyer_phone":"0780000001","recipient_name":"B"}';
 BEGIN
@@ -62,6 +63,34 @@ BEGIN
   SET LOCAL ROLE authenticated;
   PERFORM public.log_egift_message(c, 'whatsapp', 'recipient');
   BEGIN PERFORM public.extend_egift_card(c, current_date + 60); ASSERT false, 'staff gave time'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  RESET ROLE;
+
+  -- Sold at the counter by staff: works at once, made once, and the cash is in the till.
+  SELECT id INTO l FROM public.stock_locations ORDER BY created_at LIMIT 1;
+  SET LOCAL ROLE authenticated;
+  before := (public.pos_day_summary(l)->>'cash_in')::bigint;
+  j := public.sell_egift_card(k, l, card || '{"payment_method":"cash"}');
+  ASSERT j->>'status' = 'active' AND (j->>'balance')::bigint = 100000 AND j->>'code' = (public.sell_egift_card(k, l, card || '{"payment_method":"cash"}')->>'code'), 'sold once';
+  PERFORM public.sell_egift_card(gen_random_uuid(), l, card || '{"payment_method":"card"}');
+  j := public.pos_day_summary(l);
+  ASSERT (j->>'cash_in')::bigint = before + 100000 AND (j->'egift'->>'card')::bigint = 100000 AND (j->>'egift_count')::int = 2, 'cash in the till';
+  BEGIN PERFORM public.sell_egift_card(c, l, card || '{"payment_method":"cash"}'); ASSERT false, 'online card taken'; EXCEPTION WHEN raise_exception THEN NULL; END;
+  BEGIN PERFORM public.sell_egift_card(gen_random_uuid(), l, card || '{"payment_method":"credit"}'); ASSERT false, 'on credit'; EXCEPTION WHEN raise_exception THEN NULL; END;
+  BEGIN PERFORM public.cancel_sold_egift_card(k, 'Mistake'); ASSERT false, 'staff cancelled'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  -- Closed with the card in it; cancelled later, so the cash comes off the next closing.
+  closing := public.close_pos_day(l, 0, 0, 0, 0, 'test');
+  ASSERT closing.expected_cash = before + 100000 - (closing.summary->>'expenses_total')::bigint, 'expected cash';
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claim.sub', a::text, true); PERFORM set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  BEGIN PERFORM public.cancel_sold_egift_card(c, 'Mistake'); ASSERT false, 'online card cancelled'; EXCEPTION WHEN raise_exception THEN NULL; END;
+  PERFORM public.cancel_sold_egift_card(k, 'Mistake');
+  BEGIN PERFORM public.cancel_sold_egift_card(k, 'Mistake'); ASSERT false, 'cancelled twice'; EXCEPTION WHEN raise_exception THEN NULL; END;
+  j := public.pos_day_summary(l);
+  ASSERT (j->>'cash_in')::bigint = -100000 AND (j->'refunds'->>'cash')::bigint = 100000 AND (j->>'egift_count')::int = 0, 'cash given back';
+  RESET ROLE;
+  SET LOCAL ROLE anon;
+  BEGIN PERFORM public.sell_egift_card(gen_random_uuid(), l, card || '{"payment_method":"cash"}'); ASSERT false, 'visitor sold'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   RESET ROLE;
   RAISE NOTICE 'eGift Card tests passed';
 END $t$;

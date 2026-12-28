@@ -1,12 +1,12 @@
 import { useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { CalendarPlus, Download, Image as ImageIcon, MessageCircle } from "lucide-react";
+import { Ban, CalendarPlus, Download, Image as ImageIcon, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { VoucherCard } from "@/components/voucher/VoucherCard";
 import { toast } from "@/hooks/use-toast";
-import { loadEGiftUses, stateOf, type EGift, type EGiftEvent } from "@/lib/eGift";
+import { canCancelSold, loadEGiftUses, stateOf, type EGift, type EGiftEvent } from "@/lib/eGift";
 import { methodLabel } from "@/lib/pos";
 import { formatInt, formatRWF } from "@/lib/reportAggregations";
 import { downloadVoucherPdf, downloadVoucherPng } from "@/lib/voucherExport";
@@ -15,13 +15,15 @@ import { EGiftStateTag } from "./EGiftState";
 
 const when = (at: string) => format(new Date(at), "d MMM yyyy, HH:mm");
 
-export function EGiftDialog({ card, events, names, now, onClose, onOpenOrder, onDecide, onSend, onMoreTime }: {
-  card: EGift; events: EGiftEvent[]; names: Record<string, string>; now: Date; onClose: () => void; onOpenOrder: (id: string) => void; onDecide?: () => void; onSend?: () => void; onMoreTime?: () => void;
+export function EGiftDialog({ card, events, names, now, onClose, onOpenOrder, onDecide, onSend, onMoreTime, onCancel }: {
+  card: EGift; events: EGiftEvent[]; names: Record<string, string>; now: Date; onClose: () => void; onOpenOrder: (id: string) => void; onDecide?: () => void; onSend?: () => void; onMoreTime?: () => void; onCancel?: () => void;
 }) {
   const art = useRef<HTMLDivElement>(null);
   const uses = useQuery({ queryKey: ["egift-uses", card.id, card.balance], queryFn: () => loadEGiftUses(card.id) });
-  const paid = card.payment_approved;
   const state = stateOf(card, now);
+  const paid = card.payment_approved;
+  const cancelled = paid && state === "refused";
+  const atCounter = !!card.sold_location_id;
   const by = (id?: string | null) => (id ? ` by ${names[id] ?? "a former colleague"}` : "");
   const save = (make: typeof downloadVoucherPdf) => {
     if (art.current) make(art.current, card.code).catch(() => toast({ title: "The file could not be made", description: "Please try again.", variant: "destructive" }));
@@ -32,9 +34,9 @@ export function EGiftDialog({ card, events, names, now, onClose, onOpenOrder, on
     ? <button type="button" className="underline underline-offset-4 hover:text-primary" onClick={() => onOpenOrder(u.orders!.id)}>order #{u.orders.order_number}</button> : "an order");
   const steps: Step[] = [
     { key: "bought", at: card.created_at, title: `Bought by ${card.buyer_name}`, detail: methodLabel(card.payment_method) },
-    ...(paid ? [{ key: "paid", at: card.payment_approved_at ?? card.created_at, title: `Approved${by(card.payment_approved_by)}`,
+    ...(paid ? [{ key: "paid", at: card.payment_approved_at ?? card.created_at, title: `${atCounter ? "Sold at the counter" : "Approved"}${by(card.payment_approved_by)}`,
       detail: card.payment_reference ? `Reference ${card.payment_reference}` : "", amount: card.amount }] : []),
-    ...(card.refused_at ? [{ key: "refused", at: card.refused_at, title: `Refused${by(card.refused_by)}`, detail: card.refused_reason ?? "" }] : []),
+    ...(card.refused_at ? [{ key: "refused", at: card.refused_at, title: `${cancelled ? "Cancelled, money given back" : "Refused"}${by(card.refused_by)}`, detail: card.refused_reason ?? "", ...(cancelled && { amount: -card.amount }) }] : []),
     ...(uses.data ?? []).flatMap((u): Step[] => [
       { key: u.id, at: u.created_at, title: <>Used on {order(u)}</>, detail: u.orders?.channel === "online" ? "Online" : "At the shop", amount: -u.amount_used },
       ...(u.returned_at ? [{ key: `${u.id}-back`, at: u.returned_at, title: <>Money back from {order(u)}</>, detail: "The order was cancelled", amount: u.amount_used }] : []),
@@ -63,10 +65,10 @@ export function EGiftDialog({ card, events, names, now, onClose, onOpenOrder, on
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center gap-2">eGift Card for {card.recipient_name} <EGiftStateTag card={card} now={now} /></DialogTitle>
           <DialogDescription>
-            {paid ? `${formatRWF(card.balance)} left of ${formatRWF(card.amount)}, use before ${format(new Date(card.expires_at), "d MMMM yyyy")}` : formatRWF(card.amount)}
+            {paid && !cancelled ? `${formatRWF(card.balance)} left of ${formatRWF(card.amount)}, use before ${format(new Date(card.expires_at), "d MMMM yyyy")}` : formatRWF(card.amount)}
           </DialogDescription>
         </DialogHeader>
-        {paid && (
+        {paid && !cancelled && (
           <>
             <div className="min-w-0 overflow-hidden rounded-xl">
               <VoucherCard artworkRef={art} amount={card.amount} code={card.code} recipient={card.recipient_name} from={card.buyer_name}
@@ -77,6 +79,7 @@ export function EGiftDialog({ card, events, names, now, onClose, onOpenOrder, on
               {onMoreTime && (state === "usable" || state === "ended") && <Button size="sm" variant="outline" onClick={onMoreTime}><CalendarPlus className="mr-2 h-4 w-4" /> Give more time</Button>}
               <Button size="sm" variant="outline" onClick={() => save(downloadVoucherPdf)}><Download className="mr-2 h-4 w-4" /> PDF</Button>
               <Button size="sm" variant="outline" onClick={() => save(downloadVoucherPng)}><ImageIcon className="mr-2 h-4 w-4" /> Picture</Button>
+              {onCancel && canCancelSold(card, now) && <Button size="sm" variant="outline" onClick={onCancel}><Ban className="mr-2 h-4 w-4" /> Cancel the card</Button>}
             </div>
           </>
         )}
