@@ -18,7 +18,7 @@ import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from "@/componen
 import { toast as sonner } from "sonner";
 import {
   Search, Plus, Minus, Loader2, Receipt, X, Printer, Download, MapPin, ArrowUpDown, ArrowLeft,
-  PauseCircle, ListOrdered, Lock, List, Columns2, LayoutGrid,
+  PauseCircle, ListOrdered, Lock, Wallet, List, Columns2, LayoutGrid,
 } from "lucide-react";
 import { format } from "date-fns";
 import { buildOrderInvoicePdfFromData } from "@/lib/receiptUtils";
@@ -38,7 +38,9 @@ import { PaymentPanel, type PayMode } from "@/components/admin/pos/PaymentPanel"
 import { PosCartItems, type CartView } from "@/components/admin/pos/PosCartItems";
 import { HeldSalesDialog, type HeldSale } from "@/components/admin/pos/HeldSalesDialog";
 import { TodaySalesDialog } from "@/components/admin/pos/TodaySalesDialog";
+import { DrawerExpenseDialog } from "@/components/admin/expenses/DrawerExpenseDialog";
 import { CloseDayDialog } from "@/components/admin/pos/CloseDayDialog";
+import { useDrawerReady } from "@/lib/drawerExpenses";
 
 // Messages show at the top so they never cover the payment buttons.
 const top = { position: "top-center" } as const;
@@ -112,7 +114,7 @@ export default function POS() {
   const [cartView, setCartView] = useState<CartView>(() => (localStorage.getItem(CART_VIEW_KEY) === "columns" ? "columns" : "list"));
   const [productView, setProductView] = useState<ProductView>(() => (localStorage.getItem(PRODUCT_VIEW_KEY) === "compact" ? "compact" : "photos"));
   const [orderSource, setOrderSource] = useState<string | null>(savedDraft?.source ?? null);
-  const [dialog, setDialog] = useState<"held" | "today" | "close" | null>(null);
+  const [dialog, setDialog] = useState<"held" | "today" | "close" | "expense" | null>(null);
   const [heldBusy, setHeldBusy] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [receiptOrder, setReceiptOrder] = useState<CompletedOrder | null>(null);
@@ -278,6 +280,8 @@ export default function POS() {
       return true;
     },
   });
+
+  const drawerReady = useDrawerReady(cashToolsReady);
 
   // No limit until an admin chooses one, and before the discount database update.
   const { data: discountLimit = null } = useQuery({
@@ -1224,6 +1228,11 @@ export default function POS() {
             <Button variant="outline" size="sm" className={toolButton} onClick={() => setDialog("today")}>
               <ListOrdered className="mr-1 h-4 w-4" /> Today
             </Button>
+            {drawerReady && (
+              <Button variant="outline" size="sm" className={toolButton} onClick={() => setDialog("expense")}>
+                <Wallet className="mr-1 h-4 w-4" /> Cash expense
+              </Button>
+            )}
             <Button variant="outline" size="sm" className={toolButton} onClick={() => setDialog("close")}>
               <Lock className="mr-1 h-4 w-4" /> Close the day
             </Button>
@@ -1873,6 +1882,7 @@ export default function POS() {
         locationName={locationName}
         heldCount={heldSales.length}
       />
+      {dialog === "expense" && <DrawerExpenseDialog expense={null} locationId={selectedLocation} locationName={locationName} onClose={() => setDialog(null)} />}
     </>
   );
 }

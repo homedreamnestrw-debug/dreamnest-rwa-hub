@@ -2,11 +2,14 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { DrawerExpenseDialog } from "@/components/admin/expenses/DrawerExpenseDialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { loadExpense } from "@/lib/drawerExpenses";
+import type { Expense } from "@/lib/expenses";
 import { COUNTER_METHODS, formatRF, methodLabel, posTable, toAmount } from "@/lib/pos";
 
 interface DaySummary {
@@ -19,6 +22,10 @@ interface DaySummary {
   sales: Record<string, number>;
   credit_payments: Record<string, number>;
   refunds: Record<string, number>;
+  /** Cash expenses since the last closing. Missing until the drawer expenses database update has been run. */
+  expenses?: { id: string; amount: number; what: string; at: string; by: string | null }[];
+  expenses_total?: number;
+  expenses_count?: number;
 }
 
 interface Closing {
@@ -47,6 +54,7 @@ export function CloseDayDialog({ open, onOpenChange, locationId, locationName, h
   const queryClient = useQueryClient();
   const [form, setForm] = useState({ opening: "", out: "", counted: "", left: "", note: "" });
   const [saving, setSaving] = useState(false);
+  const [expense, setExpense] = useState<Expense | "new" | null>(null);
   const enabled = open && !!locationId;
 
   const { data: day, isError, isFetching, refetch } = useQuery({
@@ -79,7 +87,9 @@ export function CloseDayDialog({ open, onOpenChange, locationId, locationName, h
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const counted = toAmount(form.counted);
   const left = form.left === "" ? counted : toAmount(form.left);
-  const expected = toAmount(form.opening) + Number(day?.cash_in ?? 0) - toAmount(form.out);
+  const spent = Number(day?.expenses_total ?? 0);
+  const others = (day?.expenses_count ?? 0) - (day?.expenses?.length ?? 0);
+  const expected = toAmount(form.opening) + Number(day?.cash_in ?? 0) - spent - toAmount(form.out);
   const difference = counted - expected;
   const needsNote = (toAmount(form.out) > 0 || (form.counted !== "" && difference !== 0)) && !form.note.trim();
 
@@ -96,6 +106,10 @@ export function CloseDayDialog({ open, onOpenChange, locationId, locationName, h
     void queryClient.invalidateQueries({ queryKey: ["pos-day-summary"] });
     void queryClient.invalidateQueries({ queryKey: ["pos-day-closings"] });
     onOpenChange(false);
+  };
+
+  const change = async (id: string) => {
+    try { setExpense(await loadExpense(id)); } catch (e) { toast.error((e as { message?: string }).message ?? "Could not open this expense"); }
   };
 
   const money = (label: string, value: number, strong = false) => (
@@ -131,8 +145,21 @@ export function CloseDayDialog({ open, onOpenChange, locationId, locationName, h
             {heldCount > 0 && <p className="text-xs text-muted-foreground">{heldCount} sale{heldCount === 1 ? " is" : "s are"} still on hold and not counted.</p>}
             <div className="grid grid-cols-2 gap-3">
               {field("opening", "Cash in the drawer at the start")}
-              {field("out", "Cash taken out (expenses, refunds)")}
+              {field("out", day.expenses ? "Other cash taken out (refunds, bank)" : "Cash taken out (expenses, refunds)")}
             </div>
+            {day.expenses && (
+              <div className="space-y-1 rounded-md border p-3 text-sm">
+                {money("Cash expenses", spent ? -spent : 0, true)}
+                {day.expenses.map((e) => (
+                  <button key={e.id} type="button" className="flex w-full justify-between gap-3 py-1 text-left" onClick={() => change(e.id)}>
+                    <span className="min-w-0"><span className="block underline underline-offset-4">{e.what}</span><span className="block text-xs text-muted-foreground">{e.by ? `Added by ${e.by}, ` : ""}{kigaliDateTime(e.at)}</span></span>
+                    <span className="shrink-0 tabular-nums">{formatRF(-Number(e.amount))}</span>
+                  </button>
+                ))}
+                {others > 0 && money(`${others} added by others`, -(spent - day.expenses.reduce((sum, e) => sum + Number(e.amount), 0)))}
+                <Button variant="outline" size="sm" className="mt-1 w-full" onClick={() => setExpense("new")}>Add a cash expense</Button>
+              </div>
+            )}
             <div className="rounded-md border p-3 text-sm">{money("Cash that should be in the drawer", expected, true)}</div>
             <div className="grid grid-cols-2 gap-3">
               {field("counted", "Cash you counted", "Count and type it")}
@@ -165,6 +192,10 @@ export function CloseDayDialog({ open, onOpenChange, locationId, locationName, h
               </div>
             )}
           </div>
+        )}
+        {expense && (
+          <DrawerExpenseDialog key={expense === "new" ? "new" : expense.id} expense={expense === "new" ? null : expense}
+            locationId={locationId} locationName={locationName} onClose={() => setExpense(null)} />
         )}
       </DialogContent>
     </Dialog>

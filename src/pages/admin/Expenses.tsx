@@ -27,6 +27,7 @@ import {
   byCategory, deleteExpenses, EXPORT_COLUMNS, exportRow, isOneMonth, isStockPayment, loadBudgets, loadExpenses, loadNames, loadPayees,
   matches, total, type Budgets, type Expense, type ListFilter,
 } from "@/lib/expenses";
+import { useDrawerReady } from "@/lib/drawerExpenses";
 import { loadBills, type Bill } from "@/lib/expenseBills";
 import { downloadCSV, formatInt, formatRWF, pctDelta } from "@/lib/reportAggregations";
 import { costLookup, summarizeSales, type CostLookup, type SalesData } from "@/lib/salesReport";
@@ -67,6 +68,7 @@ export default function Expenses() {
     void queryClient.invalidateQueries({ queryKey: ["admin-calendar"] });
   };
   const full = !!budgets;
+  const drawerReady = useDrawerReady();
 
   // The Dashboard and the shortcuts open the form with ?new=1.
   useEffect(() => {
@@ -237,12 +239,12 @@ export default function Expenses() {
       )}
 
       {open && budgets !== undefined && (
-        <ExpenseDialog key={open === "new" ? "new" : open.id} expense={open === "new" ? null : open} full={full} branches={branches} payees={payees}
+        <ExpenseDialog key={open === "new" ? "new" : open.id} expense={open === "new" ? null : open} full={full} drawerReady={drawerReady} branches={branches} payees={payees}
           addedBy={open !== "new" && open.created_by ? names[open.created_by] ?? null : null}
           onClose={() => setOpen(null)} onSaved={saved} onDelete={(e) => setToDelete([e])} />
       )}
       {paying && (
-        <ExpenseDialog key={`${paying.id}-${paying.next_due}`} expense={null} bill={paying} full={full} branches={branches} payees={payees} addedBy={null}
+        <ExpenseDialog key={`${paying.id}-${paying.next_due}`} expense={null} bill={paying} full={full} drawerReady={drawerReady} branches={branches} payees={payees} addedBy={null}
           onClose={() => setPaying(null)} onSaved={saved} onDelete={() => undefined} />
       )}
       {billForm && (

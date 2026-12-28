@@ -128,6 +128,9 @@ export const UPDATE_LIBRARY: LibraryUpdate[] = [
   { id: "expenses-bills", area: "expenses", jobs: [], needs: ["expense_bills", "id"], title: "Regular bills remind you",
     what: "Add rent, salaries or internet once. Each bill comes back on its due day on Expenses, the Dashboard and the Calendar, with a reminder. Press Paid and it is recorded as an expense.",
     helps: "No bill is forgotten or paid twice, and you type much less." },
+  { id: "expenses-drawer", area: "pos", jobs: ["sales"], needs: ["expenses", "from_drawer"], title: "Cash expenses in the POS",
+    what: "Paid a moto or cleaning from the drawer? Press Cash expense in the POS and take a photo of the receipt: the amount and the shop are filled in for you to check. Close the day then takes it off the cash by itself.",
+    helps: "The cash is right at closing, and nobody has to remember what was paid." },
 
   // Staff
   { id: "staff-menu", area: "staff", jobs: ["sales", "stock"], needs: SAFE_ACCESS, title: "Everyone sees the pages for their own job",

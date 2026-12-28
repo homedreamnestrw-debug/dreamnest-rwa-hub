@@ -8,6 +8,7 @@ import { dayLabel, isDaysOff, isRestock, itemsBetween, kigaliToday, lateItems, p
 import { ItemDialog } from "@/components/admin/calendar/ItemDialog";
 import { ItemList } from "@/components/admin/calendar/ItemRow";
 import { useCalendarActions, useCalendarRows, useCalendarStaff } from "@/components/admin/calendar/useCalendarData";
+import { MyDrawerExpenses } from "@/components/admin/expenses/MyDrawerExpenses";
 import { OrdersToSend } from "@/components/admin/dashboard/OrdersToSend";
 import { KpiCard } from "@/components/admin/reports/KpiCard";
 import { plural, WorkList, type WorkItem } from "@/components/admin/WorkList";
@@ -16,6 +17,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useLocations } from "@/hooks/useLocations";
 import { supabase } from "@/integrations/supabase/client";
 import { loadOpenWork, lowStock, ordersToSend } from "@/lib/dayBoard";
+import { useDrawerReady } from "@/lib/drawerExpenses";
 import { kigaliDayStart } from "@/lib/pos";
 import { stockRows } from "@/lib/salesReport";
 import { loadCatalog } from "@/lib/salesReportData";
@@ -47,6 +49,7 @@ export default function StaffHome() {
   const staff = useCalendarStaff();
   const actions = useCalendarActions();
   const daysOff = useDaysOff(user?.id);
+  const drawerReady = useDrawerReady(canSell);
   const [dialog, setDialog] = useState<{ item: CalendarItem | null } | null>(null);
 
   const sales = useQuery({ queryKey: ["staff-home", "sales", user?.id], queryFn: () => countMySales(user!.id), enabled: canSell && !!user, refetchInterval: EVERY_MINUTE });
@@ -139,6 +142,8 @@ export default function StaffHome() {
         </Panel>
 
         {canSell && work.data && <div id="orders-to-send" className="min-w-0 scroll-mt-4"><OrdersToSend orders={toSend} now={work.data.now} onChanged={refresh} /></div>}
+
+        {canSell && user && drawerReady && <MyDrawerExpenses userId={user.id} />}
 
         {!daysOff.isError && (
           <Panel title="Days off" action={<AskDaysOff approved={isAdmin} />}>

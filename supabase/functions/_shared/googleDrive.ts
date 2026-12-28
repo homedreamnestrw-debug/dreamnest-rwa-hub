@@ -44,10 +44,12 @@ export const serviceClient = () => {
   return createClient(e.supabaseUrl, e.serviceKey)
 }
 
-export async function isAdmin(db: SupabaseClient, userId: string) {
+const hasRole = async (db: SupabaseClient, userId: string, role: string) => {
   const { data } = await db.from('user_roles').select('role').eq('user_id', userId)
-  return (data ?? []).some((r: { role: string }) => r.role === 'admin')
+  return (data ?? []).some((r: { role: string }) => r.role === role)
 }
+export const isAdmin = (db: SupabaseClient, userId: string) => hasRole(db, userId, 'admin')
+export const isStaff = (db: SupabaseClient, userId: string) => hasRole(db, userId, 'staff')
 
 // ---------- signed OAuth state (so only an admin's own request can connect) ----------
 
