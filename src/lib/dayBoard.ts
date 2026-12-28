@@ -5,19 +5,22 @@ import { DUE_SOON_DAYS } from "@/lib/expenseBills";
 import { waitingSince } from "@/lib/discountLimit";
 import { ENDS_SOON_DAYS } from "@/lib/eGift";
 import { fetchAll } from "@/lib/fetchAll";
+import { withAccounts, type CustomerAccount } from "@/lib/orderCustomer";
 import { posTable } from "@/lib/pos";
 import { isMissingTable } from "@/lib/salesReportData";
-import { isCancelled, isSale, summarizeSales, type SaleOrder, type SalesData, type StockRow } from "@/lib/salesReport";
+import { cashOnTheWay, isCancelled, isSale, summarizeSales, type SaleOrder, type SalesData, type StockRow } from "@/lib/salesReport";
 
 /** Time to pay a credit sale when no other day was agreed. credit_due_on() in the database has the same number. */
 export const CREDIT_DAYS = 30;
 
 export interface OpenOrder extends Pick<
-  SaleOrder, "id" | "created_at" | "channel" | "status" | "payment_status" | "payment_approved" | "total" | "location_id"
+  SaleOrder, "id" | "created_at" | "channel" | "status" | "payment_status" | "payment_approved" | "payment_method" | "total" | "location_id"
 > {
   order_number: number;
   guest_name: string | null;
   guest_phone: string | null;
+  customer_id?: string | null;
+  account?: CustomerAccount | null;
   shipping_city: string | null;
   shipping_address: string | null;
   delivery_method: "ship" | "pickup" | null;
@@ -45,12 +48,12 @@ export const stillOwed = (o: Owing) =>
 export const creditDue = (o: { created_at: string; credit_due?: string | null }) =>
   o.credit_due ?? new Date(new Date(o.created_at).getTime() + 2 * 3600_000 + CREDIT_DAYS * 86_400_000).toISOString().slice(0, 10);
 
-type CreditOrder = Parameters<typeof isSale>[0] & Owing & { created_at: string; credit_due?: string | null };
+type CreditOrder = Parameters<typeof isSale>[0] & Parameters<typeof cashOnTheWay>[0] & Owing & { created_at: string; credit_due?: string | null };
 
 /** Credit sales that should have been paid before today. */
 export const lateCredit = <T extends CreditOrder>(orders: T[], now: Date) => {
   const today = format(now, "yyyy-MM-dd");
-  return orders.filter((o) => isSale(o) && stillOwed(o) > 0 && creditDue(o) < today);
+  return orders.filter((o) => isSale(o) && !cashOnTheWay(o) && stillOwed(o) > 0 && creditDue(o) < today);
 };
 
 /** Adds the agreed days. They are read apart, because the column is missing until the credit database update has been run. */
@@ -140,10 +143,10 @@ export async function loadOpenWork(now: Date): Promise<OpenWork> {
   const oldest = { count: "exact" } as const;
   const [orders, eGiftCards, whatsApp, messages, reviews, late, closings, bills, ending] = await Promise.all([
     fetchAll<OpenOrder>((a, b) => supabase.from("orders")
-      .select("id, order_number, created_at, channel, status, payment_status, payment_approved, total, location_id, guest_name, guest_phone, shipping_city, shipping_address, delivery_method, credit_payments(amount)")
+      .select("id, order_number, created_at, channel, status, payment_status, payment_approved, payment_method, total, location_id, customer_id, guest_name, guest_phone, shipping_city, shipping_address, delivery_method, credit_payments(amount)")
       .neq("status", "cancelled")
       .or("payment_status.in.(unpaid,partial),and(channel.eq.online,status.in.(pending,processing)),and(channel.eq.online,payment_approved.eq.false)")
-      .order("id").range(a, b)).then(withCreditDue),
+      .order("id").range(a, b)).then(withCreditDue).then(withAccounts),
     waiting(supabase.from("gift_vouchers").select("created_at", oldest)
       .eq("payment_approved", false).neq("status", "cancelled").order("created_at").limit(1)),
     waiting((supabase.from as any)("whatsapp_order_requests").select("created_at", oldest)

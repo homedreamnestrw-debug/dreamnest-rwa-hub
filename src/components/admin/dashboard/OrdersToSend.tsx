@@ -1,53 +1,28 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { differenceInCalendarDays } from "date-fns";
-import { toast } from "sonner";
 import { Empty, Panel } from "@/components/admin/analytics/shared";
 import { OrderDetailDialog } from "@/components/admin/OrderDetailDialog";
+import { OrderActions } from "@/components/admin/orders/OrderActions";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
 import type { OpenOrder } from "@/lib/dayBoard";
+import { customerName } from "@/lib/orderCustomer";
 import { formatRWF } from "@/lib/reportAggregations";
 import { cn } from "@/lib/utils";
 
 const SHOWN = 6;
 
-/** Paid online orders that still have to leave the shop. */
+/** Confirmed online orders that still have to leave the shop. */
 export function OrdersToSend({ orders, now, onChanged, className }: {
   orders: OpenOrder[]; now: Date; onChanged: () => void; className?: string;
 }) {
   const [detail, setDetail] = useState<string | null>(null);
-  const [saving, setSaving] = useState<string | null>(null);
   const [all, setAll] = useState(false);
 
-  const setStatus = async (order: OpenOrder, from: OpenOrder["status"], to: OpenOrder["status"]) => {
-    // Only when nobody else changed the order since this list was loaded.
-    const { data, error } = await supabase.from("orders").update({ status: to as "pending" }).eq("id", order.id).eq("status", from as "pending").select("id");
-    onChanged();
-    if (error || !data?.length) {
-      toast.error(error ? `Order not changed: ${error.message}` : `Order #${order.order_number} was already changed by someone else`);
-      return false;
-    }
-    return true;
-  };
-
-  const finish = async (order: OpenOrder) => {
-    const pickup = order.delivery_method === "pickup";
-    const next = pickup ? "delivered" : "shipped";
-    setSaving(order.id);
-    const done = await setStatus(order, order.status, next);
-    setSaving(null);
-    if (done) {
-      toast.success(`Order #${order.order_number} is marked as ${pickup ? "picked up" : "sent"}`, {
-        action: { label: "Undo", onClick: () => { void setStatus(order, next, order.status); } },
-      });
-    }
-  };
-
   return (
-    <Panel title="Orders to send" note="Paid online orders, oldest first, whatever day they came in" className={className}
+    <Panel title="Orders to send" note="Confirmed online orders, oldest first" className={className}
       action={<Link to="/admin/orders" className="text-sm font-medium underline underline-offset-4">All orders</Link>}>
-      {!orders.length ? <Empty>Every paid order has been sent</Empty> : (
+      {!orders.length ? <Empty>Every confirmed order has been sent</Empty> : (
         <ul className="divide-y">
           {(all ? orders : orders.slice(0, SHOWN)).map((o) => {
             const days = differenceInCalendarDays(now, new Date(o.created_at));
@@ -57,7 +32,7 @@ export function OrdersToSend({ orders, now, onChanged, className }: {
                 <button type="button" onClick={() => setDetail(o.id)} aria-label={`Open order #${o.order_number}`}
                   className="grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-x-3 rounded text-left hover:underline sm:grid-cols-[3.5rem_1.1fr_1fr_3.75rem_5.75rem]">
                   <span className="font-semibold">#{o.order_number}</span>
-                  <span className="order-3 truncate sm:order-none">{o.guest_name || o.guest_phone || "Registered customer"}</span>
+                  <span className="order-3 truncate sm:order-none">{customerName(o)}</span>
                   <span className="order-5 col-span-2 truncate text-xs text-muted-foreground sm:order-none sm:col-span-1 sm:text-sm">
                     {pickup ? "Pickup" : o.shipping_city || o.shipping_address || "No address"}
                   </span>
@@ -67,9 +42,7 @@ export function OrdersToSend({ orders, now, onChanged, className }: {
                   </span>
                   <span className="order-4 justify-self-end tabular-nums sm:order-none">{formatRWF(o.total)}</span>
                 </button>
-                <Button variant="outline" size="sm" className="w-[6.75rem] shrink-0" disabled={saving === o.id} onClick={() => finish(o)}>
-                  {pickup ? "Picked up" : "Mark as sent"}
-                </Button>
+                <OrderActions order={o} onChanged={onChanged} />
               </li>
             );
           })}

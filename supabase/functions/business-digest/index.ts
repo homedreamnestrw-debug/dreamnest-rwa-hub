@@ -80,7 +80,7 @@ async function buildDigest(sb: any, kind: string, start: Date, end: Date, brand:
     sb.from("expenses").select("amount, category").gte("expense_date", fmt(start)).lt("expense_date", fmt(end)).neq("category", "Stock payment"),
     sb.from("invoices").select("document_number, client_name, total, status, paid_at, document_type")
       .eq("document_type", "invoice").gte("paid_at", s).lt("paid_at", e),
-    sb.from("orders").select("id, order_number, guest_name, customer_id, total, payment_status, channel, status, payment_approved").in("payment_status", ["unpaid", "partial"]).neq("status", "cancelled").limit(5000),
+    sb.from("orders").select("id, order_number, guest_name, customer_id, total, payment_status, payment_method, channel, status, payment_approved").in("payment_status", ["unpaid", "partial"]).neq("status", "cancelled").limit(5000),
     sb.from("calendar_tasks").select("title, status, completed_at").eq("status", "completed").gte("completed_at", s).lt("completed_at", e).limit(200),
   ]);
   const orders = ordersR.data ?? [];
@@ -92,8 +92,10 @@ async function buildDigest(sb: any, kind: string, start: Date, end: Date, brand:
 
   // Outstanding credit = unpaid/partial order totals minus credit payments on them
   // An online order that nobody has paid for yet is not a sale, so nothing is owed on it (same rule as salesReport.ts).
+  // Cash on delivery is credit only after it was handed over.
   const credit = (creditR.data ?? []).filter((o: any) =>
-    o.channel !== "online" || o.payment_approved || o.payment_status === "partial" || ["shipped", "delivered"].includes(o.status));
+    !(o.channel === "online" && o.payment_method === "cash" && o.payment_status === "unpaid" && o.status !== "delivered")
+    && (o.channel !== "online" || o.payment_approved || o.payment_status === "partial" || ["shipped", "delivered"].includes(o.status)));
   let outstanding = 0;
   const outRows: { label: string; due: number }[] = [];
   if (credit.length) {

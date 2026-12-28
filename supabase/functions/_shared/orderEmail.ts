@@ -34,9 +34,9 @@ export function shopEmail(o: OrderForEmail, buyer: Buyer) {
   return {
     subject: `New online order #${o.order_number}: ${rwf(o.total)}`,
     html: page(`<h2 style="color:#5c4033">New online order #${o.order_number}</h2>`
-      + line('Customer', buyer.name ?? 'No name given') + line(buyer.hasAccount ? 'Phone in their account' : 'Phone', buyer.phone) + line('Email', buyer.email)
+      + line('Customer', buyer.name ?? 'No name given') + line('Phone', buyer.phone) + line('Email', buyer.email)
       + p.place + p.payment + line('Notes', o.notes) + rule + p.items + rule + p.sums
-      + '<p style="color:#777;font-size:12px;margin-top:24px">Check the payment in Payment Approvals before sending the order.</p>'),
+      + '<p style="color:#777;font-size:12px;margin-top:24px">Confirm it on the Orders page before sending it.</p>'),
   }
 }
 

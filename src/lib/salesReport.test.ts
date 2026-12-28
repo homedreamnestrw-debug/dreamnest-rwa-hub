@@ -38,6 +38,12 @@ describe("sales", () => {
     expect(s).toMatchObject({ salesTotal: 200_000, received: 100_000, creditOwed: 100_000, waitingCount: 0 });
   });
 
+  it("counts cash on delivery as a sale to collect, and as credit only after it was handed over unpaid", () => {
+    const cash = (id: string, status: string) => online(id, { payment_approved: true, payment_approved_at: at(12), payment_method: "cash", status });
+    expect(summary({ orders: [cash("on its way", "shipped"), cash("handed over", "delivered")] }))
+      .toMatchObject({ salesTotal: 200_000, received: 0, creditOwed: 100_000, waitingAmount: 100_000, toCollect: 200_000 });
+  });
+
   it("dates credit payments on the day they came in", () => {
     const s = summary({
       orders: [order("credit", { payment_status: "partial", status: "pending" }), order("november", { created_at: at(5, 10), payment_status: "paid" })],

@@ -7,7 +7,7 @@ import { fetchAll } from "@/lib/fetchAll";
 import { methodLabel } from "@/lib/pos";
 import { whatsAppNumber } from "@/lib/purchasing";
 import { formatRWF } from "@/lib/reportAggregations";
-import { isSale } from "@/lib/salesReport";
+import { cashOnTheWay, isSale } from "@/lib/salesReport";
 import { isMissingTable } from "@/lib/salesReportData";
 
 export const CREDIT_METHODS = ["cash", "mtn_momo", "airtel_money", "card", "bank_transfer"] as const;
@@ -27,7 +27,7 @@ export interface CreditPayment {
 }
 
 export type CreditSale = Pick<Tables<"orders">,
-  "id" | "order_number" | "created_at" | "channel" | "status" | "payment_status" | "payment_approved" | "total" | "location_id"
+  "id" | "order_number" | "created_at" | "channel" | "status" | "payment_status" | "payment_approved" | "payment_method" | "total" | "location_id"
   | "customer_id" | "guest_name" | "guest_phone" | "guest_email" | "served_by"> & {
   credit_due?: string | null;
   credit_payments: CreditPayment[];
@@ -81,8 +81,11 @@ export interface PaidLine {
 
 // ---------------------------------------------------------------- rules
 
+/** Cash on delivery is credit only when it was handed over without the money. */
+const paidAtTheDoor = (o: CreditSale) => cashOnTheWay(o) || (o.channel === "online" && o.payment_method === "cash" && o.payment_status === "paid");
+
 /** Sold on credit: a real sale that is not fully paid, or that was paid in parts. Never a cancelled or refunded one. */
-export const isCreditSale = (o: CreditSale) => isSale(o) && (o.credit_payments.length > 0 || stillOwed(o) > 0);
+export const isCreditSale = (o: CreditSale) => isSale(o) && !paidAtTheDoor(o) && (o.credit_payments.length > 0 || stillOwed(o) > 0);
 
 export function payments(sales: CreditSale[]): PaidLine[] {
   const out = new Map<string, PaidLine>();
@@ -234,7 +237,7 @@ export function receiptMessage(name: string, amount: number, method: string, lef
 
 // ---------------------------------------------------------------- data
 
-const FIELDS = "id, order_number, created_at, channel, status, payment_status, payment_approved, total, location_id, customer_id, "
+const FIELDS = "id, order_number, created_at, channel, status, payment_status, payment_approved, payment_method, total, location_id, customer_id, "
   + "guest_name, guest_phone, guest_email, served_by, order_items(quantity, products(name))";
 
 /** Every sale that is not fully paid, and every sale that was paid in parts. With a branch: only what is still open there. */

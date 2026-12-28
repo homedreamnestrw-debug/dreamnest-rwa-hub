@@ -4,11 +4,20 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { useQuery } from "@tanstack/react-query";
+import { format } from "date-fns";
+import { toast } from "sonner";
 import { MapPin, Phone, Mail, User, StickyNote, Package, MessageCircle, Truck, Mailbox, Save, XCircle } from "lucide-react";
 import { loadStaffNames } from "@/lib/staffNames";
 import { useBranchName } from "@/components/admin/BranchFilter";
 import { OrderSourceDialog, sourceLabel } from "@/components/admin/orders/OrderSourcePicker";
-import { loadSalePayments, paymentsLabel, type SalePayment } from "@/lib/pos";
+import { OrderActions } from "@/components/admin/orders/OrderActions";
+import { PaymentTag } from "@/components/admin/orders/OrderList";
+import { OrderHistory, OrderSteps } from "@/components/admin/orders/OrderHistory";
+import { customerName as nameOf, customerPhone, withAccounts } from "@/lib/orderCustomer";
+import { isPickup, loadOrderEvents, moveOrder, stageOf } from "@/lib/orders";
+import { loadSalePayments, methodLabel, paymentsLabel, type SalePayment } from "@/lib/pos";
+import { whatsAppNumber } from "@/lib/purchasing";
 import { CancellationDialog } from "@/components/admin/CancellationDialog";
 
 interface OrderDetailDialogProps {
@@ -29,16 +38,17 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
   const [referrer, setReferrer] = useState<{ user_id: string; full_name: string | null } | null>(null);
   const [reload, setReload] = useState(0);
   const [salePayments, setSalePayments] = useState<SalePayment[] | null>(null);
+  const events = useQuery({ queryKey: ["order-events", orderId, reload], enabled: open && !!orderId, queryFn: () => loadOrderEvents(orderId!) });
 
   useEffect(() => {
     if (!orderId || !open) return;
     setLoading(true);
 
     Promise.all([
-      supabase.from("orders").select("*").eq("id", orderId).single(),
+      supabase.from("orders").select("*, credit_payments(*)").eq("id", orderId).single(),
       supabase.from("order_items").select("*, product:products(name, images, sku), variant:product_variants(variant_name, sku, attributes)").eq("order_id", orderId),
     ]).then(async ([orderRes, itemsRes]) => {
-      setOrder(orderRes.data);
+      setOrder(orderRes.data && (await withAccounts([orderRes.data]).catch(() => [orderRes.data]))[0]);
       const rid = (orderRes.data as any)?.referrer_id;
       if (rid) {
         const { data: rp } = await supabase.from("profiles").select("user_id, full_name").eq("user_id", rid).maybeSingle();
@@ -59,7 +69,19 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
 
   if (!open) return null;
 
-  const customerName = order?.guest_name || "Registered Customer";
+  const customerName = order ? nameOf(order) : "";
+  const phone = order && customerPhone(order);
+  const waNumber = whatsAppNumber(phone);
+  const stage = order && stageOf(order);
+  const changed = () => { setReload((r) => r + 1); onOrderChanged?.(); };
+  const notSent = async () => {
+    try {
+      await moveOrder(order, "shipped", "processing");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+    changed();
+  };
   const isGuest = !order?.customer_id;
 
   return (
@@ -77,22 +99,31 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
           <div className="space-y-6">
             {/* Status Row */}
             <div className="flex flex-wrap gap-2">
-              <Badge variant="outline" className="capitalize">{order.status}</Badge>
-              <Badge variant="outline" className="capitalize">{order.payment_status}</Badge>
-              <Badge variant="secondary" className="capitalize">{order.channel}</Badge>
+              <PaymentTag order={order} />
+              <Badge variant="secondary">{order.channel === "online" ? "Online" : "Shop sale"}</Badge>
               {order.payment_method && (
-                <Badge variant="secondary" className="capitalize">{salePayments ? paymentsLabel(salePayments) : order.payment_method.replace("_", " ")}</Badge>
+                <Badge variant="secondary">{salePayments ? paymentsLabel(salePayments) : methodLabel(order.payment_method)}</Badge>
               )}
               {salePayments?.find((p) => p.reference) && (
                 <Badge variant="outline">Ref {salePayments.find((p) => p.reference)?.reference}</Badge>
               )}
-              {order.delivery_method && (
+              {order.channel === "online" && order.delivery_method && (
                 <Badge variant="outline" className="capitalize gap-1">
                   {order.delivery_method === "pickup" ? <MapPin className="h-3 w-3" /> : <Truck className="h-3 w-3" />}
-                  {order.delivery_method === "pickup" ? "Store Pickup" : "Ship"}
+                  {order.delivery_method === "pickup" ? "Store pickup" : "Delivery"}
                 </Badge>
               )}
             </div>
+
+            {order.channel === "online" && stage !== "cancelled" && <OrderSteps status={order.status} confirmed={order.payment_approved} pickup={isPickup(order)} />}
+            {["check", "send", "way"].includes(stage) && (
+              <div className="flex flex-wrap items-center justify-end gap-3">
+                {order.status === "shipped" && order.payment_approved && (
+                  <button type="button" className="text-sm underline underline-offset-4" onClick={() => void notSent()}>Not sent after all</button>
+                )}
+                <OrderActions order={order} onChanged={changed} />
+              </div>
+            )}
 
             {/* Customer Info */}
             <div>
@@ -103,11 +134,16 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
                   <span>{customerName}</span>
                   {isGuest && <Badge variant="outline" className="text-xs">Guest</Badge>}
                 </div>
-                {order.guest_phone && (
+                {phone && (
                   <div className="flex items-center gap-2">
                     <Phone className="h-4 w-4 text-muted-foreground" />
-                    <span>{order.guest_phone}</span>
+                    <a className="hover:underline" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{phone}</a>
                   </div>
+                )}
+                {order.account && order.guest_name && (order.account.full_name !== order.guest_name || order.account.phone !== order.guest_phone) && (
+                  <p className="pl-6 text-xs text-muted-foreground">
+                    Ordered from the account of {[order.account.full_name, order.account.phone].filter(Boolean).join(", ") || "a customer without a name"}
+                  </p>
                 )}
                 {order.guest_email && (
                   <div className="flex items-center gap-2">
@@ -263,9 +299,15 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
                   <span>{formatRWF(order.tax_amount)}</span>
                 </div>
               )}
+              {order.delivery_fee > 0 && (
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Delivery</span>
+                  <span>{formatRWF(order.delivery_fee)}</span>
+                </div>
+              )}
               {order.discount_amount > 0 && (
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Discount</span>
+                  <span className="text-muted-foreground">{order.channel === "online" ? "eGift Card" : "Discount"}</span>
                   <span>-{formatRWF(order.discount_amount)}</span>
                 </div>
               )}
@@ -276,10 +318,12 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
               </div>
             </div>
 
-            {/* Date */}
-            <p className="text-xs text-muted-foreground">
-              Created: {new Date(order.created_at).toLocaleString()}
-            </p>
+            <OrderHistory order={order} events={events.data ?? []} names={staffNames} branch={branchName(order.location_id)} onChanged={changed} />
+            {events.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                Some steps could not be loaded. <button type="button" className="underline" onClick={() => void events.refetch()}>Try again</button>
+              </p>
+            )}
 
             {order.status !== "cancelled" && (
               <Button variant="destructive" className="w-full gap-2" onClick={() => setShowCancel(true)}>
@@ -289,20 +333,19 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
             )}
 
             {/* WhatsApp Button */}
-            {order.guest_phone && (() => {
-              const phone = order.guest_phone.replace(/[^0-9+]/g, "").replace(/^\+/, "");
+            {waNumber && stage !== "cancelled" && (() => {
               const itemsSummary = items.map((i) => {
                 const attrs = i.variant?.attributes as Record<string, string> | null | undefined;
                 const variantLabel = i.variant?.variant_name || (attrs ? Object.entries(attrs).map(([k, v]) => `${k}: ${v}`).join(", ") : "");
                 return `• ${i.product?.name || "Item"}${variantLabel ? ` (${variantLabel})` : ""} ×${i.quantity}`;
               }).join("\n");
-              const msg = `Hello ${customerName},\n\nThank you for your order #${order.order_number} from DreamNest! 🛏️\n\n${itemsSummary}\n\nTotal: ${formatRWF(order.total)}\n\nWe'll update you once your order is confirmed. Feel free to reach out if you have any questions!`;
-              const url = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+              const msg = `Hello ${customerName},\n\nThank you for your order #${order.order_number} from DreamNest! 🛏️\n\n${itemsSummary}\n\nTotal: ${formatRWF(order.total)}\n\nFeel free to reach out if you have any questions!`;
+              const url = `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`;
               return (
                 <Button variant="outline" className="w-full gap-2" asChild>
                   <a href={url} target="_blank" rel="noopener noreferrer">
                     <MessageCircle className="h-4 w-4" />
-                    Send WhatsApp Confirmation
+                    Write on WhatsApp
                   </a>
                 </Button>
               );

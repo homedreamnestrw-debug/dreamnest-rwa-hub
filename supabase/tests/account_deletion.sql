@@ -57,7 +57,7 @@ BEGIN
     RESET ROLE;
 
     -- 4. Once the order is delivered, deletion succeeds.
-    UPDATE public.orders SET status = 'delivered' WHERE id = v_open_order;
+    UPDATE public.orders SET payment_approved = true, status = 'delivered' WHERE id = v_open_order;
     PERFORM set_config('request.jwt.claim.sub', v_user::text, true);
     SET LOCAL ROLE authenticated;
     PERFORM public.delete_my_account();
