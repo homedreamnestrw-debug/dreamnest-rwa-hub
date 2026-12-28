@@ -19,16 +19,20 @@ export function CreditPaymentDialog({ debtor, onClose, onSaved }: { debtor: Debt
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // No answer from the database: the payment may be saved already, so only the very same one can be sent again.
+  const [unsure, setUnsure] = useState(false);
   const [saved, setSaved] = useState<{ amount: number; method: CreditMethod; left: number } | null>(null);
   // The same number for every try, so a payment that was saved while the answer got lost is not saved twice.
   const batch = useRef(crypto.randomUUID());
 
   const paid = toAmount(amount);
   const tooMuch = paid > debtor.owed;
+  // Cash is counted in the drawer of the branch that sold the goods, so one cash payment stays within one branch.
+  const twoDrawers = method === "cash" && new Set(debtor.open.map((s) => s.location_id)).size > 1;
   const lines = spread(debtor.open, Math.min(paid, debtor.owed));
 
   const save = async () => {
-    if (!method || paid <= 0 || tooMuch) return;
+    if (!method || paid <= 0 || tooMuch || twoDrawers) return;
     setSaving(true);
     setError("");
     try {
@@ -36,7 +40,9 @@ export function CreditPaymentDialog({ debtor, onClose, onSaved }: { debtor: Debt
       setSaved({ amount: paid, method, left: debtor.owed - paid });
       onSaved();
     } catch (e) {
-      setError((e as { message?: string }).message || "Please check the connection and try again.");
+      const { code, message } = e as { code?: string; message?: string };
+      setUnsure(!code);
+      setError(code && message ? `Not saved. ${message}` : "The answer did not arrive. Check the connection and press Try again. The payment is never saved twice.");
     } finally {
       setSaving(false);
     }
@@ -71,30 +77,33 @@ export function CreditPaymentDialog({ debtor, onClose, onSaved }: { debtor: Debt
               <DialogTitle>Take payment</DialogTitle>
               <DialogDescription>{debtor.name} owes {formatRWF(debtor.owed)}</DialogDescription>
             </DialogHeader>
-            <div className="space-y-2">
-              <Label htmlFor="credit-amount">How much? (RWF)</Label>
-              <Input id="credit-amount" inputMode="numeric" autoFocus value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
-                className="h-14 text-center text-2xl font-semibold tabular-nums" aria-invalid={tooMuch} />
-              <ChipButton on={paid === debtor.owed} onClick={() => setAmount(String(debtor.owed))}>All {formatInt(debtor.owed)}</ChipButton>
-              {tooMuch && <p role="alert" className="text-sm text-destructive">This is {formatInt(paid - debtor.owed)} more than the customer owes.</p>}
-            </div>
-            <div className="space-y-2">
-              <p className="text-sm font-medium">Paid with</p>
-              <div className="flex flex-wrap gap-2">
-                {CREDIT_METHODS.map((m) => <ChipButton key={m} on={method === m} onClick={() => setMethod(m)}>{methodLabel(m)}</ChipButton>)}
-              </div>
-              {method === "cash" && <p className="text-xs text-muted-foreground">Put it in the till of the branch that sold the goods. It is counted there at Close the day.</p>}
-            </div>
-            {method && method !== "cash" && (
+            <fieldset disabled={unsure || saving} className="grid min-w-0 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="credit-reference">Reference (optional)</Label>
-                <Input id="credit-reference" maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} />
+                <Label htmlFor="credit-amount">How much? (RWF)</Label>
+                <Input id="credit-amount" inputMode="numeric" autoFocus value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))}
+                  className="h-14 text-center text-2xl font-semibold tabular-nums" aria-invalid={tooMuch} />
+                <ChipButton on={paid === debtor.owed} onClick={() => setAmount(String(debtor.owed))}>All {formatInt(debtor.owed)}</ChipButton>
+                {tooMuch && <p role="alert" className="text-sm text-destructive">This is {formatInt(paid - debtor.owed)} more than the customer owes.</p>}
               </div>
-            )}
-            <div className="space-y-2">
-              <Label htmlFor="credit-note">Note (optional)</Label>
-              <Input id="credit-note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
-            </div>
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Paid with</p>
+                <div className="flex flex-wrap gap-2">
+                  {CREDIT_METHODS.map((m) => <ChipButton key={m} on={method === m} onClick={() => setMethod(m)}>{methodLabel(m)}</ChipButton>)}
+                </div>
+                {twoDrawers && <p role="alert" className="text-sm text-destructive">These sales are from more than one branch. Close this and choose the branch that receives the cash at the top of the page.</p>}
+                {method === "cash" && !twoDrawers && <p className="text-xs text-muted-foreground">Put it in the till of the branch that sold the goods. It is counted there at Close the day.</p>}
+              </div>
+              {method && method !== "cash" && (
+                <div className="space-y-2">
+                  <Label htmlFor="credit-reference">Reference (optional)</Label>
+                  <Input id="credit-reference" maxLength={100} value={reference} onChange={(e) => setReference(e.target.value)} />
+                </div>
+              )}
+              <div className="space-y-2">
+                <Label htmlFor="credit-note">Note (optional)</Label>
+                <Input id="credit-note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />
+              </div>
+            </fieldset>
             {debtor.open.length > 1 && paid > 0 && !tooMuch && (
               <div className="rounded-lg border px-3 text-sm">
                 <p className="pt-2 text-xs text-muted-foreground">The oldest sale is paid first</p>
@@ -106,10 +115,10 @@ export function CreditPaymentDialog({ debtor, onClose, onSaved }: { debtor: Debt
                 ))}
               </div>
             )}
-            {error && <p role="alert" className="rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm">Not saved. {error}</p>}
+            {error && <p role="alert" className="rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm">{error}</p>}
             <DialogFooter className="gap-2 sm:gap-0">
               <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Close</Button>
-              <Button type="submit" disabled={saving || !method || paid <= 0 || tooMuch}>{saving ? "Saving…" : "Save payment"}</Button>
+              <Button type="submit" disabled={saving || !method || paid <= 0 || tooMuch || twoDrawers}>{saving ? "Saving…" : unsure ? "Try again" : "Save payment"}</Button>
             </DialogFooter>
           </form>
         )}

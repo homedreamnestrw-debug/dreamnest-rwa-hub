@@ -40,9 +40,9 @@ export const stillOwed = (o: Owing) =>
   o.payment_status === "paid" || isCancelled(o) ? 0
     : Math.max(0, Number(o.total) - o.credit_payments.reduce((sum, p) => sum + Number(p.amount), 0));
 
-/** The day a credit sale should be paid, as yyyy-MM-dd. */
+/** The day a credit sale should be paid, as yyyy-MM-dd. Counted in Rwandan time (UTC+2) like credit_due_on() in the database, wherever this device is. */
 export const creditDue = (o: { created_at: string; credit_due?: string | null }) =>
-  o.credit_due ?? format(addDays(new Date(o.created_at), CREDIT_DAYS), "yyyy-MM-dd");
+  o.credit_due ?? new Date(new Date(o.created_at).getTime() + 2 * 3600_000 + CREDIT_DAYS * 86_400_000).toISOString().slice(0, 10);
 
 type CreditOrder = Parameters<typeof isSale>[0] & Owing & { created_at: string; credit_due?: string | null };
 
