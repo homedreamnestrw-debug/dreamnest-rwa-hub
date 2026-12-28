@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 
 const ACTIONS = [
   ["New sale", "/admin/pos"], ["Add expense", "/admin/expenses?new=1"], ["Add product", "/admin/stock?tab=products&new=1"],
-  ["Purchase orders", "/admin/purchase-orders"], ["Create a post", "/admin/creative-studio"],
+  ["What to order", "/admin/stock?tab=order"], ["Create a post", "/admin/creative-studio"],
 ] as const;
 
 const EVERY_MINUTE = 60_000;
@@ -101,7 +101,7 @@ export default function Dashboard() {
     });
     if (lateDeliveries.length) list.push({
       key: "supplier", urgent: false, title: `${plural(lateDeliveries.length, "supplier delivery is", "supplier deliveries are")} late`,
-      detail: lateDeliveries.slice(0, 3).map((p) => p.po_number).join(" · "), action: "Check", to: "/admin/purchase-orders",
+      detail: lateDeliveries.slice(0, 3).map((p) => p.po_number).join(" · "), action: "Check", to: "/admin/stock?tab=deliveries",
     });
     return list;
   }, [work.data, orders, toApprove, low]);
