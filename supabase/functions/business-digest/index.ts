@@ -80,7 +80,7 @@ async function buildDigest(sb: any, kind: string, start: Date, end: Date, brand:
     sb.from("expenses").select("amount, category").gte("expense_date", fmt(start)).lt("expense_date", fmt(end)).neq("category", "Stock payment"),
     sb.from("invoices").select("document_number, client_name, total, status, paid_at, document_type")
       .eq("document_type", "invoice").gte("paid_at", s).lt("paid_at", e),
-    sb.from("orders").select("id, order_number, guest_name, total, payment_status").in("payment_status", ["unpaid", "partial"]).neq("status", "cancelled").limit(5000),
+    sb.from("orders").select("id, order_number, guest_name, customer_id, total, payment_status, channel, status, payment_approved").in("payment_status", ["unpaid", "partial"]).neq("status", "cancelled").limit(5000),
     sb.from("calendar_tasks").select("title, status, completed_at").eq("status", "completed").gte("completed_at", s).lt("completed_at", e).limit(200),
   ]);
   const orders = ordersR.data ?? [];
@@ -91,17 +91,22 @@ async function buildDigest(sb: any, kind: string, start: Date, end: Date, brand:
   const tasks = eventsR.data ?? [];
 
   // Outstanding credit = unpaid/partial order totals minus credit payments on them
-  const credit = creditR.data ?? [];
+  // An online order that nobody has paid for yet is not a sale, so nothing is owed on it (same rule as salesReport.ts).
+  const credit = (creditR.data ?? []).filter((o: any) =>
+    o.channel !== "online" || o.payment_approved || o.payment_status === "partial" || ["shipped", "delivered"].includes(o.status));
   let outstanding = 0;
   const outRows: { label: string; due: number }[] = [];
   if (credit.length) {
     const ids = credit.map((o: any) => o.id);
     const { data: allPays } = await sb.from("credit_payments").select("order_id, amount").in("order_id", ids);
+    const customers = [...new Set(credit.map((o: any) => o.customer_id).filter(Boolean))];
+    const { data: people } = customers.length ? await sb.from("profiles").select("user_id, full_name").in("user_id", customers) : { data: [] };
+    const nameOf = new Map((people ?? []).map((p: any) => [p.user_id, p.full_name]));
     const paidBy: Record<string, number> = {};
     (allPays ?? []).forEach((p: any) => (paidBy[p.order_id] = (paidBy[p.order_id] ?? 0) + Number(p.amount)));
     for (const o of credit) {
       const due = Math.max(0, Number(o.total) - (paidBy[o.id] ?? 0));
-      if (due > 0) { outstanding += due; outRows.push({ label: `#${o.order_number} ${o.guest_name ?? ""}`, due }); }
+      if (due > 0) { outstanding += due; outRows.push({ label: `#${o.order_number} ${o.guest_name ?? nameOf.get(o.customer_id) ?? ""}`, due }); }
     }
     outRows.sort((a, b) => b.due - a.due);
   }

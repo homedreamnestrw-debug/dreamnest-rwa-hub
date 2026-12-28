@@ -32,7 +32,9 @@ export const ordersToSend = (orders: OpenOrder[]) =>
 export const paymentsToApprove = (orders: OpenOrder[]) =>
   orders.filter((o) => o.channel === "online" && !o.payment_approved && o.status !== "cancelled").sort(oldestFirst);
 
-export const stillOwed = (o: OpenOrder) =>
+type Owing = Pick<OpenOrder, "total" | "status" | "payment_status"> & { credit_payments: { amount: number }[] };
+
+export const stillOwed = (o: Owing) =>
   o.payment_status === "paid" || isCancelled(o) ? 0
     : Math.max(0, Number(o.total) - o.credit_payments.reduce((sum, p) => sum + Number(p.amount), 0));
 
