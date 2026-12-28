@@ -20,12 +20,14 @@ Deno.serve(async (req) => {
     const reply = (body: unknown, status = 200) =>
       new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
     const supabase = createClient(supabaseUrl, serviceKey)
-    const { voucher_code, voucher_id, type } = await req.json()
+    const { voucher_code, voucher_id, type, only } = await req.json()
 
     // "purchased": called by the buyer's page, who is often a guest. It only tells the shop, once for each new card.
     // Nothing goes to an address that a visitor typed: otherwise anyone could make the shop write to a stranger.
-    // "approved": only for admins, after they have seen the payment. It goes to the buyer and the recipient.
+    // "approved": only for admins, after they have seen the payment. It goes to the buyer and the recipient,
+    // or with only: "buyer" / "recipient" again to one of them. Each result is kept in egift_events.
     let voucher: any = null
+    let sender: string | null = null
     if (type === 'purchased') {
       if (typeof voucher_id !== 'string') return reply({ error: 'voucher_id required' }, 400)
       const { data } = await supabase.from('gift_vouchers').update({ purchase_emailed_at: new Date().toISOString() })
@@ -40,6 +42,7 @@ Deno.serve(async (req) => {
       if (!caller?.claims?.sub) return reply({ error: 'Unauthorized' }, 401)
       const { data: role } = await supabase.from('user_roles').select('role').eq('user_id', caller.claims.sub).eq('role', 'admin').maybeSingle()
       if (!role) return reply({ error: 'Forbidden' }, 403)
+      sender = caller.claims.sub as string
       const { data } = await supabase.from('gift_vouchers').select('*').eq('code', voucher_code ?? '').eq('payment_approved', true).maybeSingle()
       if (!data) return reply({ error: 'eGift Card not found' }, 404)
       voucher = data
@@ -99,7 +102,7 @@ Deno.serve(async (req) => {
 
     } else if (type === 'approved') {
       // 1. Email to RECIPIENT (voucher delivery)
-      if (voucher.recipient_email) {
+      if (voucher.recipient_email && only !== 'buyer') {
         emails.push({
           who: 'recipient', to: voucher.recipient_email,
           subject: `🎁 You've Received a ${fromName} eGift Card!`,
@@ -108,7 +111,7 @@ Deno.serve(async (req) => {
       }
 
       // 2. Email to BUYER (approval notification)
-      if (voucher.buyer_email) {
+      if (voucher.buyer_email && only !== 'recipient') {
         emails.push({
           who: 'buyer', to: voucher.buyer_email,
           subject: `Your eGift Card Has Been Activated — ${voucher.code}`,
@@ -147,6 +150,12 @@ Deno.serve(async (req) => {
       }
     }
 
+    if (type === 'approved' && emails.length) {
+      const { error } = await supabase.from('egift_events').insert(emails.map(({ who }) => ({
+        voucher_id: voucher.id, kind: 'email', sent_to: who, ok: sent.includes(who), created_by: sender,
+      })))
+      if (error) console.error('eGift email results not saved:', error.message)
+    }
     return reply({ sent, failed })
   } catch (error) {
     console.error('send-voucher-emails error:', error)

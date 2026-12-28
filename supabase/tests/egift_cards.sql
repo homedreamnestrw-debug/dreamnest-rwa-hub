@@ -47,6 +47,22 @@ BEGIN
   UPDATE public.orders SET payment_status = 'refunded' WHERE id = o;
   ASSERT (SELECT balance FROM public.gift_vouchers WHERE id = c) = 100000, 'back once';
   DELETE FROM public.orders WHERE id = o;
+
+  -- Reminders and more time: a new end asks for its own reminder, and never comes sooner.
+  UPDATE public.gift_vouchers SET expires_at = now() - interval '2 days' WHERE id = c;
+  SET LOCAL ROLE authenticated;
+  PERFORM public.log_egift_message(c, 'reminder', 'buyer');
+  BEGIN PERFORM public.extend_egift_card(c, current_date - 1); ASSERT false, 'end in the past'; EXCEPTION WHEN raise_exception THEN NULL; END;
+  PERFORM public.extend_egift_card(c, current_date + 30, 'Was ill');
+  BEGIN PERFORM public.extend_egift_card(c, current_date + 10); ASSERT false, 'sooner'; EXCEPTION WHEN raise_exception THEN NULL; END;
+  RESET ROLE;
+  ASSERT (SELECT reminded_at IS NULL AND (expires_at AT TIME ZONE 'Africa/Kigali')::date = current_date + 30 FROM public.gift_vouchers WHERE id = c), 'more time';
+  ASSERT (SELECT count(*) FROM public.egift_events WHERE voucher_id = c AND created_by = a) = 2, 'history';
+  PERFORM set_config('request.jwt.claim.sub', s::text, true); PERFORM set_config('request.jwt.claims', json_build_object('sub', s, 'role', 'authenticated')::text, true);
+  SET LOCAL ROLE authenticated;
+  PERFORM public.log_egift_message(c, 'whatsapp', 'recipient');
+  BEGIN PERFORM public.extend_egift_card(c, current_date + 60); ASSERT false, 'staff gave time'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  RESET ROLE;
   RAISE NOTICE 'eGift Card tests passed';
 END $t$;
 ROLLBACK;

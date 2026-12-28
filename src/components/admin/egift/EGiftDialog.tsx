@@ -1,12 +1,12 @@
 import { useRef, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
-import { Download, Image as ImageIcon } from "lucide-react";
+import { CalendarPlus, Download, Image as ImageIcon, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { VoucherCard } from "@/components/voucher/VoucherCard";
 import { toast } from "@/hooks/use-toast";
-import { loadEGiftUses, stateOf, type EGift } from "@/lib/eGift";
+import { loadEGiftUses, stateOf, type EGift, type EGiftEvent } from "@/lib/eGift";
 import { methodLabel } from "@/lib/pos";
 import { formatInt, formatRWF } from "@/lib/reportAggregations";
 import { downloadVoucherPdf, downloadVoucherPng } from "@/lib/voucherExport";
@@ -15,12 +15,13 @@ import { EGiftStateTag } from "./EGiftState";
 
 const when = (at: string) => format(new Date(at), "d MMM yyyy, HH:mm");
 
-export function EGiftDialog({ card, names, now, onClose, onOpenOrder, onDecide }: {
-  card: EGift; names: Record<string, string>; now: Date; onClose: () => void; onOpenOrder: (id: string) => void; onDecide?: () => void;
+export function EGiftDialog({ card, events, names, now, onClose, onOpenOrder, onDecide, onSend, onMoreTime }: {
+  card: EGift; events: EGiftEvent[]; names: Record<string, string>; now: Date; onClose: () => void; onOpenOrder: (id: string) => void; onDecide?: () => void; onSend?: () => void; onMoreTime?: () => void;
 }) {
   const art = useRef<HTMLDivElement>(null);
   const uses = useQuery({ queryKey: ["egift-uses", card.id, card.balance], queryFn: () => loadEGiftUses(card.id) });
   const paid = card.payment_approved;
+  const state = stateOf(card, now);
   const by = (id?: string | null) => (id ? ` by ${names[id] ?? "a former colleague"}` : "");
   const save = (make: typeof downloadVoucherPdf) => {
     if (art.current) make(art.current, card.code).catch(() => toast({ title: "The file could not be made", description: "Please try again.", variant: "destructive" }));
@@ -38,6 +39,14 @@ export function EGiftDialog({ card, names, now, onClose, onOpenOrder, onDecide }
       { key: u.id, at: u.created_at, title: <>Used on {order(u)}</>, detail: u.orders?.channel === "online" ? "Online" : "At the shop", amount: -u.amount_used },
       ...(u.returned_at ? [{ key: `${u.id}-back`, at: u.returned_at, title: <>Money back from {order(u)}</>, detail: "The order was cancelled", amount: u.amount_used }] : []),
     ]),
+    ...events.filter((e) => e.voucher_id === card.id).map((e): Step => {
+      const to = e.sent_to === "buyer" ? card.buyer_name : card.recipient_name;
+      const title = {
+        email: `${e.ok ? "Emailed" : "Email not sent"} to ${to}`, whatsapp: `Opened in WhatsApp for ${to}`, reminder: `Reminder opened in WhatsApp for ${to}`,
+        more_time: `More time, until ${e.new_end ? format(new Date(e.new_end), "d MMM yyyy") : ""}`,
+      }[e.kind];
+      return { key: e.id, at: e.created_at, title, detail: [names[e.created_by ?? ""], e.note].filter(Boolean).join(": ") };
+    }),
   ].sort((a, b) => a.at.localeCompare(b.at));
 
   const contact = (label: string, name: string, phone: string | null, email: string | null) => (
@@ -64,12 +73,14 @@ export function EGiftDialog({ card, names, now, onClose, onOpenOrder, onDecide }
                 validUntil={card.expires_at} message={card.personal_message} />
             </div>
             <div className="flex flex-wrap gap-2">
+              {onSend && state === "usable" && <Button size="sm" onClick={onSend}><MessageCircle className="mr-2 h-4 w-4" /> Send</Button>}
+              {onMoreTime && (state === "usable" || state === "ended") && <Button size="sm" variant="outline" onClick={onMoreTime}><CalendarPlus className="mr-2 h-4 w-4" /> Give more time</Button>}
               <Button size="sm" variant="outline" onClick={() => save(downloadVoucherPdf)}><Download className="mr-2 h-4 w-4" /> PDF</Button>
               <Button size="sm" variant="outline" onClick={() => save(downloadVoucherPng)}><ImageIcon className="mr-2 h-4 w-4" /> Picture</Button>
             </div>
           </>
         )}
-        {onDecide && stateOf(card, now) === "waiting" && <Button onClick={onDecide}>Check payment</Button>}
+        {onDecide && state === "waiting" && <Button onClick={onDecide}>Check payment</Button>}
         <div className="grid grid-cols-2 gap-4 rounded-lg border p-3">
           {contact("Buyer", card.buyer_name, card.buyer_phone, card.buyer_email)}
           {contact("For", card.recipient_name, card.recipient_phone, card.recipient_email)}

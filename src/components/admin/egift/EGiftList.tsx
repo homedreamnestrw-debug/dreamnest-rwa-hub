@@ -1,14 +1,14 @@
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { stateOf, type EGift } from "@/lib/eGift";
+import { endsSoon, stateOf, type EGift } from "@/lib/eGift";
 import { methodLabel } from "@/lib/pos";
 import { formatInt } from "@/lib/reportAggregations";
 import { EGiftStateTag } from "./EGiftState";
 
-interface Props { rows: EGift[]; now: Date; onOpen: (g: EGift) => void; onDecide?: (g: EGift) => void }
+interface Props { rows: EGift[]; now: Date; onOpen: (g: EGift) => void; onDecide?: (g: EGift) => void; onSend?: (g: EGift) => void; onMoreTime?: (g: EGift) => void }
 
-export function EGiftList({ rows, now, onOpen, onDecide }: Props) {
+export function EGiftList({ rows, now, onOpen, onDecide, onSend, onMoreTime }: Props) {
   const paid = (g: EGift) => g.payment_approved;
   const waits = (g: EGift) => stateOf(g, now) === "waiting";
   const name = (g: EGift) => (
@@ -21,7 +21,16 @@ export function EGiftList({ rows, now, onOpen, onDecide }: Props) {
   );
   const left = (g: EGift) => paid(g) && <><b className="font-semibold">{formatInt(g.balance)}</b> of {formatInt(g.amount)}</>;
   const until = (g: EGift) => (paid(g) ? format(new Date(g.expires_at), "d MMM yyyy") : "");
-  const action = (g: EGift) => waits(g) && onDecide && <Button size="sm" onClick={() => onDecide(g)}>Check payment</Button>;
+  const action = (g: EGift) => {
+    switch (stateOf(g, now)) {
+      case "waiting": return onDecide && <Button size="sm" onClick={() => onDecide(g)}>Check payment</Button>;
+      case "usable": return onSend && (
+        <Button size="sm" variant="outline" onClick={() => onSend(g)}>{!endsSoon(g, now) ? "Send" : g.reminded_at ? "Remind again" : "Remind"}</Button>
+      );
+      case "ended": return onMoreTime && <Button size="sm" variant="ghost" onClick={() => onMoreTime(g)}>Give more time</Button>;
+      default: return null;
+    }
+  };
   return (
     <>
       {/* Computer */}

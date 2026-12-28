@@ -1,10 +1,13 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import { Download, Search } from "lucide-react";
 import { DecideEGiftDialog } from "@/components/admin/egift/DecideEGiftDialog";
 import { EGiftDialog } from "@/components/admin/egift/EGiftDialog";
 import { EGiftList } from "@/components/admin/egift/EGiftList";
+import { MoreTimeDialog } from "@/components/admin/egift/MoreTimeDialog";
+import { SendEGiftDialog } from "@/components/admin/egift/SendEGiftDialog";
 import { OrderDetailDialog } from "@/components/admin/OrderDetailDialog";
 import { KpiCard } from "@/components/admin/reports/KpiCard";
 import { ChipButton } from "@/components/admin/stock/ChipButton";
@@ -19,7 +22,7 @@ import { loadStaffNames } from "@/lib/staffNames";
 
 const PAGE = 50;
 const cards = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
-const FILTERS: [EGiftFilter, string][] = [["all", "All"], ["waiting", "To approve"], ["usable", "Can be used"], ["used", "Used up"], ["ended", "Ended"], ["refused", "Refused"]];
+const FILTERS: [EGiftFilter, string][] = [["all", "All"], ["waiting", "To approve"], ["usable", "Can be used"], ["used", "Used up"], ["soon", "Ending soon"], ["ended", "Ended"], ["refused", "Refused"]];
 const STATE_NAMES = Object.fromEntries(FILTERS);
 
 export default function AdminGiftVouchers() {
@@ -27,11 +30,14 @@ export default function AdminGiftVouchers() {
   const { isAdmin } = useAuth();
   const { data, isError, refetch, dataUpdatedAt } = useQuery({ queryKey: ["admin-egift-cards"], queryFn: loadEGifts });
   const { data: names = {} } = useQuery({ queryKey: ["staff-names"], queryFn: loadStaffNames });
-  const [filter, setFilter] = useState<EGiftFilter>("all");
+  const [params] = useSearchParams();
+  const [filter, setFilter] = useState<EGiftFilter>(params.get("view") === "soon" ? "soon" : "all");
   const [search, setSearch] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<EGift | null>(null);
+  const [sending, setSending] = useState<EGift | null>(null);
+  const [extending, setExtending] = useState<EGift | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
 
   const now = useMemo(() => new Date(dataUpdatedAt || Date.now()), [dataUpdatedAt]);
@@ -40,6 +46,10 @@ export default function AdminGiftVouchers() {
   const list = useMemo(() => listedCards(all, filter, search, now), [all, filter, search, now]);
   const opened = all.find((g) => g.id === openId);
   const canDecide = isAdmin && !!data?.ready;
+  const events = data?.events ?? [];
+  const canSend = !!data?.events;
+  // The email service that can write to one person also saves its results, so a saved result means it is live.
+  const canEmail = isAdmin && events.some((e) => e.kind === "email");
 
   const pick = (f: EGiftFilter) => { setFilter(f); setShown(PAGE); };
   const changed = () => {
@@ -52,9 +62,9 @@ export default function AdminGiftVouchers() {
     toast({ title: "Card approved", description: `${card.recipient_name} can use it now.` });
     const mail = await emailEGift(card);
     if (mail === "failed") {
-      toast({ title: "The card works, but an email was not sent", description: `Send the card to ${card.buyer_name} yourself: open it and download the picture.`, variant: "destructive" });
+      toast({ title: "The card works, but an email was not sent", description: "Send the card on WhatsApp instead: press Send beside it.", variant: "destructive" });
     } else if (mail === "sent") toast({ title: "Card approved and emailed", description: [card.buyer_email, card.recipient_email].filter(Boolean).join(" and ") });
-    else if (mail === "none") toast({ title: "Card approved", description: "No email address was given. Open the card to download it and send it yourself." });
+    else if (mail === "none") toast({ title: "Card approved", description: "No email address was given. Press Send beside the card to send it on WhatsApp." });
   };
   const exportCsv = () => downloadCSV(`egift-cards-${format(now, "yyyy-MM-dd")}.csv`, list.map((g) => ({
     Code: g.payment_approved ? g.code : "", State: STATE_NAMES[stateOf(g, now)], Amount: g.amount, Left: g.balance,
@@ -81,13 +91,19 @@ export default function AdminGiftVouchers() {
           Customers can buy eGift Cards, and you can approve them, once the eGift Card database update has been run in Supabase.
         </p>
       )}
+      {data?.ready && !canSend && (
+        <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          Sending, reminders and more time work once their database update has been run in Supabase.
+        </p>
+      )}
       {!data ? !isError && <p className="py-16 text-center text-sm text-muted-foreground">Loading the eGift Cards…</p> : (
         <>
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <KpiCard label="To approve" value={String(totals.counts.waiting)} sub={totals.counts.waiting ? `${formatRWF(totals.waiting)}, tap to see` : "Nothing is waiting"}
               onClick={totals.counts.waiting ? () => pick("waiting") : undefined} />
             <KpiCard label="Still to be spent" value={formatRWF(totals.left)} sub={`${cards(totals.counts.usable)} customers can use`} />
-            <KpiCard label={`Ending in ${ENDS_SOON_DAYS} days`} value={formatRWF(totals.soon.left)} sub={totals.soon.count ? cards(totals.soon.count) : "None"} />
+            <KpiCard label={`Ending in ${ENDS_SOON_DAYS} days`} value={formatRWF(totals.soon.left)} sub={totals.soon.count ? `${cards(totals.soon.count)}, tap to see` : "None"}
+              onClick={totals.soon.count ? () => pick("soon") : undefined} />
             <KpiCard label={`Sold in ${format(now, "MMMM")}`} value={formatRWF(totals.sold.amount)} sub={cards(totals.sold.count)} />
           </div>
 
@@ -106,16 +122,23 @@ export default function AdminGiftVouchers() {
             <p className="rounded-lg border bg-card py-12 text-center text-sm text-muted-foreground">
               {search ? "No card fits this search." : filter === "all" ? "No eGift Card has been bought yet." : "There are no cards here."}
             </p>
-          ) : <EGiftList rows={list.slice(0, shown)} now={now} onOpen={(g) => setOpenId(g.id)} onDecide={canDecide ? setDeciding : undefined} />}
+          ) : <EGiftList rows={list.slice(0, shown)} now={now} onOpen={(g) => setOpenId(g.id)} onDecide={canDecide ? setDeciding : undefined}
+            onSend={canSend ? setSending : undefined} onMoreTime={canSend && isAdmin ? setExtending : undefined} />}
           {list.length > shown && <Button variant="outline" className="w-full" onClick={() => setShown(shown + PAGE)}>Show more, {list.length - shown} left</Button>}
         </>
       )}
 
       {opened && (
-        <EGiftDialog card={opened} names={names} now={now} onClose={() => setOpenId(null)} onOpenOrder={setOrderId}
-          onDecide={canDecide ? () => { setOpenId(null); setDeciding(opened); } : undefined} />
+        <EGiftDialog card={opened} events={events} names={names} now={now} onClose={() => setOpenId(null)} onOpenOrder={setOrderId}
+          onDecide={canDecide ? () => { setOpenId(null); setDeciding(opened); } : undefined}
+          onSend={canSend ? () => setSending(opened) : undefined} onMoreTime={canSend && isAdmin ? () => setExtending(opened) : undefined} />
       )}
       {deciding && <DecideEGiftDialog card={deciding} onClose={() => { setDeciding(null); changed(); }} onDecided={(ok) => void decided(deciding, ok)} />}
+      {sending && <SendEGiftDialog card={sending} events={events} now={now} canEmail={canEmail} onClose={() => setSending(null)} onSaved={changed} />}
+      {extending && (
+        <MoreTimeDialog card={extending} now={now} onClose={() => setExtending(null)}
+          onSaved={(until) => { setExtending(null); changed(); toast({ title: "More time given", description: `The card can be used until ${format(parseISO(until), "d MMMM yyyy")}.` }); }} />
+      )}
       <OrderDetailDialog orderId={orderId} open={!!orderId} onOpenChange={(open) => !open && setOrderId(null)} onOrderChanged={changed} />
     </div>
   );

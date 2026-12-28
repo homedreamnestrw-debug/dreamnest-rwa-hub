@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
-import { eGiftSummary, listedCards, stateOf, type EGift } from "./eGift";
+import { eGiftMessage, eGiftSummary, lastEmail, listedCards, stateOf, type EGift, type EGiftEvent } from "./eGift";
 
 const now = new Date("2026-12-28T10:00:00Z");
 const card = (id: string, o: Partial<EGift> = {}): EGift => ({
@@ -36,7 +36,23 @@ describe("eGift Cards", () => {
     expect(ids("all", "code 3")).toEqual(["3"]);
     expect(ids("usable", "0780000001")).toEqual(["6", "2"]);
     expect(ids("all", "someone")).toEqual(["6"]);
+    expect(ids("soon", "")).toEqual(["6"]);
     // The code of a card that is not paid yet is not for use, so it is not searched either.
     expect(ids("all", "code1")).toEqual([]);
+  });
+  it("writes the message for the person who gets it", () => {
+    const gift = eGiftMessage(card("2", { amount: 150_000, balance: 90_000, personal_message: "Enjoy!" }), "recipient", "card", "Kigali City Tower");
+    expect(gift).toContain("Hello Friend! Buyer sent you a DreamNest eGift Card of Rwf 150,000.");
+    expect(gift).toContain('"Enjoy!"');
+    expect(gift).toContain("Code: CODE2");
+    expect(gift).toContain("in our shop at Kigali City Tower, before 10 December 2027.");
+    const reminder = eGiftMessage(card("2", { balance: 90_000 }), "buyer", "reminder", "");
+    expect(reminder).toContain("The eGift Card you gave to Friend still has Rwf 90,000 on it");
+  });
+  it("shows the last email to each person", () => {
+    const mail = (id: string, at: string, o: Partial<EGiftEvent> = {}) => ({ id, voucher_id: "2", kind: "email", sent_to: "buyer", ok: true, created_at: at, ...o }) as EGiftEvent;
+    const events = [mail("a", "2026-12-01"), mail("b", "2026-12-03", { ok: false }), mail("c", "2026-12-04", { sent_to: "recipient" }), mail("d", "2026-12-05", { voucher_id: "3" })];
+    expect(lastEmail(events, "2", "buyer")?.id).toBe("b");
+    expect(lastEmail(events, "1", "buyer")).toBeUndefined();
   });
 });
