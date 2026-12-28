@@ -3,6 +3,7 @@ import { dueDay, payments, saleItems, type Debtor } from "@/lib/credit";
 import { creditDue, stillOwed } from "@/lib/dayBoard";
 import { methodLabel } from "@/lib/pos";
 import { formatInt } from "@/lib/reportAggregations";
+import { sharePdf } from "@/lib/sharePdf";
 
 /** What a customer bought on credit and paid, oldest first, with the balance after every line. */
 export function statementRows(d: Debtor) {
@@ -46,14 +47,5 @@ export async function shareStatement(d: Debtor) {
   if (d.open.length) pdf.text(d.open.map((s) => `Sale #${s.order_number}: ${formatInt(stillOwed(s))} RWF to pay by ${dueDay(creditDue(s))}`), 40, Math.min(end, 780));
 
   const name = `DreamNest-statement-${d.name.replace(/[^\p{L}\p{N}]+/gu, "-")}.pdf`;
-  const file = new File([pdf.output("blob")], name, { type: "application/pdf" });
-  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: "DreamNest statement" });
-      return;
-    } catch (e) {
-      if ((e as { name?: string }).name === "AbortError") return;
-    }
-  }
-  pdf.save(name);
+  await sharePdf(pdf, name, "DreamNest statement");
 }

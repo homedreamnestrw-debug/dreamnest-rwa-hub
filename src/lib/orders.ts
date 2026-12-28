@@ -3,9 +3,8 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { sendCancellationEmail } from "@/lib/cancellationEmail";
 import { stillOwed } from "@/lib/dayBoard";
-import { escapeHtml } from "@/lib/escapeHtml";
 import { fetchAll } from "@/lib/fetchAll";
-import { customerName, withAccounts, type CustomerAccount } from "@/lib/orderCustomer";
+import { withAccounts, type CustomerAccount } from "@/lib/orderCustomer";
 import { methodLabel } from "@/lib/pos";
 import { autoCreateReceiptForOrder } from "@/lib/receiptUtils";
 import { isCancelled } from "@/lib/salesReport";
@@ -21,6 +20,9 @@ export type ActiveOrder = Pick<Tables<"orders">, "id" | "order_number" | "delive
 export type ShopOrder = Tables<"orders"> & {
   account?: CustomerAccount | null;
   credit_payments: { amount: number }[];
+  /** Absent until the database update for order messages has been run. */
+  delivery_by?: string | null;
+  delivery_expected?: string | null;
   order_items: { quantity: number; products: { name: string } | null; product_variants: { variant_name: string | null } | null }[];
 };
 
@@ -83,6 +85,12 @@ export async function loadOpenOrders(): Promise<ShopOrder[]> {
   return withAccounts(rows.filter((o) => ["check", "send", "way"].includes(stageOf(o))));
 }
 
+export async function loadOrder(id: string): Promise<ShopOrder> {
+  const { data, error } = await supabase.from("orders").select(FIELDS).eq("id", id).single();
+  if (error) throw error;
+  return (await withAccounts([data as unknown as ShopOrder]))[0];
+}
+
 /** Newest first. */
 export async function loadOrders({ from, to }: DateBounds): Promise<ShopOrder[]> {
   return withAccounts(await fetchAll<ShopOrder>((a, b) => {
@@ -113,45 +121,34 @@ export async function ordersReady(): Promise<boolean> {
 
 // ---------------------------------------------------------------- actions
 
-/** Only when nobody else changed the order since it was loaded. */
-export async function moveOrder(o: Pick<ActiveOrder, "id" | "order_number">, from: string, to: string) {
-  const { data, error } = await supabase.from("orders").update({ status: to as "pending" }).eq("id", o.id).eq("status", from as "pending").select("id");
+export interface Delivery { delivery_by: string | null; delivery_expected: string | null }
+
+/** Null until the database update for order messages has been run. */
+export async function loadDelivery(order: string): Promise<Delivery | null> {
+  const { data, error } = await (supabase.from("orders") as any).select("delivery_by, delivery_expected").eq("id", order).single();
+  if (error?.code === "42703") return null;
   if (error) throw error;
-  if (!data.length) throw new Error(`Order #${o.order_number} was already changed by someone else.`);
+  return data;
 }
 
-async function emailCustomer(o: ActiveOrder, subject: string, body: string) {
-  if (!o.guest_email) return;
-  const html = `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px"><p>Dear ${escapeHtml(customerName(o))},</p>${body}
-    <p style="color:#999;font-size:12px;margin-top:32px">DreamNest – Premium Bedding & Home Decor</p></div>`;
-  try {
-    await supabase.functions.invoke("notify-customer", { body: { to: o.guest_email, subject, html } });
-  } catch (e) {
-    console.error("The customer was not emailed", e);
-  }
+/** Only when nobody else changed the order since it was loaded. */
+export async function moveOrder(o: Pick<ActiveOrder, "id" | "order_number">, from: string, to: string, delivery?: Delivery) {
+  const { data, error } = await supabase.from("orders").update({ status: to as "pending", ...(delivery as object) }).eq("id", o.id).eq("status", from as "pending").select("id");
+  if (error) throw error;
+  if (!data.length) throw new Error(`Order #${o.order_number} was already changed by someone else.`);
 }
 
 /** Takes the goods out of the stock. Cash on delivery stays open until it is handed over. */
 export async function confirmOrder(o: ActiveOrder) {
   const { error } = await supabase.rpc("approve_order_payment", { order_id: o.id });
   if (error) throw error;
-  if (isCashOnDelivery(o)) {
-    void emailCustomer(o, `Order #${o.order_number} is confirmed`,
-      `<p>Your order <strong>#${o.order_number}</strong> is confirmed and we are preparing it. You pay when you receive it.</p><p>Thank you for shopping with DreamNest!</p>`);
-    return;
-  }
-  await autoCreateReceiptForOrder(o.id).catch((e) => console.error("Receipt not made", e));
-  void emailCustomer(o, `Payment confirmed, order #${o.order_number}`,
-    `<p>We received your payment for <strong>order #${o.order_number}</strong> and are preparing your order.</p><p>Thank you for shopping with DreamNest!</p>`);
+  if (!isCashOnDelivery(o)) await autoCreateReceiptForOrder(o.id).catch((e) => console.error("Receipt not made", e));
 }
 
 /** False when the shop's own email about it was not sent. */
 export async function refuseOrder(o: ActiveOrder, reason: string): Promise<boolean> {
   const { error } = await supabase.rpc("reject_order_payment", { order_id: o.id, rejection_note: reason || undefined });
   if (error) throw error;
-  void emailCustomer(o, `About your order #${o.order_number}`,
-    `<p>We could not confirm your order <strong>#${o.order_number}</strong>, so it is cancelled.</p>${reason ? `<p><strong>Reason:</strong> ${escapeHtml(reason)}</p>` : ""}
-     <p>You are welcome to order again, or contact us if you need help.</p>`);
   return sendCancellationEmail({ orderId: o.id }).catch(() => false);
 }
 

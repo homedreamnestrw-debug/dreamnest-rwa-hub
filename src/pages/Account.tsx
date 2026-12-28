@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { formatRwfPrice } from "@/lib/money";
 import { formatPriceRange } from "@/lib/priceRange";
 import { productPriceRange } from "@/components/product/ProductCard";
 import { WhatsAppOrderLink, ShareButton } from "@/components/product/WhatsAppActions";
@@ -18,7 +17,7 @@ import { Separator } from "@/components/ui/separator";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { Package, User, Heart, LogOut, Trash2, Loader2 } from "lucide-react";
-import { format } from "date-fns";
+import { MyOrders } from "@/components/account/MyOrders";
 import { PushToggle } from "@/components/PushToggle";
 import { NewsletterPreference, DeleteAccountCard } from "@/components/account/AccountPrivacySettings";
 
@@ -57,7 +56,7 @@ export default function Account() {
           </TabsList>
 
           <TabsContent value="orders">
-            <OrdersTab userId={user.id} />
+            <MyOrders userId={user.id} />
           </TabsContent>
           <TabsContent value="profile">
             <ProfileTab userId={user.id} email={user.email ?? ""} onSignOut={signOut} />
@@ -68,71 +67,6 @@ export default function Account() {
         </Tabs>
       </div>
     </PublicLayout>
-  );
-}
-
-function OrdersTab({ userId }: { userId: string }) {
-  const { data: orders, isLoading } = useQuery({
-    queryKey: ["my-orders", userId],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("orders")
-        .select("*")
-        .eq("customer_id", userId)
-        .order("created_at", { ascending: false });
-      return data ?? [];
-    },
-  });
-
-  const formatPrice = (price: number) =>
-    formatRwfPrice(price);
-
-  const statusColor = (s: string) => {
-    switch (s) {
-      case "delivered": return "default";
-      case "shipped": case "processing": return "secondary";
-      case "cancelled": return "destructive";
-      default: return "outline";
-    }
-  };
-
-  if (isLoading) return <div className="py-12 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></div>;
-
-  if (!orders || orders.length === 0) {
-    return (
-      <Card>
-        <CardContent className="py-12 text-center">
-          <Package className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-          <p className="text-lg font-serif mb-2">No orders yet</p>
-          <p className="text-sm text-muted-foreground mb-4">Your order history will appear here.</p>
-          <Link to="/shop"><Button>Start Shopping</Button></Link>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  return (
-    <div className="space-y-4">
-      {orders.map((order: any) => (
-        <Card key={order.id}>
-          <CardContent className="p-4 sm:p-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center gap-3">
-                  <span className="font-mono font-medium">#{order.order_number}</span>
-                  <Badge variant={statusColor(order.status) as any}>{order.status}</Badge>
-                  <Badge variant="outline">{order.payment_status}</Badge>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {format(new Date(order.created_at), "MMM d, yyyy 'at' h:mm a")}
-                </p>
-              </div>
-              <p className="font-brand font-medium text-lg">{formatPrice(order.total)}</p>
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
   );
 }
 
