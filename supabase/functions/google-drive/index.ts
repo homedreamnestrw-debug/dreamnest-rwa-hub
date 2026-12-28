@@ -1,4 +1,4 @@
-// Admin-only actions for expense receipts in Google Drive.
+// Expense receipts in Google Drive. Staff may ask for the status and upload; everything else is for admins.
 //   JSON { action: "status" }                      -> is Drive connected, to which account
 //   JSON { action: "connect", return_to }          -> Google sign-in URL to open
 //   JSON { action: "disconnect" }                  -> forget (and revoke) the connection
@@ -9,7 +9,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import {
   DRIVE_SCOPES, ROOT_FOLDER_NAME, corsHeaders, json, env, serviceClient, isAdmin, signState,
-  safeReturnUrl, accessTokenFromRefresh, ensureFolder, uploadFile,
+  isStaff, safeReturnUrl, accessTokenFromRefresh, ensureFolder, uploadFile,
 } from '../_shared/googleDrive.ts'
 
 const MAX_BYTES = 15 * 1024 * 1024
@@ -36,12 +36,15 @@ Deno.serve(async (req) => {
     if (claimsErr || !userId) return json({ error: 'Unauthorized' }, 401)
 
     const db = serviceClient()
-    if (!(await isAdmin(db, userId))) return json({ error: 'Only admins can manage receipts in Google Drive.' }, 403)
+    const admin = await isAdmin(db, userId)
 
     const isForm = (req.headers.get('content-type') || '').includes('multipart/form-data')
     const form = isForm ? await req.formData() : null
     const body = isForm ? {} : await req.json().catch(() => ({}))
     const action = (form ? form.get('action') : (body as { action?: string }).action) as string | null
+    if (!admin && !((action === 'status' || action === 'upload') && await isStaff(db, userId))) {
+      return json({ error: 'Only admins can manage receipts in Google Drive.' }, 403)
+    }
 
     const { data: conn } = await db.from('google_drive_connection').select('*').eq('id', true).maybeSingle()
 
@@ -49,7 +52,7 @@ Deno.serve(async (req) => {
       return json({
         configured: e.configured,
         connected: Boolean(conn),
-        email: conn?.account_email ?? null,
+        email: admin ? conn?.account_email ?? null : null,
         connected_at: conn?.connected_at ?? null,
         redirect_uri: e.redirectUri,
       })

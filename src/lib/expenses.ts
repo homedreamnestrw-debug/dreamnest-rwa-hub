@@ -13,10 +13,10 @@ export const EXPENSE_CATEGORIES = [
 export const EXPENSE_METHODS = ["cash", "mtn_momo", "airtel_money", "bank", "card"] as const;
 
 /** The added ones are newer than the generated Supabase types and missing until the database update has been run. */
-export type Expense = Tables<"expenses"> & { payment_method?: string | null; paid_to?: string | null; bill_id?: string | null };
+export type Expense = Tables<"expenses"> & { payment_method?: string | null; paid_to?: string | null; bill_id?: string | null; from_drawer?: boolean; closing_id?: string | null };
 
 export type ExpenseInput = Pick<Expense,
-  "category" | "amount" | "description" | "expense_date" | "receipt_url" | "receipt_drive_file_id" | "location_id" | "payment_method" | "paid_to">;
+  "category" | "amount" | "description" | "expense_date" | "receipt_url" | "receipt_drive_file_id" | "location_id" | "payment_method" | "paid_to" | "from_drawer">;
 
 const table = () => (supabase.from as any)("expenses");
 const budgetTable = () => (supabase.from as any)("expense_budgets");
@@ -123,8 +123,9 @@ export function oldDeviceBudgets(): Budgets {
 
 /** @param full false until the database update has been run; the new fields are not sent then */
 export async function saveExpense(input: ExpenseInput, id: string | null, full: boolean) {
-  const { payment_method, paid_to, ...basic } = input;
-  const row = full ? { ...basic, payment_method, paid_to } : basic;
+  const { payment_method, paid_to, from_drawer, ...basic } = input;
+  // Undefined is not sent: that column comes with a later update.
+  const row = full ? { ...basic, payment_method, paid_to, from_drawer } : basic;
   const { data, error } = await (id ? table().update(row).eq("id", id) : table().insert(row)).select("id");
   if (error) throw error;
   if (!data?.length) throw new Error("This expense no longer exists, or you may not change it.");
