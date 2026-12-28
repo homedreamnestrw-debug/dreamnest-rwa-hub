@@ -39,6 +39,9 @@ interface Props {
   onDelete: (e: Expense) => void;
 }
 
+/** The choices would otherwise open below the edge of a phone screen. */
+const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "center" });
+
 export function ExpenseDialog({ expense, bill = null, full, drawerReady = false, drawer = null, branches, payees, addedBy, onClose, onSaved, onDelete }: Props) {
   const today = kigaliToday();
   const yesterday = kigaliToday(subDays(new Date(), 1));
@@ -218,7 +221,7 @@ export function ExpenseDialog({ expense, bill = null, full, drawerReady = false,
               </label>
             ))}
           {driveProblem && file && (
-            <div role="alert" className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm">
+            <div ref={bringIntoView} role="alert" className="space-y-2 rounded-md border border-destructive/50 bg-destructive/5 p-3 text-sm">
               <p><b>Nothing is saved yet: the receipt did not reach Google Drive.</b> {driveProblem}</p>
               <p className="text-muted-foreground">
                 {drawer?.staff ? "Ask an admin to connect Google Drive again." : <><a href="/admin/settings?tab=finance" target="_blank" rel="noreferrer" className="underline">Open the Google Drive settings</a> in a new tab, then come back and press Save expense.</>}
