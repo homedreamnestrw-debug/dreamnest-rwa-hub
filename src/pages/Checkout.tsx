@@ -1,4 +1,3 @@
-import { escapeHtml } from "@/lib/escapeHtml";
 import { formatRwfPrice } from "@/lib/money";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
@@ -21,7 +20,6 @@ import { toast } from "sonner";
 import { AlertTriangle, Loader2, Smartphone, Banknote, Gift, X, Package, MapPin, Truck, User as UserIcon, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { Database } from "@/integrations/supabase/types";
-import { useShopDetails } from "@/hooks/useShopDetails";
 import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { ComingSoon } from "@/components/layout/ComingSoon";
 import { FeaturedProducts } from "@/components/product/FeaturedProducts";
@@ -44,7 +42,6 @@ export default function Checkout() {
   // The saved cart can be days old: compare every line with the shop as it is now.
   const { lines, isChecking, recheck } = useCartAvailability(cartItems);
   const { shopEnabled, isLoading: shopLoading } = useShopEnabled();
-  const shop = useShopDetails();
   const [submitting, setSubmitting] = useState(false);
   // Every section starts closed; a missing detail opens the one it belongs to.
   const [openSections, setOpenSections] = useState<string[]>([]);
@@ -242,68 +239,7 @@ export default function Checkout() {
       orderPlaced.current = true;
       await clearCart();
 
-      // Build item summary for emails
-      const itemsList = lines
-        .map(({ item, unitPrice }) => `${escapeHtml(item.product?.name)}${item.variant?.variant_name ? ` (${escapeHtml(item.variant.variant_name)})` : ""} × ${item.quantity} — ${formatPrice(unitPrice * item.quantity)}`)
-        .join("<br/>");
-
-      const customerEmail = user ? (user.email || form.email) : form.email;
-      const customerName = form.full_name;
-      const orderNum = order.order_number;
-      const paymentLabel = (order.payment_method || "").replace("_", " ");
-
-      // Send email notifications only for authenticated users
-      if (user) {
-        supabase.functions.invoke("notify-customer", {
-          body: {
-            to: shop.email,
-            subject: `New Online Order #${orderNum} — ${formatPrice(order.total)}`,
-            html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px">
-              <h2 style="color:#5c4033">🛒 New Online Order #${orderNum}</h2>
-              <p><strong>Customer:</strong> ${escapeHtml(customerName)}</p>
-              <p><strong>Phone:</strong> ${escapeHtml(form.phone)}</p>
-              ${customerEmail ? `<p><strong>Email:</strong> ${escapeHtml(customerEmail)}</p>` : ""}
-              <p><strong>Shipping:</strong> ${form.delivery_method === "pickup" ? "Store Pickup" : `${escapeHtml(form.shipping_address)}, ${escapeHtml(form.shipping_city)}`}</p>
-              <p><strong>Delivery:</strong> ${form.delivery_method === "pickup" ? "Pickup at store" : "Ship to address"}</p>
-              <p><strong>Payment:</strong> ${escapeHtml(paymentLabel)}</p>
-              <p><strong>Marketing opt-in:</strong> ${form.marketing_opt_in ? "Yes" : "No"}</p>
-              ${form.notes ? `<p><strong>Notes:</strong> ${escapeHtml(form.notes)}</p>` : ""}
-              <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
-              <p style="font-size:14px">${itemsList}</p>
-              <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
-              <p><strong>Subtotal (VAT incl.):</strong> ${formatPrice(order.subtotal)}</p>
-              ${order.delivery_fee > 0 ? `<p><strong>Delivery:</strong> ${formatPrice(order.delivery_fee)}</p>` : ""}
-              ${order.discount_amount > 0 ? `<p><strong>eGift card:</strong> -${formatPrice(order.discount_amount)}</p>` : ""}
-              <p style="font-size:18px"><strong>Total: ${formatPrice(order.total)}</strong></p>
-              <p style="color:#999;font-size:12px;margin-top:24px">This order requires payment approval before processing.</p>
-            </div>`,
-          },
-        });
-
-        if (customerEmail) {
-          supabase.functions.invoke("notify-customer", {
-            body: {
-              to: customerEmail,
-              subject: `Order Received — #${orderNum} — DreamNest`,
-              html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px">
-                <h2 style="color:#5c4033">Thank You for Your Order! 🎉</h2>
-                <p>Dear ${escapeHtml(customerName)},</p>
-                <p>We've received your order <strong>#${orderNum}</strong> and it's being reviewed. You'll receive another email once your payment is confirmed.</p>
-                <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
-                <p style="font-size:14px"><strong>Items:</strong></p>
-                <p style="font-size:14px">${itemsList}</p>
-                <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
-                <p><strong>Total: ${formatPrice(order.total)}</strong></p>
-                <p><strong>Payment:</strong> ${escapeHtml(paymentLabel)}</p>
-                <p><strong>${form.delivery_method === "pickup" ? "Pickup" : "Delivery to"}:</strong> ${form.delivery_method === "pickup" ? "At our store" : `${escapeHtml(form.shipping_address)}, ${escapeHtml(form.shipping_city)}`}</p>
-                <p style="margin-top:24px">If you have any questions, feel free to reply to this email or contact us at <strong>${escapeHtml(shop.phone)}</strong>.</p>
-                <p style="color:#999;font-size:12px;margin-top:32px">DreamNest — Premium Bedding & Home Decor</p>
-              </div>`,
-            },
-          });
-        }
-      }
-
+      // The database starts the emails to the shop and the customer when the order is saved.
       navigate(`/order-confirmation/${order.order_number}`, {
         replace: true,
         state: { paymentMethod: order.payment_method, total: order.total },
