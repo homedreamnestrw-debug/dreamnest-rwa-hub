@@ -64,7 +64,7 @@ const salesItems: NavItem[] = [
   { title: "Orders", url: "/admin/orders", icon: ShoppingCart, visibility: "sales" },
   { title: "WhatsApp Orders", url: "/admin/whatsapp-orders", icon: MessageCircle, visibility: "sales" },
   { title: "Invoices", url: "/admin/invoices", icon: FileText, visibility: "sales" },
-  { title: "Gift Vouchers", url: "/admin/gift-vouchers", icon: Gift, visibility: "sales" },
+  { title: "eGift Cards", url: "/admin/gift-vouchers", icon: Gift, visibility: "sales" },
 ];
 
 const catalogItems: NavItem[] = [

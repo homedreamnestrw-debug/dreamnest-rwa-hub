@@ -1,0 +1,42 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+import { eGiftSummary, listedCards, stateOf, type EGift } from "./eGift";
+
+const now = new Date("2026-12-28T10:00:00Z");
+const card = (id: string, o: Partial<EGift> = {}): EGift => ({
+  id, code: `CODE${id}`, amount: 100, balance: 100, status: "active", buyer_name: "Buyer", buyer_email: null, buyer_phone: "+250 780 000 001",
+  recipient_name: "Friend", recipient_email: null, recipient_phone: null, personal_message: null, payment_method: "mtn_momo",
+  payment_approved: true, payment_approved_at: "2026-12-10T10:00:00Z", payment_approved_by: null,
+  expires_at: "2027-12-10T10:00:00Z", created_at: `2026-12-0${id}T10:00:00Z`, ...o,
+});
+const cards = [
+  card("1", { status: "pending", payment_approved: false, balance: 0, payment_approved_at: null }),
+  card("2", { balance: 40 }),
+  card("3", { status: "redeemed", balance: 0 }),
+  card("4", { expires_at: "2026-12-01T10:00:00Z", payment_approved_at: "2025-12-01T10:00:00Z" }),
+  card("5", { status: "cancelled", payment_approved: false, balance: 0 }),
+  card("6", { expires_at: "2027-01-15T10:00:00Z", payment_approved_at: "2026-01-15T10:00:00Z", buyer_name: "Someone" }),
+];
+
+describe("eGift Cards", () => {
+  it("knows the state of each card", () => {
+    expect(cards.map((g) => stateOf(g, now))).toEqual(["waiting", "usable", "used", "ended", "refused", "usable"]);
+  });
+  it("leaves ended cards out of what can still be spent", () => {
+    const s = eGiftSummary(cards, now);
+    expect(s.left).toBe(140);
+    expect(s.soon).toEqual({ count: 1, left: 100 });
+    expect(s.sold).toEqual({ count: 2, amount: 200 });
+    expect(s.waiting).toBe(100);
+  });
+  it("finds a card by code, name or phone, and puts waiting cards first", () => {
+    const ids = (f: Parameters<typeof listedCards>[1], q: string) => listedCards(cards, f, q, now).map((g) => g.id);
+    expect(ids("all", "")).toEqual(["1", "6", "5", "4", "3", "2"]);
+    expect(ids("all", "code 3")).toEqual(["3"]);
+    expect(ids("usable", "0780000001")).toEqual(["6", "2"]);
+    expect(ids("all", "someone")).toEqual(["6"]);
+    // The code of a card that is not paid yet is not for use, so it is not searched either.
+    expect(ids("all", "code1")).toEqual([]);
+  });
+});
