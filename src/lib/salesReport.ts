@@ -67,6 +67,10 @@ const SENT = ["shipped", "delivered"];
 export const isCancelled = (o: Pick<SaleOrder, "status" | "payment_status">) =>
   o.status === "cancelled" || o.payment_status === "refunded";
 
+/** Cash on delivery that was not handed over yet: the money is expected, but it is no credit. is_open_credit in the database has the same rule. */
+export const cashOnTheWay = (o: Pick<SaleOrder, "status" | "payment_status" | "channel" | "payment_method">) =>
+  o.channel === "online" && o.payment_method === "cash" && o.payment_status === "unpaid" && !["delivered", "cancelled"].includes(o.status);
+
 /** False for a cancelled order and for an online order that nobody has paid for yet. */
 export const isSale = (o: Pick<SaleOrder, "status" | "payment_status" | "channel" | "payment_approved">) =>
   !isCancelled(o) && (o.channel !== "online" || !!o.payment_approved || PAID.includes(o.payment_status ?? "") || SENT.includes(o.status));
@@ -152,9 +156,10 @@ export function summarizeSales(data: SalesData, period: Period, costOf: CostLook
   }));
   const saleIds = new Set(sales.map((s) => s.order.id));
   const items = data.items.filter((i) => saleIds.has(i.order_id));
-  const waiting = orders.filter((o) => !isCancelled(o) && !isSale(o));
+  // Online orders whose money has yet to come: not checked, or paid at the door.
+  const waiting = orders.filter((o) => !isCancelled(o) && (!isSale(o) || cashOnTheWay(o)));
   const cancelled = orders.filter(isCancelled);
-  const credit = sales.filter((s) => s.owed > 0);
+  const credit = sales.filter((s) => s.owed > 0 && !cashOnTheWay(s.order));
 
   // A card sold at the POS belongs to that branch, one bought online to the whole business.
   const eGift: Receipt[] = data.eGiftCards.filter((g) => !branch || g.sold_location_id === branch).map((g) => ({

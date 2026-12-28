@@ -19,7 +19,8 @@ async function buyerOf(db: Db, order: { customer_id: string | null; guest_name: 
   ])
   // Only an address the customer has proven to be theirs.
   const email = account?.user?.email_confirmed_at ? account.user.email ?? null : null
-  return { name: profile?.full_name || null, phone: profile?.phone || null, email, hasAccount: true }
+  // What was typed for this order comes first: it can be for someone else.
+  return { name: order.guest_name || profile?.full_name || null, phone: order.guest_phone || profile?.phone || null, email, hasAccount: true }
 }
 
 async function send(db: Db, orderId: string) {

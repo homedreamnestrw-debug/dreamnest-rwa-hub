@@ -26,7 +26,7 @@ export function AttentionCard({ catalog, stock, branch, branchName }: {
   useEffect(() => {
     let active = true;
     const now = new Date();
-    const fields = "id, created_at, channel, status, payment_status, payment_approved, total, location_id";
+    const fields = "id, created_at, channel, status, payment_status, payment_approved, payment_method, total, location_id";
     Promise.all([
       fetchAll<OpenOrder>((a, b) => supabase.from("orders").select(`${fields}, credit_payments(amount)`)
         .in("payment_status", ["unpaid", "partial"]).neq("status", "cancelled").order("id").range(a, b)).then(withCreditDue),

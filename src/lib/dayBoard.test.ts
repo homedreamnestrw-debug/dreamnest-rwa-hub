@@ -6,7 +6,7 @@ const now = new Date(2026, 11, 26, 15);
 const at = (day: number, hour = 12, month = 11) => new Date(2026, month, day, hour).toISOString();
 
 const open = (id: string, o: Partial<OpenOrder> = {}): OpenOrder => ({
-  id, order_number: 1, created_at: at(26), channel: "online", status: "processing", payment_status: "paid", payment_approved: true,
+  id, order_number: 1, created_at: at(26), channel: "online", status: "processing", payment_status: "paid", payment_approved: true, payment_method: "mtn_momo",
   total: 50_000, location_id: "main", guest_name: null, guest_phone: null, shipping_city: null, shipping_address: null,
   delivery_method: "ship", credit_payments: [], ...o,
 });
@@ -18,9 +18,9 @@ describe("open orders", () => {
       open("new"), open("old", { created_at: at(2, 12, 10) }),
       open("unpaid", { status: "pending", payment_status: "unpaid", payment_approved: false }),
       open("counter credit", { channel: "in_store", status: "pending", payment_status: "unpaid" }),
-      open("sent", { status: "shipped" }), open("refunded", { payment_status: "refunded" }),
+      open("cash on delivery", { payment_status: "unpaid", payment_method: "cash", created_at: at(25) }), open("sent", { status: "shipped" }), open("refunded", { payment_status: "refunded" }),
     ];
-    expect(ids(ordersToSend(orders))).toEqual(["old", "new"]);
+    expect(ids(ordersToSend(orders))).toEqual(["old", "cash on delivery", "new"]);
     expect(ids(paymentsToApprove(orders))).toEqual(["unpaid"]);
   });
 
@@ -29,6 +29,7 @@ describe("open orders", () => {
     expect(ids(lateCredit([
       open("late", { ...credit, credit_payments: [{ amount: 20_000 }] }), open("settled", { ...credit, credit_payments: [{ amount: 50_000 }] }),
       open("recent", { ...credit, created_at: at(20) }),
+      open("cash on its way", { status: "shipped", payment_status: "unpaid", payment_method: "cash", created_at: at(1, 12, 10) }),
     ], now))).toEqual(["late"]);
   });
 });
