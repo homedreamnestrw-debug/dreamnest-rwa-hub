@@ -32,7 +32,10 @@ export type CreditSale = Pick<Tables<"orders">,
   credit_due?: string | null;
   credit_payments: CreditPayment[];
   order_items: { quantity: number; products: { name: string } | null }[];
+  /** Money given back for returned goods. */
+  money_back?: MoneyBack[];
 };
+export interface MoneyBack { id: string; order_id: string; at: string; amount: number; method: string }
 
 export interface RemovedPayment {
   id: string;
@@ -240,6 +243,19 @@ export function receiptMessage(name: string, amount: number, method: string, lef
 const FIELDS = "id, order_number, created_at, channel, status, payment_status, payment_approved, payment_method, total, location_id, customer_id, "
   + "guest_name, guest_phone, guest_email, served_by, order_items(quantity, products(name))";
 
+/** Read apart, because the table is missing until the database update for returns has been run. */
+async function withMoneyBack(sales: CreditSale[]): Promise<CreditSale[]> {
+  if (!sales.length) return sales;
+  try {
+    const rows = await fetchAll<MoneyBack>((a, b) => (supabase.from as any)("order_returns").select("id, order_id, at:created_at, amount:money, method")
+      .gt("money", 0).order("id").range(a, b));
+    return sales.map((s) => ({ ...s, money_back: rows.filter((r) => r.order_id === s.id) }));
+  } catch (e) {
+    if (isMissingTable(e)) return sales;
+    throw e;
+  }
+}
+
 /** Every sale that is not fully paid, and every sale that was paid in parts. With a branch: only what is still open there. */
 export async function loadCredit(branch?: string): Promise<{ sales: CreditSale[]; accounts: Account[] }> {
   const orders = () => supabase.from("orders");
@@ -251,7 +267,7 @@ export async function loadCredit(branch?: string): Promise<{ sales: CreditSale[]
     branch ? [] : fetchAll<CreditSale>((a, b) => orders().select(`${FIELDS}, credit_payments!inner(*)`)
       .neq("status", "cancelled").order("id").range(a, b)),
   ]);
-  const sales = await withCreditDue([...new Map([...open, ...partly].map((s) => [s.id, s])).values()].filter(isCreditSale));
+  const sales = await withMoneyBack(await withCreditDue([...new Map([...open, ...partly].map((s) => [s.id, s])).values()].filter(isCreditSale)));
   const ids = [...new Set(sales.flatMap((s) => s.customer_id ?? []))];
   const parts = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
   const accounts = (await Promise.all(parts.map(async (part) => {

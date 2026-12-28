@@ -30,6 +30,19 @@ describe("sales", () => {
     });
   });
 
+  it("lowers the money received on the day it was given back for returned goods", () => {
+    const back = (id: string, amount: number, day: number) => ({ order_id: id, amount, payment_method: "cash", created_at: at(day) });
+    const orders = [
+      order("one of two back", { total: 50_000 }), order("all back", { payment_status: "refunded", total: 80_000 }),
+      order("from November", { created_at: at(5, 10), total: 30_000 }),
+    ];
+    const returns = [back("one of two back", 50_000, 12), back("all back", 80_000, 28), back("from November", 20_000, 3)];
+    // 100,000 less 50,000. Then 80,000 that was given back after the period, and 20,000 for November's sale.
+    expect(summary({ orders, returns })).toMatchObject({ salesTotal: 50_000, orderCount: 1, received: 50_000 + 80_000 - 20_000 });
+    const lines = [{ order_id: "one of two back", amount: 100_000, payment_method: "cash", created_at: at(10) }];
+    expect(summary({ orders: [orders[0]], returns: [returns[0]], posPayments: lines }).received).toBe(50_000);
+  });
+
   it("counts an online order once it is approved or on its way", () => {
     const s = summary({ orders: [
       online("approved", { payment_approved: true, payment_approved_at: at(12), payment_status: "paid", status: "processing" }),

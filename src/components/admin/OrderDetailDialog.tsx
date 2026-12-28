@@ -7,7 +7,7 @@ import { Separator } from "@/components/ui/separator";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { MapPin, Phone, Mail, User, StickyNote, Package, MessageCircle, Truck, Mailbox, Save, XCircle } from "lucide-react";
+import { MapPin, Phone, Mail, User, StickyNote, Package, MessageCircle, Truck, Mailbox, Save, XCircle, Undo2 } from "lucide-react";
 import { loadStaffNames } from "@/lib/staffNames";
 import { useBranchName } from "@/components/admin/BranchFilter";
 import { OrderSourceDialog, sourceLabel } from "@/components/admin/orders/OrderSourcePicker";
@@ -15,10 +15,13 @@ import { OrderActions } from "@/components/admin/orders/OrderActions";
 import { DeliveryNoteButton, useTellCustomer } from "@/components/admin/orders/TellCustomer";
 import { PaymentTag } from "@/components/admin/orders/OrderList";
 import { OrderHistory } from "@/components/admin/orders/OrderHistory";
+import { ReturnDialog } from "@/components/admin/orders/ReturnDialog";
 import { OrderSteps } from "@/components/orders/OrderSteps";
 import { customerName as nameOf, customerPhone, withAccounts } from "@/lib/orderCustomer";
 import { messageStage } from "@/lib/orderMessages";
 import { isPickup, loadOrderEvents, moveOrder, stageOf } from "@/lib/orders";
+import { canReturn, loadReturnInfo } from "@/lib/returns";
+import { useAuth } from "@/contexts/AuthContext";
 import { loadSalePayments, methodLabel, paymentsLabel, type SalePayment } from "@/lib/pos";
 import { CancellationDialog } from "@/components/admin/CancellationDialog";
 
@@ -35,11 +38,14 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
   const [loading, setLoading] = useState(false);
   const [staffNames, setStaffNames] = useState<Record<string, string>>({});
   const branchName = useBranchName();
+  const [reload, setReload] = useState(0);
   const tell = useTellCustomer();
+  const { isAdmin } = useAuth();
+  const [returning, setReturning] = useState(false);
+  const returns = useQuery({ queryKey: ["order-return-info", orderId, reload], enabled: open && !!orderId && isAdmin, queryFn: () => loadReturnInfo(orderId!) });
   const [editSource, setEditSource] = useState(false);
   const [showCancel, setShowCancel] = useState(false);
   const [referrer, setReferrer] = useState<{ user_id: string; full_name: string | null } | null>(null);
-  const [reload, setReload] = useState(0);
   const [salePayments, setSalePayments] = useState<SalePayment[] | null>(null);
   const events = useQuery({ queryKey: ["order-events", orderId, reload], enabled: open && !!orderId, queryFn: () => loadOrderEvents(orderId!) });
 
@@ -278,7 +284,7 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
                             <p className="text-[11px] text-muted-foreground font-mono">SKU: {item.variant.sku}</p>
                           )}
                           <p className="text-xs text-muted-foreground">
-                            {formatRWF(item.unit_price)} × {item.quantity}
+                            {item.quantity > 0 ? <>{formatRWF(item.unit_price)} × {item.quantity}</> : "Came back, a part of the price was kept"}
                           </p>
                         </div>
                       </div>
@@ -329,7 +335,12 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
               </p>
             )}
 
-            {order.status !== "cancelled" && (
+            {isAdmin && canReturn(order) && returns.data && items.some((i) => i.quantity > 0) && (
+              <Button variant="outline" className="w-full gap-2" onClick={() => setReturning(true)}>
+                <Undo2 className="h-4 w-4" /> Take goods back
+              </Button>
+            )}
+            {order.status !== "cancelled" && order.payment_status !== "refunded" && (
               <Button variant="destructive" className="w-full gap-2" onClick={() => setShowCancel(true)}>
                 <XCircle className="h-4 w-4" />
                 Cancel order &amp; linked receipts
@@ -360,6 +371,11 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
           onOrderChanged?.();
         }}
       />
+      {returning && order && returns.data && (
+        <ReturnDialog order={order} card={returns.data.card} branch={order.location_id ? branchName(order.location_id) : "the main branch"}
+          items={items.map((i) => ({ id: i.id, quantity: i.quantity, total: Number(i.total), name: [i.product?.name ?? "Deleted product", i.variant?.variant_name].filter(Boolean).join(", ") }))}
+          onClose={() => setReturning(false)} onChanged={changed} />
+      )}
       <CancellationDialog
         target={showCancel && order ? {
           orderId: order.id,

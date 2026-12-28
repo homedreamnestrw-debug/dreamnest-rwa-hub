@@ -71,7 +71,7 @@ export function MyOrders({ userId }: { userId: string }) {
               {o.status === "shipped" && o.delivery_by && <p>Brought by: {o.delivery_by}</p>}
             </div>
             <ul className="space-y-1 border-t pt-3 text-sm">
-              {o.order_items.map((i) => (
+              {o.order_items.filter((i) => i.quantity > 0).map((i) => (
                 <li key={i.id} className="flex justify-between gap-3">
                   <span className="min-w-0 break-words">{i.quantity} × {i.products?.name ?? "Product"}{i.product_variants?.variant_name && `, ${i.product_variants.variant_name}`}</span>
                   <span className="shrink-0 tabular-nums">{formatRwfPrice(i.total)}</span>

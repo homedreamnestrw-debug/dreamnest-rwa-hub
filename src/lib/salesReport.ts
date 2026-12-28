@@ -7,6 +7,7 @@
  * - A sale is worth its total plus what an eGift Card paid. Buying an eGift Card is money received, not a sale;
  *   it becomes a sale when the card is used. So nothing is counted twice.
  * - Paying for stock is not a running cost: the goods lower the profit when they are sold, through their cost price.
+ * - Goods that came back are off the order itself. The money given back lowers what was received on the day it left.
  * - Money received is dated on the day it came in, also when it pays for an older credit sale.
  */
 export interface SaleOrder {
@@ -42,6 +43,8 @@ export interface SalesData {
   voucherUses: VoucherUse[];
   eGiftCards: EGiftCard[];
   expenses: Expense[];
+  /** Money given back for returned goods. */
+  returns?: OrderPayment[];
 }
 export const EMPTY_SALES: SalesData = {
   orders: [], items: [], creditPayments: [], posPayments: [], voucherUses: [], eGiftCards: [], expenses: [],
@@ -103,13 +106,17 @@ function orderReceipts(data: SalesData, orders: SaleOrder[]): Receipt[] {
   };
   const credit = group(data.creditPayments);
   const pos = group(data.posPayments);
-  return orders.filter((o) => !isCancelled(o)).flatMap((o) => {
+  const returned = group(data.returns ?? []);
+  // An order that came back in full was paid on one day and paid back on another.
+  return orders.filter((o) => !isCancelled(o) || (o.status !== "cancelled" && returned.has(o.id))).flatMap((o) => {
     const lines = [...(credit.get(o.id) ?? []), ...(pos.get(o.id) ?? [])];
     const receipts = lines.map((p) => ({ at: p.created_at, method: p.payment_method, amount: Number(p.amount) || 0 }));
     // Older sales and approved online orders have no payment lines: the order itself says how and when.
-    const rest = o.payment_status === "paid" ? (Number(o.total) || 0) - sum(receipts, (r) => r.amount) : 0;
+    const back = returned.get(o.id) ?? [];
+    const kept = o.payment_status === "paid" ? Number(o.total) || 0 : 0;
+    const rest = o.payment_status === "paid" || back.length ? kept + sum(back, (p) => p.amount) - sum(receipts, (r) => r.amount) : 0;
     if (rest > 0) receipts.push({ at: o.payment_approved_at ?? o.created_at, method: o.payment_method ?? "other", amount: rest });
-    return receipts;
+    return [...receipts, ...back.map((p) => ({ at: p.created_at, method: p.payment_method, amount: -(Number(p.amount) || 0) }))];
   });
 }
 

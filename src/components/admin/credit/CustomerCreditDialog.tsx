@@ -54,6 +54,11 @@ export function CustomerCreditDialog({ debtor, removed, followUps, names, ready,
           under={ready && <button type="button" className="text-muted-foreground underline underline-offset-4 hover:text-destructive" onClick={() => onRemove(p)}>Remove</button>} />
       ),
     })),
+    ...debtor.sales.flatMap((s) => (s.money_back ?? []).map((m) => ({
+      key: m.id, at: m.at, node: (
+        <Line title={<span className="font-medium">Money given back with {methodLabel(m.method)}</span>} detail={`${when(m.at)}. Goods of #${s.order_number} came back`} amount={formatInt(Number(m.amount))} />
+      ),
+    }))),
     ...removedOnce(removed).map((r) => ({
       key: `removed-${r.id}`, at: r.removed_at, node: (
         <Line title={<span className="text-muted-foreground">Payment removed</span>}

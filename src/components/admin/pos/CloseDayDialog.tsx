@@ -22,6 +22,8 @@ interface DaySummary {
   sales: Record<string, number>;
   credit_payments: Record<string, number>;
   refunds: Record<string, number>;
+  /** Money given back for returned goods. Missing until the database update for returns has been run. */
+  returns?: Record<string, number>;
   /** eGift Cards sold at this counter. Missing until their database update has been run. */
   egift?: Record<string, number>;
   egift_count?: number;
@@ -144,12 +146,13 @@ export function CloseDayDialog({ open, onOpenChange, locationId, locationName, h
               {COUNTER_METHODS.filter((m) => day.credit_payments[m]).map((m) => <div key={m}>{money(`Credit payments, ${methodLabel(m)}`, Number(day.credit_payments[m]))}</div>)}
               {!!day.egift_count && COUNTER_METHODS.filter((m) => day.egift?.[m]).map((m) => <div key={m}>{money(`eGift Cards sold, ${methodLabel(m)}`, Number(day.egift![m]))}</div>)}
               {Object.entries(day.refunds).map(([m, amount]) => <div key={m}>{money(`Earlier sales and cards cancelled, ${methodLabel(m)}`, -Number(amount))}</div>)}
+              {Object.entries(day.returns ?? {}).map(([m, amount]) => <div key={m}>{money(`Given back for returns, ${methodLabel(m)}`, -Number(amount))}</div>)}
               {Number(day.still_owed) > 0 && money("Still owed on credit", Number(day.still_owed))}
             </div>
             {heldCount > 0 && <p className="text-xs text-muted-foreground">{heldCount} sale{heldCount === 1 ? " is" : "s are"} still on hold and not counted.</p>}
             <div className="grid grid-cols-2 gap-3">
               {field("opening", "Cash in the drawer at the start")}
-              {field("out", day.expenses ? "Other cash taken out (refunds, bank)" : "Cash taken out (expenses, refunds)")}
+              {field("out", day.returns ? "Other cash taken out (bank)" : day.expenses ? "Other cash taken out (refunds, bank)" : "Cash taken out (expenses, refunds)")}
             </div>
             {day.expenses && (
               <div className="space-y-1 rounded-md border p-3 text-sm">

@@ -13,6 +13,9 @@ export const BACKUP_GROUPS: { id: string; label: string; lists: BackupList[] }[]
   { id: 'sales', label: 'Orders and payments', lists: [
     { table: 'orders', title: 'Orders' },
     { table: 'order_items', title: 'Order items' },
+    { table: 'order_events', title: 'Order history' },
+    { table: 'order_returns', title: 'Returns' },
+    { table: 'order_return_items', title: 'Returned items' },
     { table: 'pos_sale_payments', title: 'POS payments' },
     { table: 'credit_payments', title: 'Credit payments' },
     { table: 'credit_payments_removed', title: 'Removed credit payments' },
