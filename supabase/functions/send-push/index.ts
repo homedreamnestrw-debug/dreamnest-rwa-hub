@@ -49,11 +49,11 @@ Deno.serve(async (req) => {
     let userIds: string[] = [];
     if (notification.user_id) {
       userIds = [notification.user_id];
-    } else if (notification.audience === "staff") {
+    } else if (notification.audience === "staff" || notification.audience === "admin") {
       const { data: roles, error: rErr } = await supabase
         .from("user_roles")
         .select("user_id, role")
-        .in("role", STAFF_ROLES);
+        .in("role", notification.audience === "admin" ? ["admin"] : STAFF_ROLES);
       if (rErr) throw rErr;
       userIds = [...new Set((roles ?? []).map((r) => r.user_id))];
     }

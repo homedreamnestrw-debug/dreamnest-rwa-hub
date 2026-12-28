@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { format } from "date-fns";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { BranchFilter, useBranchName } from "@/components/admin/BranchFilter";
+import { BillDialog } from "@/components/admin/expenses/BillDialog";
+import { BillsCard } from "@/components/admin/expenses/BillsCard";
 import { CostsCard } from "@/components/admin/expenses/CostsCard";
 import { CostsChart } from "@/components/admin/expenses/CostsChart";
 import { ExpenseDialog } from "@/components/admin/expenses/ExpenseDialog";
@@ -24,6 +27,7 @@ import {
   byCategory, deleteExpenses, EXPORT_COLUMNS, exportRow, isOneMonth, isStockPayment, loadBudgets, loadExpenses, loadNames, loadPayees,
   matches, total, type Budgets, type Expense, type ListFilter,
 } from "@/lib/expenses";
+import { loadBills, type Bill } from "@/lib/expenseBills";
 import { downloadCSV, formatInt, formatRWF, pctDelta } from "@/lib/reportAggregations";
 import { costLookup, summarizeSales, type CostLookup, type SalesData } from "@/lib/salesReport";
 import { loadCatalog, loadSales } from "@/lib/salesReportData";
@@ -40,6 +44,10 @@ export default function Expenses() {
   const [sales, setSales] = useState<{ data: SalesData; costOf: CostLookup } | null>(null);
   // Undefined while loading, null until the database update has been run.
   const [budgets, setBudgets] = useState<Budgets | null | undefined>(undefined);
+  // Null until the regular bills database update has been run.
+  const [bills, setBills] = useState<Bill[] | null>(null);
+  const [billForm, setBillForm] = useState<Bill | "new" | null>(null);
+  const [paying, setPaying] = useState<Bill | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
   const [payees, setPayees] = useState<string[]>([]);
   const [branch, setBranch] = useState("all");
@@ -53,6 +61,11 @@ export default function Expenses() {
   const request = useRef(0);
   const { data: branches = [] } = useLocations();
   const branchName = useBranchName();
+  const queryClient = useQueryClient();
+  const refreshCounts = () => {
+    void queryClient.invalidateQueries({ queryKey: ["admin-menu-counts"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin-calendar"] });
+  };
   const full = !!budgets;
 
   // The Dashboard and the shortcuts open the form with ?new=1.
@@ -66,10 +79,11 @@ export default function Expenses() {
     const mine = ++request.current;
     setFailed(false);
     try {
-      const [now, before, saved] = await Promise.all([loadExpenses(range), state.compare ? loadExpenses(prevRange) : null, loadBudgets()]);
+      const [now, before, saved, regular] = await Promise.all([loadExpenses(range), state.compare ? loadExpenses(prevRange) : null, loadBudgets(), loadBills()]);
       if (mine !== request.current) return;
       setData({ now, before });
       setBudgets(saved);
+      setBills(regular);
       setNames(await loadNames([...new Set(now.flatMap((e) => (e.created_by ? [e.created_by] : [])))]));
     } catch (e) {
       console.error("Could not load the expenses", e);
@@ -88,7 +102,8 @@ export default function Expenses() {
     return () => { active = false; };
   }, [range]);
 
-  useEffect(() => { if (open) loadPayees().then(setPayees).catch(() => undefined); }, [open]);
+  const formOpen = !!(open || paying || billForm);
+  useEffect(() => { if (formOpen) loadPayees().then(setPayees).catch(() => undefined); }, [formOpen]);
 
   const branchId = branch === "all" ? null : branch;
   // Whatever is filtered below, the totals are for the period and branch chosen at the top.
@@ -107,7 +122,9 @@ export default function Expenses() {
 
   const saved = (date: string) => {
     setOpen(null);
+    setPaying(null);
     load();
+    refreshCounts();
     if (date < format(range.from, "yyyy-MM-dd") || date > format(range.to, "yyyy-MM-dd")) {
       toast({ title: "Saved, but not in this list", description: "Its day is outside the period you are looking at." });
     }
@@ -124,6 +141,7 @@ export default function Expenses() {
     }
     setSelected(new Set());
     load();
+    refreshCounts();
   };
 
   const fileName = `expenses-${format(range.from, "yyyy-MM-dd")}_${format(range.to, "yyyy-MM-dd")}`;
@@ -174,7 +192,10 @@ export default function Expenses() {
           )}
 
           <div className="grid items-start gap-3 lg:grid-cols-[1.4fr_1fr]">
-            <CostsChart rows={costs} range={range} granularity={granularity} />
+            <div className="min-w-0 space-y-3">
+              {bills && <BillsCard bills={bills} onAdd={() => setBillForm("new")} onOpen={setBillForm} onPay={setPaying} />}
+              <CostsChart rows={costs} range={range} granularity={granularity} />
+            </div>
             <CostsCard spent={spent} budgets={budgets ?? null} onBudgets={setBudgets} comparable={isOneMonth(range) && !branchId} branch={!!branchId} />
           </div>
 
@@ -220,12 +241,20 @@ export default function Expenses() {
           addedBy={open !== "new" && open.created_by ? names[open.created_by] ?? null : null}
           onClose={() => setOpen(null)} onSaved={saved} onDelete={(e) => setToDelete([e])} />
       )}
+      {paying && (
+        <ExpenseDialog key={`${paying.id}-${paying.next_due}`} expense={null} bill={paying} full={full} branches={branches} payees={payees} addedBy={null}
+          onClose={() => setPaying(null)} onSaved={saved} onDelete={() => undefined} />
+      )}
+      {billForm && (
+        <BillDialog key={billForm === "new" ? "new" : billForm.id} bill={billForm === "new" ? null : billForm} branches={branches} payees={payees}
+          onClose={() => setBillForm(null)} onSaved={() => { setBillForm(null); load(); refreshCounts(); }} />
+      )}
       <AlertDialog open={toDelete.length > 0} onOpenChange={(o) => { if (!o) setToDelete([]); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {toDelete.length === 1 ? "this expense" : `${toDelete.length} expenses`}?</AlertDialogTitle>
             <AlertDialogDescription>
-              {formatRWF(total(toDelete))}{toDelete.length === 1 && `, ${toDelete[0].description || toDelete[0].category}`}. This cannot be undone. Receipts already in Google Drive stay there.
+              {formatRWF(total(toDelete))}{toDelete.length === 1 && `, ${toDelete[0].description || toDelete[0].category}`}. This cannot be undone. {toDelete.some((e) => e.bill_id) && "A regular bill becomes due again. "}Receipts already in Google Drive stay there.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
