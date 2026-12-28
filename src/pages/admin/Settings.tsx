@@ -52,7 +52,8 @@ export default function Settings() {
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notSaved, setNotSaved] = useState<string | null>(null);
-  const [checkPay, setCheckPay] = useState(false);
+  /** What waits for a yes on a new pay code: a normal save, or one that also writes the website. */
+  const [checkPay, setCheckPay] = useState<"save" | "everywhere" | null>(null);
   const [search, setSearch] = useState("");
   const top = useRef<HTMLDivElement>(null);
 
@@ -131,7 +132,7 @@ export default function Settings() {
   const changedIn = new Set(changed.map((c) => c.section));
 
   const body: Record<SectionId, JSX.Element> = {
-    shop: <ShopSection saved={loaded.draft} saving={saving} onUseEverywhere={() => save(true)} />,
+    shop: <ShopSection saved={loaded.draft} saving={saving} onUseEverywhere={() => (newPay ? setCheckPay("everywhere") : save(true))} />,
     selling: <SellingSection />,
     receipts: <ReceiptsSection />,
     texts: <TextsSection />,
@@ -186,11 +187,11 @@ export default function Settings() {
               {(problem || notSaved) && <span role="alert" className="block font-normal">{problem ? `${problem}.` : notSaved}</span>}
             </p>
             <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setDraft(loaded.draft); setNotSaved(null); }}>Undo</Button>
-            <Button variant="secondary" size="sm" disabled={saving || !!problem} onClick={() => (newPay ? setCheckPay(true) : save())}>{saving ? "Saving" : "Save"}</Button>
+            <Button variant="secondary" size="sm" disabled={saving || !!problem} onClick={() => (newPay ? setCheckPay("save") : save())}>{saving ? "Saving" : "Save"}</Button>
           </div>
         )}
       </div>
-      <AlertDialog open={checkPay} onOpenChange={setCheckPay}>
+      <AlertDialog open={checkPay !== null} onOpenChange={(on) => !on && setCheckPay(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Is this pay code right?</AlertDialogTitle>
@@ -204,7 +205,7 @@ export default function Settings() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Go back</AlertDialogCancel>
-            <AlertDialogAction onClick={() => save()}>Yes, save it</AlertDialogAction>
+            <AlertDialogAction onClick={() => save(checkPay === "everywhere")}>Yes, save it</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
