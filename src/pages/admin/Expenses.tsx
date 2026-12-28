@@ -143,7 +143,7 @@ export default function Expenses() {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h1 className="font-serif text-2xl font-semibold">Expenses</h1>
-        <Button disabled={budgets === undefined && !failed} onClick={() => setOpen("new")}><Plus className="mr-2 h-4 w-4" /> Add expense</Button>
+        <Button disabled={budgets === undefined} onClick={() => setOpen("new")}><Plus className="mr-2 h-4 w-4" /> Add expense</Button>
       </div>
       <ReportToolbar state={state} onChange={setState} fromTo={range}
         onExportCsv={ready ? exportCsv : undefined} onExportPdf={ready ? exportPdf : undefined}
