@@ -55,6 +55,7 @@ export interface PosDraft {
   source: string | null;
   waRequest: { id: string; ref: string } | null;
   discountRequestId?: string | null;
+  creditRequestId?: string | null;
 }
 
 export const COUNTER_METHODS = ["cash", "mtn_momo", "airtel_money", "card"] as const;

@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Download, Search } from "lucide-react";
 import { BranchFilter } from "@/components/admin/BranchFilter";
+import { CreditLimitDialog } from "@/components/admin/credit/CreditLimitDialog";
 import { CreditPaymentDialog } from "@/components/admin/credit/CreditPaymentDialog";
 import { CustomerCreditDialog } from "@/components/admin/credit/CustomerCreditDialog";
 import { DebtorList } from "@/components/admin/credit/DebtorList";
@@ -19,6 +20,7 @@ import {
   debtors, DUE_SOON_DAYS, listed, loadCredit, loadFollowUps, loadRemoved, summary, type Account, type CreditFilter, type CreditSale, type Debtor, type FollowUp,
   type PaidLine, type RemovedPayment,
 } from "@/lib/credit";
+import { EVERYONE, limitFor, loadLimits, type Limits } from "@/lib/creditLimit";
 import { downloadCSV, formatInt, formatRWF } from "@/lib/reportAggregations";
 import { loadStaffNames } from "@/lib/staffNames";
 
@@ -27,7 +29,7 @@ const customers = (n: number) => `${n} ${n === 1 ? "customer" : "customers"}`;
 
 export default function CreditManagement() {
   const queryClient = useQueryClient();
-  const [data, setData] = useState<{ sales: CreditSale[]; accounts: Account[]; removed: RemovedPayment[] | null; followUps: FollowUp[] | null; at: Date } | null>(null);
+  const [data, setData] = useState<{ sales: CreditSale[]; accounts: Account[]; removed: RemovedPayment[] | null; followUps: FollowUp[] | null; limits: Limits | null; at: Date } | null>(null);
   const [failed, setFailed] = useState(false);
   const [names, setNames] = useState<Record<string, string>>({});
   const [branch, setBranch] = useState("all");
@@ -39,13 +41,14 @@ export default function CreditManagement() {
   const [paying, setPaying] = useState<Debtor | null>(null);
   const [reminding, setReminding] = useState<Debtor | null>(null);
   const [removing, setRemoving] = useState<PaidLine | null>(null);
+  const [limiting, setLimiting] = useState<{ key: string; name: string | null } | null>(null);
   const [saleId, setSaleId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setFailed(false);
     try {
-      const [credit, removed, followUps] = await Promise.all([loadCredit(), loadRemoved(), loadFollowUps()]);
-      setData({ ...credit, removed, followUps, at: new Date() });
+      const [credit, removed, followUps, limits] = await Promise.all([loadCredit(), loadRemoved(), loadFollowUps(), loadLimits()]);
+      setData({ ...credit, removed, followUps, limits, at: new Date() });
     } catch (e) {
       console.error("Could not load the credit sales", e);
       setFailed(true);
@@ -85,6 +88,11 @@ export default function CreditManagement() {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="flex-1 font-serif text-2xl font-semibold">Credit Management</h1>
         <BranchFilter value={branch} onChange={setBranch} className="w-[160px]" />
+        {data?.limits && (
+          <Button variant="outline" onClick={() => setLimiting({ key: EVERYONE, name: null })}>
+            Usual limit: {data.limits.has(EVERYONE) ? formatInt(data.limits.get(EVERYONE)!) : "none"}
+          </Button>
+        )}
         {data && list.length > 0 && <Button variant="outline" onClick={exportCsv}><Download className="mr-2 h-4 w-4" /> Export</Button>}
       </div>
 
@@ -102,6 +110,11 @@ export default function CreditManagement() {
       {data && ready && !canRemind && (
         <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
           Reminders and pay-by dates work once their database update has been run in Supabase. Until then every sale counts as due after 30 days.
+        </p>
+      )}
+      {data && canRemind && !data.limits && (
+        <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
+          Credit limits work once their database update has been run in Supabase.
         </p>
       )}
       {!data ? !failed && <p className="py-16 text-center text-sm text-muted-foreground">Loading the credit sales…</p> : (
@@ -158,11 +171,15 @@ export default function CreditManagement() {
         <CustomerCreditDialog debtor={opened} names={names} ready={ready}
           removed={(data?.removed ?? []).filter((r) => opened.sales.some((s) => s.id === r.order_id))}
           followUps={(data?.followUps ?? []).filter((f) => opened.sales.some((s) => s.id === f.order_id))}
+          limit={data?.limits ? limitFor(data.limits, opened.key) : undefined} onLimit={() => setLimiting({ key: opened.key, name: opened.name })}
           onRemind={canRemind ? () => setReminding(opened) : undefined} onStatement={() => void statement(opened)}
           onClose={() => setOpenKey(null)} onPay={() => setPaying(opened)} onOpenSale={setSaleId} onRemove={setRemoving} />
       )}
       {paying && <CreditPaymentDialog debtor={paying} onClose={() => setPaying(null)} onSaved={changed} />}
       {reminding && <ReminderDialog debtor={reminding} onClose={() => setReminding(null)} onSaved={changed} />}
+      {limiting && data?.limits && (
+        <CreditLimitDialog customer={limiting} limits={data.limits} onClose={() => setLimiting(null)} onSaved={() => { setLimiting(null); void load(); }} />
+      )}
       {removing && (
         <RemovePaymentDialog payment={removing} onClose={() => setRemoving(null)}
           onRemoved={() => { setRemoving(null); toast({ title: "Payment removed", description: "The customer owes this money again." }); changed(); }} />

@@ -48,6 +48,12 @@ export const UPDATE_LIBRARY: LibraryUpdate[] = [
   { id: "pos-discount", area: "pos", jobs: ["sales"], needs: ["pos_discount_requests", "id"], title: "Ask for a bigger discount in the POS",
     what: "If a discount is above your limit, press Ask an admin and give the reason. An admin approves or refuses it in Payment Approvals.",
     helps: "You get a clear answer in the POS, without phone calls." },
+  { id: "pos-repayments", area: "pos", jobs: ["sales"], needs: ["pos_credit_requests", "id"], title: "Take repayments in the POS",
+    what: "Press Repayment, choose the customer and enter what they pay. The oldest sale is paid first, and you can send the receipt on WhatsApp. Cash is counted when you close the day.",
+    helps: "A customer can pay off their credit with whoever is at the counter." },
+  { id: "pos-credit", area: "pos", jobs: ["sales"], needs: ["pos_credit_requests", "id"], title: "See what a customer owes before you sell on credit",
+    what: "For a sale on credit you choose the day to pay the rest, and the POS shows what the customer already owes. If they are late or would go over their limit, take a payment first or press Ask an admin.",
+    helps: "You know at once if you can sell on credit, and the answer comes in the POS." },
 
   // Stock Hub
   { id: "stock-list", area: "stock", jobs: ["sales", "stock"], needs: ["stock_movements", "cause"], title: "A clearer stock list",
