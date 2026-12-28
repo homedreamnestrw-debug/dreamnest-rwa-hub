@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { AlertTriangle, Loader2, Smartphone, Banknote, Gift, X, Package, MapPin, Truck, User as UserIcon, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { Database } from "@/integrations/supabase/types";
+import { useShopDetails } from "@/hooks/useShopDetails";
 import { useShopEnabled } from "@/hooks/useShopEnabled";
 import { ComingSoon } from "@/components/layout/ComingSoon";
 import { FeaturedProducts } from "@/components/product/FeaturedProducts";
@@ -41,6 +42,7 @@ export default function Checkout() {
   // The saved cart can be days old: compare every line with the shop as it is now.
   const { lines, isChecking, recheck } = useCartAvailability(cartItems);
   const { shopEnabled, isLoading: shopLoading } = useShopEnabled();
+  const shop = useShopDetails();
   const [submitting, setSubmitting] = useState(false);
   // Every section starts closed; a missing detail opens the one it belongs to.
   const [openSections, setOpenSections] = useState<string[]>([]);
@@ -106,9 +108,6 @@ export default function Checkout() {
   });
 
   if (!shopLoading && !shopEnabled) return <ComingSoon />;
-
-  // Online orders: VAT is included in product price (no extra VAT charged at checkout)
-  const vatRate = settings?.vat_percentage ? Number(settings.vat_percentage) / 100 : 0.18;
 
   const subtotal = cartSubtotal(lines);
   // Shown as an estimate only: place_online_order re-prices everything on the server.
@@ -258,7 +257,7 @@ export default function Checkout() {
       if (user) {
         supabase.functions.invoke("notify-customer", {
           body: {
-            to: "sales@dreamnestrw.com",
+            to: shop.email,
             subject: `New Online Order #${orderNum} — ${formatPrice(order.total)}`,
             html: `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;padding:24px">
               <h2 style="color:#5c4033">🛒 New Online Order #${orderNum}</h2>
@@ -298,7 +297,7 @@ export default function Checkout() {
                 <p><strong>Total: ${formatPrice(order.total)}</strong></p>
                 <p><strong>Payment:</strong> ${escapeHtml(paymentLabel)}</p>
                 <p><strong>${form.delivery_method === "pickup" ? "Pickup" : "Delivery to"}:</strong> ${form.delivery_method === "pickup" ? "At our store" : `${escapeHtml(form.shipping_address)}, ${escapeHtml(form.shipping_city)}`}</p>
-                <p style="margin-top:24px">If you have any questions, feel free to reply to this email or contact us at <strong>+250 788 742 122</strong>.</p>
+                <p style="margin-top:24px">If you have any questions, feel free to reply to this email or contact us at <strong>${escapeHtml(shop.phone)}</strong>.</p>
                 <p style="color:#999;font-size:12px;margin-top:32px">DreamNest — Premium Bedding & Home Decor</p>
               </div>`,
             },

@@ -253,7 +253,7 @@ export async function buildOrderInvoicePdfFromData(opts: {
     doc.text("Discount", labelX, finalY); doc.text(`-${formatRWF(opts.discount)}`, tx, finalY, { align: "right" }); finalY += 5;
   }
   if (opts.taxAmount && opts.taxAmount > 0) {
-    doc.text(`VAT (${opts.taxRate || 18}%)`, labelX, finalY);
+    doc.text(`VAT (${opts.taxRate ?? 18}%)`, labelX, finalY);
     doc.text(formatRWF(opts.taxAmount), tx, finalY, { align: "right" });
     finalY += 5;
   }

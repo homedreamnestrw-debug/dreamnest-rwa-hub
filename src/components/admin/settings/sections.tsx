@@ -1,0 +1,160 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { AlertTriangle, Loader2, Upload } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/hooks/use-toast";
+import { supabase } from "@/integrations/supabase/client";
+import { BUILT_IN, TEXT_GROUPS } from "@/lib/websiteTexts";
+import { fullAddress, websiteDiffers, type Draft } from "@/lib/shopSettings";
+import { Block, SettingInput, SettingSwitch, TextInput, useEditing } from "./parts";
+
+export function ShopSection({ saved, saving, onUseEverywhere }: { saved: Draft; saving: boolean; onUseEverywhere: () => void }) {
+  const { draft } = useEditing();
+  const { values } = draft;
+  const differs = websiteDiffers(saved);
+  return (
+    <>
+      {differs.length > 0 && (
+        <div className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-950 p-4 text-sm" role="status">
+          <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4" /> The website says something else</p>
+          <ul className="space-y-1">{differs.map((d) => <li key={d.label}>{d.label} on the website: <span className="font-medium">{d.website}</span></li>)}</ul>
+          <p>Check the details below, then use them on the website too.</p>
+          <Button size="sm" disabled={saving} onClick={onUseEverywhere}>Use the details below everywhere</Button>
+        </div>
+      )}
+      <Block title="Shop details" note="Written once here. Used on the website, receipts, emails and posters.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <SettingInput field="business_name" label="Shop name" hint="On receipts and emails." />
+          <SettingInput field="email" label="Email" type="email" />
+          <SettingInput field="phone" label="Phone" type="tel" />
+          <SettingInput field="whatsapp_number" label="WhatsApp" type="tel" hint="Every WhatsApp button on the website opens this number." />
+        </div>
+        <SettingInput field="address" label="Address" />
+        <div className="grid grid-cols-2 gap-4">
+          <SettingInput field="city" label="City" />
+          <SettingInput field="country" label="Country" />
+        </div>
+      </Block>
+      <Block title="How customers see it">
+        <div className="grid gap-3 text-sm sm:grid-cols-2">
+          <div className="break-words rounded-lg bg-primary p-4 leading-relaxed text-primary-foreground">
+            <p className="mb-1 font-serif text-lg">Get in Touch</p>
+            <p>{fullAddress(draft)}</p><p>{values.phone}</p><p>{values.email}</p>
+            <p className="mt-2 text-xs opacity-70">Bottom of the website</p>
+          </div>
+          <div className="break-words rounded-lg border border-dashed p-4 text-center leading-relaxed">
+            <p className="font-semibold">{values.business_name}</p>
+            <p>{values.address}</p><p>Tel: {values.phone}</p>
+            <p className="mt-2 text-xs text-muted-foreground">Top of a receipt</p>
+          </div>
+        </div>
+      </Block>
+    </>
+  );
+}
+
+export function SellingSection() {
+  return (
+    <>
+      <Block title="Open or closed">
+        <SettingSwitch field="shop_enabled" label="Online shop" hint="When off, visitors see a Coming Soon page and cannot order." />
+        <SettingSwitch field="vouchers_enabled" label="eGift Cards" hint="When off, the page and its menu link are hidden." />
+      </Block>
+      <Block title="Delivery">
+        <div className="max-w-xs">
+          <SettingInput field="delivery_fee" label="Delivery fee" unit="RWF" type="number" hint="Added to online orders that are delivered. 0 is free delivery. Picking up is always free." />
+        </div>
+      </Block>
+    </>
+  );
+}
+
+const LOGO_LIMIT = 3 * 1024 * 1024;
+
+export function ReceiptsSection() {
+  const { draft, set } = useEditing();
+  const [uploading, setUploading] = useState(false);
+  const logo = String(draft.values.receipt_logo_url);
+
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > LOGO_LIMIT) {
+      toast({ title: "This picture cannot be used", description: "Choose a PNG, JPG or WebP picture smaller than 3 MB.", variant: "destructive" });
+      return;
+    }
+    setUploading(true);
+    const path = `receipt-logo-${Date.now()}.${file.type.split("/")[1]}`;
+    const { error } = await supabase.storage.from("business-assets").upload(path, file);
+    if (error) toast({ title: "The logo was not uploaded", description: error.message, variant: "destructive" });
+    else set("receipt_logo_url", supabase.storage.from("business-assets").getPublicUrl(path).data.publicUrl);
+    setUploading(false);
+  };
+
+  return (
+    <>
+      <Block title="Receipts and invoices" note="The shop name, address and phone come from Shop details.">
+        <div className="flex flex-wrap items-center gap-3">
+          {logo
+            ? <img src={logo} alt="Logo on receipts" className="h-16 max-w-[12rem] rounded-lg border bg-white object-contain p-2" />
+            : <p className="text-sm text-muted-foreground">No logo of its own yet.</p>}
+          <Button asChild variant="outline" size="sm">
+            <label className="cursor-pointer focus-within:ring-2 focus-within:ring-ring">
+              {uploading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />}
+              {logo ? "Change the logo" : "Add a logo"}
+              <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={uploading}
+                onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
+            </label>
+          </Button>
+          {logo && <Button variant="ghost" size="sm" onClick={() => set("receipt_logo_url", "")}>Remove</Button>}
+        </div>
+        <SettingInput field="tagline" label="Line under the name" hint="On A4 invoices and receipts." />
+        <SettingInput field="receipt_header" label="Text at the top" long hint="On POS receipts." />
+        <SettingInput field="receipt_footer" label="Text at the bottom" long placeholder="Thank you for your purchase!" hint="On receipts and invoices, such as the return rules or your TIN." />
+      </Block>
+      <Block title="VAT">
+        <div className="max-w-xs">
+          <SettingInput field="vat_percentage" label="VAT rate" unit="%" type="number" hint="Used by the POS and for new invoices. 0 means no VAT. Documents already made do not change." />
+        </div>
+      </Block>
+    </>
+  );
+}
+
+export function TextsSection() {
+  return (
+    <>
+      {TEXT_GROUPS.map((group) => (
+        <Block key={group.title} title={group.title} note={group.note}>
+          {group.fields.map(({ key, ...field }) => (
+            <TextInput key={key} name={key} {...field} builtIn={(BUILT_IN as Record<string, string>)[key]} />
+          ))}
+        </Block>
+      ))}
+    </>
+  );
+}
+
+export function ReferralSection() {
+  return (
+    <Block title="Referral points" note={<>A customer gets points when someone they sent to the shop buys. Points are on the <Link to="/admin/customers" className="underline">Customers</Link> page.</>}>
+      <SettingSwitch field="referral_points_enabled" label="Give referral points" hint="Choose Referral as the source of a sale to give them." />
+      <div className="max-w-xs">
+        <SettingInput field="referral_points_percent" label="Reward" unit="% of the sale" type="number" hint="1% of a 50,000 RWF sale gives 500 points." />
+      </div>
+      <p className="text-sm text-muted-foreground">Customers do not earn points on their own purchases.</p>
+    </Block>
+  );
+}
+
+export function EmailBlock() {
+  const { draft } = useEditing();
+  return (
+    <Block title="Shop email" note="The mailbox that sends orders, eGift Cards and reports. Change this only if the shop moves to another mail service: a mistake here stops these emails.">
+      <SettingInput field="smtp_user" label="Mailbox" type="email" placeholder={String(draft.values.email)} hint="Its password is kept in Supabase, not here." />
+      <div className="grid grid-cols-2 gap-4">
+        <SettingInput field="smtp_host" label="Mail server" placeholder="smtp.zoho.com" />
+        <SettingInput field="smtp_port" label="Port" type="number" placeholder="465" />
+      </div>
+    </Block>
+  );
+}

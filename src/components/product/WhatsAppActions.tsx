@@ -1,3 +1,4 @@
+import { useShopDetails } from "@/hooks/useShopDetails";
 import { Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -22,12 +23,13 @@ interface OrderLinkProps {
 
 /** Quiet "or order on WhatsApp" link that sits under the main button. */
 export function WhatsAppOrderLink({ lines, kind, label = "order on WhatsApp", disabled, disabledHint, className }: OrderLinkProps) {
+  const { whatsapp } = useShopDetails();
   const onClick = () => {
     if (disabled || lines.length === 0) {
       if (disabledHint) toast.info(disabledHint);
       return;
     }
-    const url = startWhatsAppOrder(lines, kind);
+    const url = startWhatsAppOrder(whatsapp, lines, kind);
     window.open(url, "_blank", "noopener,noreferrer");
   };
   return (

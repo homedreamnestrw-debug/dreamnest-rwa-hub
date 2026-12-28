@@ -3,6 +3,7 @@ import { formatRwfPrice } from "@/lib/money";
 import { ArrowRight } from "lucide-react";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { Button } from "@/components/ui/button";
+import { BUILT_IN } from "@/lib/websiteTexts";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -37,16 +38,16 @@ export default function About() {
 
   const values = [
     {
-      title: c.about_value_1_title ?? "Considered Materials",
-      desc: c.about_value_1_desc ?? "Fabrics chosen for how they feel against the skin and how they age, sourced with care for people and planet.",
+      title: c.about_value_1_title ?? BUILT_IN.about_value_1_title,
+      desc: c.about_value_1_desc ?? BUILT_IN.about_value_1_desc,
     },
     {
-      title: c.about_value_2_title ?? "Rooted in Kigali",
-      desc: c.about_value_2_desc ?? "A Rwandan house, working with local partners and welcoming you to our showroom in the heart of the city.",
+      title: c.about_value_2_title ?? BUILT_IN.about_value_2_title,
+      desc: c.about_value_2_desc ?? BUILT_IN.about_value_2_desc,
     },
     {
-      title: c.about_value_3_title ?? "Uncompromising Quality",
-      desc: c.about_value_3_desc ?? "Every piece is inspected against our own standard for comfort, finish and durability before it reaches your home.",
+      title: c.about_value_3_title ?? BUILT_IN.about_value_3_title,
+      desc: c.about_value_3_desc ?? BUILT_IN.about_value_3_desc,
     },
   ];
 
@@ -70,7 +71,7 @@ export default function About() {
         <div className="container mx-auto px-4 py-28 lg:py-40 text-center max-w-3xl">
           <p className="text-xs uppercase tracking-[0.35em] text-[#E7D3BF] mb-6 animate-fade-in">The DreamNest Story</p>
           <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl leading-tight animate-fade-in">
-            {c.about_title ?? "The Art of Coming Home"}
+            {c.about_title ?? BUILT_IN.about_title}
           </h1>
           <div className="mx-auto my-8 h-px w-16 bg-[#C17A5A]" />
           <p className="text-base sm:text-lg text-[#FAFAF8]/80 leading-relaxed font-light max-w-2xl mx-auto">
@@ -105,7 +106,7 @@ export default function About() {
                 Everyone deserves to come home to comfort and beauty.
               </h2>
               <p className="text-[#2C2C2A]/75 leading-relaxed first-letter:float-left first-letter:mr-3 first-letter:font-serif first-letter:text-6xl first-letter:leading-[0.85] first-letter:text-[#C17A5A]">
-                {c.about_description ?? "DreamNest was born from that simple belief. From our home in Kigali, we curate premium bedding, bedroom sets, pillows, storage and home decor — pieces that bring calm to a room and stay beautiful long after the first night."}
+                {c.about_description ?? BUILT_IN.about_description}
               </p>
               <p className="text-[#2C2C2A]/75 leading-relaxed">
                 We keep our collection small on purpose. Each fabric, colour and finish earns its place, so that every room you build with us feels quietly refined and entirely your own.

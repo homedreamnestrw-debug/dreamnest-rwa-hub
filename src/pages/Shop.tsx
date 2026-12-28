@@ -13,6 +13,7 @@ import { SEO } from "@/components/SEO";
 import { cn } from "@/lib/utils";
 import { canonicalUrl } from "@/lib/seo";
 import { ProductCard, ProductCardSkeleton, HelpTile, productPriceRange, type ProductCardData } from "@/components/product/ProductCard";
+import { useShopDetails } from "@/hooks/useShopDetails";
 import { whatsappChatUrl } from "@/lib/whatsapp";
 
 const PRICE_BANDS = [
@@ -29,6 +30,7 @@ const CHIP = "shrink-0 border px-4 py-2 font-brand text-[11px] uppercase trackin
 
 export default function Shop() {
   const { shopEnabled, isLoading: shopLoading } = useShopEnabled();
+  const { whatsapp } = useShopDetails();
   const [searchParams, setSearchParams] = useSearchParams();
   const categorySlug = searchParams.get("category");
   const [search, setSearch] = useState(searchParams.get("search") ?? "");
@@ -248,7 +250,7 @@ export default function Shop() {
             {shown.map((product, i) => (
               <Fragment key={product.id}>
                 <ProductCard product={product} large={large} />
-                {i === 6 && shown.length > 8 && <HelpTile href={whatsappChatUrl("Hello DreamNest! Could you help me choose? My bed size is: ")} />}
+                {i === 6 && shown.length > 8 && <HelpTile href={whatsappChatUrl(whatsapp, "Hello DreamNest! Could you help me choose? My bed size is: ")} />}
               </Fragment>
             ))}
           </div>

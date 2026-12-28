@@ -26,6 +26,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useHideAdminBottomNav } from "@/hooks/useHideAdminBottomNav";
 import { ProductThumb } from "@/components/ui/product-thumb";
 import { ORDER_SOURCES, OrderSourceDialog, sourceLabel } from "@/components/admin/orders/OrderSourcePicker";
+import { vatPercent } from "@/lib/vat";
 import { branchQuantity, primaryPOSLocation } from "@/lib/posStock";
 import { priceRange } from "@/lib/priceRange";
 import {
@@ -375,7 +376,7 @@ export default function POS() {
     setCustomerSearchResults([]);
   };
 
-  const vatRate = settings?.vat_percentage ? Number(settings.vat_percentage) / 100 : 0.18;
+  const vatRate = vatPercent(settings) / 100;
   const businessName = settings?.business_name ?? "DreamNest";
   const receiptLogoUrl = (settings as any)?.receipt_logo_url || settings?.logo_url || "";
   const receiptHeader = (settings as any)?.receipt_header || "";

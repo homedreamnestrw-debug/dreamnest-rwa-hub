@@ -8,10 +8,12 @@ import { Label } from "@/components/ui/label";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { toast } from "sonner";
 import { Mail, Phone, MapPin, ChevronDown, ArrowUpRight, MessageCircle } from "lucide-react";
+import { BUILT_IN } from "@/lib/websiteTexts";
 import { useWebsiteContent } from "@/hooks/useWebsiteContent";
 import { SEO } from "@/components/SEO";
-import { WHATSAPP_NUMBER } from "@/components/layout/WhatsAppButton";
-import { DEFAULT_SHOP_ADDRESS, mapsDirectionsUrl, mapsEmbedUrl } from "@/lib/storeAddress";
+import { useShopDetails } from "@/hooks/useShopDetails";
+import { whatsappChatUrl } from "@/lib/whatsapp";
+import { mapsDirectionsUrl, mapsEmbedUrl } from "@/lib/storeAddress";
 import heroImage from "@/assets/hero-bedroom.jpg";
 
 const fieldClass =
@@ -22,10 +24,8 @@ export default function Contact() {
   const [loading, setLoading] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const { content: c } = useWebsiteContent();
-  const address = c.contact_address || DEFAULT_SHOP_ADDRESS;
-  const phone = c.contact_phone ?? "+250 788 000 000";
-  const email = c.contact_email ?? "sales@dreamnestrw.com";
-  const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent("Hello DreamNest! I'd like to know more about your products.")}`;
+  const { address, phone, phoneHref, email, whatsapp } = useShopDetails();
+  const whatsappUrl = whatsappChatUrl(whatsapp, "Hello DreamNest! I'd like to know more about your products.");
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -56,7 +56,7 @@ export default function Contact() {
   const details = [
     {
       icon: MapPin,
-      label: c.contact_label_visit ?? "Visit the Showroom",
+      label: c.contact_label_visit ?? BUILT_IN.contact_label_visit,
       value: address,
       href: mapsDirectionsUrl(address),
       action: "Get directions",
@@ -64,15 +64,15 @@ export default function Contact() {
     },
     {
       icon: Phone,
-      label: c.contact_label_call ?? "Call Us",
+      label: c.contact_label_call ?? BUILT_IN.contact_label_call,
       value: phone,
-      href: `tel:${phone.replace(/[^\d+]/g, "")}`,
+      href: phoneHref,
       action: "Call now",
       external: false,
     },
     {
       icon: Mail,
-      label: c.contact_label_email ?? "Email Us",
+      label: c.contact_label_email ?? BUILT_IN.contact_label_email,
       value: email,
       href: `mailto:${email}`,
       action: "Write an email",
@@ -84,7 +84,7 @@ export default function Contact() {
     <PublicLayout>
       <SEO
         title="Contact DreamNest — Bedding & Home Decor Store in Kigali, Rwanda"
-        description={`Contact DreamNest in Kigali for premium bedding Rwanda, bedroom sets, pillows, storage boxes and home decor. Visit us at ${address}${c.contact_phone ? `, or call ${c.contact_phone}` : ""}.`}
+        description={`Contact DreamNest in Kigali for premium bedding Rwanda, bedroom sets, pillows, storage boxes and home decor. Visit us at ${address}, or call ${phone}.`}
         keywords="contact DreamNest, bedding Kigali, home decor Kigali, premium bedding Rwanda, bedroom sets Kigali"
       />
 
@@ -100,11 +100,11 @@ export default function Contact() {
         <div className="container mx-auto px-4 pt-24 pb-36 lg:pt-32 lg:pb-44 text-center max-w-2xl">
           <p className="text-xs uppercase tracking-[0.35em] text-[#E7D3BF] mb-6 animate-fade-in">Contact</p>
           <h1 className="font-serif text-4xl sm:text-5xl leading-tight animate-fade-in">
-            {c.contact_title ?? "We'd Love to Hear From You"}
+            {c.contact_title ?? BUILT_IN.contact_title}
           </h1>
           <div className="mx-auto my-7 h-px w-16 bg-[#C17A5A]" />
           <p className="text-base sm:text-lg text-[#FAFAF8]/80 leading-relaxed font-light">
-            {c.contact_description ?? "Whether you are dressing a new bedroom or have a question about an order, our team in Kigali is here to help."}
+            {c.contact_description ?? BUILT_IN.contact_description}
           </p>
         </div>
       </section>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import { downloadInvoicePdf, shareInvoiceOnWhatsApp } from "@/lib/receiptUtils";
 import { InvoicePreview } from "@/components/admin/InvoicePreview";
 import { CancellationDialog, type CancellationTarget } from "@/components/admin/CancellationDialog";
 import { loadStaffNames } from "@/lib/staffNames";
+import { DEFAULT_VAT, vatPercent } from "@/lib/vat";
 import { BranchFilter, useBranchName } from "@/components/admin/BranchFilter";
 import { toast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -83,10 +84,19 @@ export default function Invoices() {
   const [products, setProducts] = useState<{ id: string; name: string; price: number; sku: string | null }[]>([]);
   const [productPickerOpen, setProductPickerOpen] = useState(false);
 
+  // The VAT rate from Settings, for new documents.
+  const vat = useRef(DEFAULT_VAT);
+  useEffect(() => {
+    supabase.rpc("get_public_business_settings").then(({ data }) => {
+      vat.current = vatPercent(data?.[0]);
+      setForm((f) => (f.tax_rate === DEFAULT_VAT ? { ...f, tax_rate: vat.current } : f));
+    });
+  }, []);
+
   const [form, setForm] = useState({
     document_type: "proforma" as Invoice["document_type"],
     status: "draft" as Invoice["status"],
-    tax_rate: 18,
+    tax_rate: DEFAULT_VAT,
     discount: 0,
     due_date: "",
     payment_terms: "",
@@ -98,7 +108,7 @@ export default function Invoices() {
   });
 
   const [editForm, setEditForm] = useState({
-    tax_rate: 18,
+    tax_rate: DEFAULT_VAT,
     discount: 0,
     due_date: "",
     notes: "",
@@ -150,7 +160,7 @@ export default function Invoices() {
           document_type: docType,
           status,
           subtotal: o.subtotal,
-          tax_rate: 18,
+          tax_rate: DEFAULT_VAT,
           tax_amount: o.tax_amount,
           discount: o.discount_amount,
           total: o.total,
@@ -221,7 +231,7 @@ export default function Invoices() {
   const removeEditLine = (idx: number) => setEditLineItems((prev) => prev.filter((_, i) => i !== idx));
 
   const resetForm = () => {
-    setForm({ document_type: "proforma", status: "draft", tax_rate: 18, discount: 0, due_date: "", payment_terms: "", notes: "", client_name: "", client_phone: "", client_email: "", client_address: "" });
+    setForm({ document_type: "proforma", status: "draft", tax_rate: vat.current, discount: 0, due_date: "", payment_terms: "", notes: "", client_name: "", client_phone: "", client_email: "", client_address: "" });
     setLineItems([]);
   };
 
