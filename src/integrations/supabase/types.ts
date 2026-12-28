@@ -2376,6 +2376,46 @@ export type Database = {
         }
         Relationships: []
       }
+      staff_days_off: {
+        Row: {
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          end_date: string
+          id: string
+          note: string | null
+          person: string
+          start_date: string
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          end_date: string
+          id?: string
+          note?: string | null
+          person: string
+          start_date: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          end_date?: string
+          id?: string
+          note?: string | null
+          person?: string
+          start_date?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       staff_discount_limits: {
         Row: {
           email: string
@@ -3101,6 +3141,10 @@ export type Database = {
         Returns: undefined
       }
       approve_order_payment: { Args: { order_id: string }; Returns: undefined }
+      ask_days_off: {
+        Args: { p_from: string; p_note?: string; p_to: string; p_user?: string }
+        Returns: string
+      }
       calendar_occurrences: {
         Args: {
           e: Omit<
@@ -3121,6 +3165,7 @@ export type Database = {
         Returns: number
       }
       can_access_location: { Args: { _loc: string }; Returns: boolean }
+      cancel_days_off: { Args: { p_id: string }; Returns: undefined }
       cancel_invoice: {
         Args: {
           p_invoice_id: string
@@ -3242,6 +3287,11 @@ export type Database = {
           id: string
           order_number: number
         }[]
+      }
+      days_off_text: { Args: { p_from: string; p_to: string }; Returns: string }
+      decide_days_off: {
+        Args: { p_approve: boolean; p_id: string }
+        Returns: undefined
       }
       decide_pos_discount: {
         Args: { p_approve: boolean; p_id: string }
@@ -3496,6 +3546,16 @@ export type Database = {
         }
         Returns: string
       }
+      save_team_email: {
+        Args: {
+          p_id: string
+          p_message: string
+          p_people: Json
+          p_subject: string
+          p_updates: Json
+        }
+        Returns: string
+      }
       send_stock: {
         Args: {
           p_arrived?: boolean
@@ -3554,6 +3614,17 @@ export type Database = {
       staff_require_admin: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      staff_results: {
+        Args: { p_month: string }
+        Returns: {
+          cash_difference: number
+          closings: number
+          discounts: number
+          sale_count: number
+          sales_total: number
+          user_id: string
+        }[]
       }
       staff_role_label: {
         Args: { p_roles: Database["public"]["Enums"]["app_role"][] }
