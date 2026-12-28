@@ -29,6 +29,18 @@ it("sends only the same payment again when the answer got lost", async () => {
   expect(mocks.rpc.mock.calls[1]).toEqual(mocks.rpc.mock.calls[0]);
 });
 
+it("reloads the amounts when closed without an answer", async () => {
+  mocks.rpc.mockResolvedValue({ error: { message: "TypeError: Failed to fetch", code: "" } });
+  const onSaved = vi.fn(), onClose = vi.fn();
+  render(<CreditPaymentDialog debtor={debtor("a")} onClose={onClose} onSaved={onSaved} />);
+  fill("Card");
+  fireEvent.click(screen.getByRole("button", { name: "Save payment" }));
+  await screen.findByRole("button", { name: "Try again" });
+  fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]);
+  expect(onSaved).toHaveBeenCalledOnce();
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
 it("can be corrected after the database refused it", async () => {
   mocks.rpc.mockResolvedValue({ error: { message: "Too much", code: "P0001" } });
   render(<CreditPaymentDialog debtor={debtor("a")} onClose={() => {}} onSaved={() => {}} />);
