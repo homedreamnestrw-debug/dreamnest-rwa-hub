@@ -57,16 +57,18 @@ export function documentTotals(items: { quantity: number; unit_price: number }[]
 
 export const isOffer = (d: Pick<Doc, "document_type">) => d.document_type === "quote" || d.document_type === "proforma";
 export const isDocCancelled = (d: Doc) => d.status === "cancelled" || d.orders?.status === "cancelled";
+/** Everything came back and was settled, so nothing is open and nothing counts as paid. */
+export const isReturned = (d: Doc) => d.orders?.payment_status === "refunded";
 export const docPayments = (d: Doc) => (d.invoice_payments ?? []).filter((p) => !p.removed_at);
 
 export function owedOn(d: Doc): number {
-  if (isDocCancelled(d) || d.status === "paid" || d.document_type === "quote") return 0;
+  if (isDocCancelled(d) || isReturned(d) || d.status === "paid" || d.document_type === "quote") return 0;
   if (d.orders) return Math.min(Number(d.total), stillOwed(d.orders));
   return d.document_type === "receipt" ? 0 : Math.max(0, Number(d.total) - docPayments(d).reduce((sum, p) => sum + Number(p.amount), 0));
 }
 /** What is still missing of the deposit that was asked. */
 export const depositOpen = (d: Doc) => (owedOn(d) > 0 ? Math.max(0, Number(d.deposit ?? 0) - (Number(d.total) - owedOn(d))) : 0);
-export const paidOn = (d: Doc) => (isDocCancelled(d) || d.document_type === "quote" ? 0 : Number(d.total) - owedOn(d));
+export const paidOn = (d: Doc) => (isDocCancelled(d) || isReturned(d) || d.document_type === "quote" ? 0 : Number(d.total) - owedOn(d));
 
 export type DocStage = "send" | "money" | "answer" | "accepted" | "done" | "cancelled";
 /** `done` needs nothing more here. What is open on an order is followed on Orders and Credit. */
@@ -84,7 +86,7 @@ export function docTag(d: Doc, now: Date): { look: "green" | "amber" | "blue" | 
   const day = d.due_date ? format(parseISO(d.due_date), "d MMM") : "";
   const stage = docStage(d);
   if (stage === "cancelled") return { look: "grey", text: "Cancelled" };
-  if (d.orders?.payment_status === "refunded") return { look: "grey", text: "Returned" };
+  if (isReturned(d)) return { look: "grey", text: "Returned" };
   if (stage === "send") return { look: "amber", text: "Not sent yet" };
   if (stage === "accepted") return { look: "green", text: "Accepted" };
   if (d.status === "declined") return { look: "grey", text: "Refused" };

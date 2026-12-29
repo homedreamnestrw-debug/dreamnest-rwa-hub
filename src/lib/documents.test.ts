@@ -34,6 +34,13 @@ describe("what is still to pay", () => {
     const orders = { channel: "in_store", status: "pending", payment_status: "partial", total: 100000, credit_payments: [{ amount: 40000 }], pos_sale_payments: [] } as never;
     expect(owedOn(doc({ order_id: "o", orders }))).toBe(60000);
   });
+  it("asks nothing for an order that came back", () => {
+    const orders = { channel: "online", status: "delivered", payment_status: "refunded", total: 100000, credit_payments: [], pos_sale_payments: [] } as never;
+    const d = doc({ order_id: "o", orders });
+    expect([owedOn(d), paidOn(d)]).toEqual([0, 0]);
+    expect(documentPaper(d, shop)).toMatchObject({ howToPay: [], cancelled: "RETURNED, all goods came back" });
+    expect(documentMessage(d, shop)).not.toMatch(/pay/i);
+  });
   it("never asks money for a quote or a cancelled document", () => {
     expect(owedOn(doc({ document_type: "quote" }))).toBe(0);
     expect(owedOn(doc({ status: "cancelled" }))).toBe(0);

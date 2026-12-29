@@ -1,7 +1,7 @@
 /** What is printed on a quote, proforma, invoice or receipt. The screen and the PDF draw the same thing. */
 import { format, parseISO } from "date-fns";
 import type { PublicSettings } from "@/hooks/usePublicSettings";
-import { DOC_LABEL, depositOpen, docDate, docName, docPhone, docStage, isDocCancelled, isLate, isOffer, owedOn, paidLines, type Doc } from "@/lib/documents";
+import { DOC_LABEL, depositOpen, docDate, docName, docPhone, docStage, isDocCancelled, isLate, isOffer, isReturned, owedOn, paidLines, paidOn, type Doc } from "@/lib/documents";
 import { payDetails, PAY_CODE_NETWORKS } from "@/lib/payment";
 import { formatInt } from "@/lib/reportAggregations";
 import { DEFAULT_PHONE } from "@/lib/shopDetails";
@@ -77,7 +77,7 @@ export function documentPaper(d: Doc, s: PublicSettings, preparedBy?: string | n
     ],
     howToPay: owed > 0 && !cancelled ? howToPay(s) : [],
     notes: d.notes?.trim() ?? "",
-    cancelled: cancelled ? `CANCELLED${d.cancelled_at ? `, ${longDay(new Date(d.cancelled_at))}` : ""}` : "",
+    cancelled: cancelled ? `CANCELLED${d.cancelled_at ? `, ${longDay(new Date(d.cancelled_at))}` : ""}` : isReturned(d) ? "RETURNED, all goods came back" : "",
     footer: isOffer(d) ? "" : s.receipt_footer || "Thank you for your purchase!",
   };
 }
@@ -96,7 +96,7 @@ const firstWords = (d: Doc, s: PublicSettings, now: Date, reminder: boolean) => 
 
 /** The words that go with the document on WhatsApp and by email. `link` is the private page of the customer. */
 export function documentMessage(d: Doc, s: PublicSettings, { link, reminder = false, now = new Date() }: { link?: string; reminder?: boolean; now?: Date } = {}): string {
-  const owed = owedOn(d), paid = paidOnPaper(d, owed);
+  const owed = owedOn(d), paid = paidOn(d);
   const name = docName(d);
   const last = d.due_date ? longDay(parseISO(d.due_date)) : "";
   return [
@@ -110,4 +110,3 @@ export function documentMessage(d: Doc, s: PublicSettings, { link, reminder = fa
     ...(reminder && owed > 0 && !isOffer(d) ? ["", "Did you pay already? Then please send us the confirmation message."] : []),
   ].join("\n");
 }
-const paidOnPaper = (d: Doc, owed: number) => (d.document_type === "quote" ? 0 : Number(d.total) - owed);
