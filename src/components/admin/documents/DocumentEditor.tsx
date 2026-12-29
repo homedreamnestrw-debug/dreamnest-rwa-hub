@@ -20,7 +20,7 @@ const line = (i: Partial<Omit<DocItem, "total">> = {}): Line => ({
 const digits = (s: string) => s.replace(/\D/g, "");
 
 /** Makes a quote, proforma or invoice, or changes one. On a paid document or one of an order only the customer's details change. */
-export function DocumentEditor({ doc, vatRate, onClose, onSaved }: { doc: Doc | null; vatRate: number; onClose: () => void; onSaved: (id: string) => void }) {
+export function DocumentEditor({ doc, vatRate, canAskDeposit, onClose, onSaved }: { doc: Doc | null; vatRate: number; canAskDeposit: boolean; onClose: () => void; onSaved: (id: string) => void }) {
   const [type, setType] = useState<DocType>(doc?.document_type ?? "quote");
   const [text, setText] = useState({
     client_name: doc?.client_name ?? "", client_phone: doc?.client_phone ?? "", client_email: doc?.client_email ?? "", client_address: doc?.client_address ?? "",
@@ -29,6 +29,7 @@ export function DocumentEditor({ doc, vatRate, onClose, onSaved }: { doc: Doc | 
   });
   const [lines, setLines] = useState<Line[]>(() => doc?.invoice_items.map(line) ?? []);
   const [delivery, setDelivery] = useState(String(doc?.delivery_fee || ""));
+  const [deposit, setDeposit] = useState(String(doc?.deposit || ""));
   const [discount, setDiscount] = useState(String(doc?.discount || ""));
   // A quote adds VAT to the subtotal unless the person quoting chooses something else.
   const [mode, setMode] = useState<VatMode>(doc?.vat_mode ?? (vatRate > 0 ? "added" : "none"));
@@ -42,15 +43,17 @@ export function DocumentEditor({ doc, vatRate, onClose, onSaved }: { doc: Doc | 
   const rate = doc && doc.vat_mode !== "none" && Number(doc.tax_rate) > 0 ? Number(doc.tax_rate) : vatRate;
   const items = lines.map((l) => ({ description: l.description.trim(), quantity: toAmount(l.quantity), unit_price: toAmount(l.price), product_id: l.product_id, variant_id: l.variant_id }));
   const totals = documentTotals(items, toAmount(discount), toAmount(delivery), mode, rate);
+  const asksDeposit = canAskDeposit && type !== "quote";
   const already = doc && !locked ? paidOn(doc) : 0;
   const problem = locked ? "" : !lines.length ? "Add at least one product." : lines.some((l, i) => !items[i].description || !items[i].quantity || l.price === "") ? "Every product needs a name, a quantity and a price."
-    : toAmount(discount) > totals.goods ? "The discount is more than the products cost." : totals.total < already ? `The customer already paid ${formatInt(already)} RWF, more than this total.` : "";
+    : toAmount(discount) > totals.goods ? "The discount is more than the products cost." : totals.total < already ? `The customer already paid ${formatInt(already)} RWF, more than this total.`
+      : asksDeposit && toAmount(deposit) > totals.total ? "The deposit is more than the total." : "";
 
   const save = async () => {
     if (problem || saving) return;
     setSaving(true);
     setError("");
-    const draft: Draft = { ...text, document_type: type, delivery_fee: toAmount(delivery), discount: toAmount(discount), vat_mode: mode, tax_rate: rate };
+    const draft: Draft = { ...text, document_type: type, delivery_fee: toAmount(delivery), discount: toAmount(discount), deposit: asksDeposit ? toAmount(deposit) : 0, vat_mode: mode, tax_rate: rate };
     try {
       await saveDocument(id.current, draft, items, doc?.updated_at ?? null);
       onSaved(id.current);
@@ -142,6 +145,15 @@ export function DocumentEditor({ doc, vatRate, onClose, onSaved }: { doc: Doc | 
                   {row("Total", totals.total, true)}
                   {mode === "included" && row(`VAT ${rate}% in this total`, totals.vat)}
                 </dl>
+                {asksDeposit && (
+                  <section className="space-y-1.5">
+                    <Label htmlFor="doc-deposit">Deposit to pay first (RWF, optional)</Label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input id="doc-deposit" inputMode="numeric" className="w-40" value={deposit} onChange={(e) => setDeposit(digits(e.target.value))} />
+                      {[30, 50].map((p) => <Button key={p} type="button" size="sm" variant="outline" disabled={!totals.total} onClick={() => setDeposit(String(Math.round((totals.total * p) / 100)))}>{p}%</Button>)}
+                    </div>
+                  </section>
+                )}
               </>
             )}
             {!locked && (

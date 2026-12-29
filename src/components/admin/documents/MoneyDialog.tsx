@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CREDIT_METHODS, takePayment, type CreditMethod } from "@/lib/credit";
-import { docName, owedOn, takeDocumentPayment, type Doc } from "@/lib/documents";
+import { depositOpen, docName, owedOn, takeDocumentPayment, type Doc } from "@/lib/documents";
 import { methodLabel, toAmount } from "@/lib/pos";
 import { formatInt, formatRWF } from "@/lib/reportAggregations";
 import { toast } from "@/hooks/use-toast";
@@ -13,7 +13,8 @@ import { toast } from "@/hooks/use-toast";
 /** Money received on an invoice or proforma. On a sale from the POS it is saved as a credit payment of that sale. */
 export function MoneyDialog({ doc, onClose, onSaved }: { doc: Doc; onClose: () => void; onSaved: () => void }) {
   const owed = owedOn(doc);
-  const [amount, setAmount] = useState(String(owed));
+  const deposit = depositOpen(doc);
+  const [amount, setAmount] = useState(String(deposit || owed));
   const [method, setMethod] = useState<CreditMethod | null>(null);
   const [reference, setReference] = useState("");
   const [saving, setSaving] = useState(false);
@@ -56,7 +57,7 @@ export function MoneyDialog({ doc, onClose, onSaved }: { doc: Doc; onClose: () =
               <Input id="doc-amount" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} aria-invalid={tooMuch}
                 className="h-14 text-center text-2xl font-semibold tabular-nums" />
               {tooMuch && <p role="alert" className="text-sm text-destructive">This is {formatInt(paid - owed)} more than what is still open.</p>}
-              {paid > 0 && paid < owed && <p className="text-sm text-muted-foreground">{formatInt(owed - paid)} RWF stays open.</p>}
+              {paid > 0 && paid < owed && <p className="text-sm text-muted-foreground">{formatInt(owed - paid)} RWF stays open.{paid === deposit && " This is the deposit."}</p>}
             </div>
             <div className="space-y-2">
               <p className="text-sm font-medium">Paid with</p>

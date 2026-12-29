@@ -32,8 +32,11 @@ export interface DocOrder {
   created_at: string; total: number; guest_name: string | null; guest_phone: string | null; customer_id: string | null;
   payment_approved_at: string | null; credit_payments: DocPayment[]; pos_sale_payments: { payment_method: string; amount: number; created_at: string }[];
 }
+/** The private page of a document, and what happened with it. */
+export interface DocLink { token: string; first_opened_at: string | null; last_opened_at: string | null; reminded_at: string | null }
 /** The columns with a question mark arrive with the database update for documents. */
 export type Doc = Tables<"invoices"> & {
+  deposit?: number; document_links?: DocLink | null;
   vat_mode?: VatMode; delivery_fee?: number; document_date?: string; client_tin?: string | null; ebm_number?: string | null; private_note?: string | null;
   invoice_items: DocItem[]; invoice_payments?: DocPayment[]; orders: DocOrder | null; account?: CustomerAccount | null;
 };
@@ -54,14 +57,18 @@ export function documentTotals(items: { quantity: number; unit_price: number }[]
 
 export const isOffer = (d: Pick<Doc, "document_type">) => d.document_type === "quote" || d.document_type === "proforma";
 export const isDocCancelled = (d: Doc) => d.status === "cancelled" || d.orders?.status === "cancelled";
+/** Everything came back and was settled, so nothing is open and nothing counts as paid. */
+export const isReturned = (d: Doc) => d.orders?.payment_status === "refunded";
 export const docPayments = (d: Doc) => (d.invoice_payments ?? []).filter((p) => !p.removed_at);
 
 export function owedOn(d: Doc): number {
-  if (isDocCancelled(d) || d.status === "paid" || d.document_type === "quote") return 0;
+  if (isDocCancelled(d) || isReturned(d) || d.status === "paid" || d.document_type === "quote") return 0;
   if (d.orders) return Math.min(Number(d.total), stillOwed(d.orders));
   return d.document_type === "receipt" ? 0 : Math.max(0, Number(d.total) - docPayments(d).reduce((sum, p) => sum + Number(p.amount), 0));
 }
-export const paidOn = (d: Doc) => (isDocCancelled(d) || d.document_type === "quote" ? 0 : Number(d.total) - owedOn(d));
+/** What is still missing of the deposit that was asked. */
+export const depositOpen = (d: Doc) => (owedOn(d) > 0 ? Math.max(0, Number(d.deposit ?? 0) - (Number(d.total) - owedOn(d))) : 0);
+export const paidOn = (d: Doc) => (isDocCancelled(d) || isReturned(d) || d.document_type === "quote" ? 0 : Number(d.total) - owedOn(d));
 
 export type DocStage = "send" | "money" | "answer" | "accepted" | "done" | "cancelled";
 /** `done` needs nothing more here. What is open on an order is followed on Orders and Credit. */
@@ -79,12 +86,13 @@ export function docTag(d: Doc, now: Date): { look: "green" | "amber" | "blue" | 
   const day = d.due_date ? format(parseISO(d.due_date), "d MMM") : "";
   const stage = docStage(d);
   if (stage === "cancelled") return { look: "grey", text: "Cancelled" };
-  if (d.orders?.payment_status === "refunded") return { look: "grey", text: "Returned" };
+  if (isReturned(d)) return { look: "grey", text: "Returned" };
   if (stage === "send") return { look: "amber", text: "Not sent yet" };
   if (stage === "accepted") return { look: "green", text: "Accepted" };
   if (d.status === "declined") return { look: "grey", text: "Refused" };
   if (stage === "answer") return isLate(d, now) ? { look: "red", text: `Ended ${day}` } : { look: "blue", text: day ? `Valid until ${day}` : "Waiting for an answer" };
   if (stage === "money" && isLate(d, now)) return { look: "red", text: `Late since ${day}` };
+  if (stage === "money" && depositOpen(d) > 0) return { look: "blue", text: "Waiting for the deposit" };
   if (owedOn(d) > 0) return paidOn(d) > 0 ? { look: "blue", text: "Partly paid" } : { look: stage === "money" ? "blue" : "amber", text: day ? `Pay by ${day}` : "Not paid" };
   return { look: "green", text: "Paid" };
 }
@@ -134,9 +142,20 @@ export async function documentsReady(): Promise<boolean> {
   return !error;
 }
 
+let linksFound = false;
+/** False until the database update for sending documents has been run. */
+export async function linksReady(): Promise<boolean> {
+  if (linksFound) return true;
+  const { error } = await (supabase.from as Loose)("document_links").select("invoice_id").limit(1);
+  if (error && !isMissingTable(error)) throw error;
+  linksFound = !error;
+  return linksFound;
+}
+
 type Query = Loose;
 async function read(narrow: (q: Query) => Query): Promise<Doc[]> {
-  const fields = (await documentsReady()) ? `${FIELDS}, invoice_payments(*)` : FIELDS;
+  const [ready, links] = await Promise.all([documentsReady(), linksReady()]);
+  const fields = [FIELDS, ready && "invoice_payments(*)", links && "document_links(token, first_opened_at, last_opened_at, reminded_at)"].filter(Boolean).join(", ");
   const rows = await fetchAll<Doc>((a, b) => narrow((supabase.from as Loose)("invoices").select(fields)).order("created_at", { ascending: false }).order("id").range(a, b));
   const full = await withAccounts(rows.map((d) => ({ ...d, guest_name: d.client_name, guest_phone: d.client_phone })));
   return full.map((d) => ({ ...d, invoice_items: [...d.invoice_items].sort((x, y) => (x.created_at ?? "").localeCompare(y.created_at ?? "") || (x.id ?? "").localeCompare(y.id ?? "")) }));
@@ -191,7 +210,7 @@ async function call<T = void>(name: string, args: Record<string, unknown>): Prom
 
 export interface Draft {
   document_type: DocType; client_name: string; client_phone: string; client_email: string; client_address: string; client_tin: string;
-  delivery_fee: number; discount: number; vat_mode: VatMode; tax_rate: number; due_date: string; notes: string; private_note: string; ebm_number: string;
+  delivery_fee: number; discount: number; deposit: number; vat_mode: VatMode; tax_rate: number; due_date: string; notes: string; private_note: string; ebm_number: string;
 }
 /** `seen` is the updated_at of the version that was opened, or null for a new document. */
 export const saveDocument = (id: string, doc: Draft, items: Omit<DocItem, "total">[], seen: string | null) =>
@@ -202,3 +221,8 @@ export const setDocumentStatus = (id: string, status: "sent" | "accepted" | "dec
 export const takeDocumentPayment = (id: string, doc: string, amount: number, method: string, reference: string) =>
   call<number>("take_invoice_payment", { p_id: id, p_invoice: doc, p_amount: amount, p_method: method, p_reference: reference || null });
 export const removeDocumentPayment = (id: string, reason: string) => call("remove_invoice_payment", { p_payment: id, p_reason: reason });
+/** Keeps that the document or a reminder went out. A new document counts as sent from then on. */
+export async function logDocumentMessage(d: Doc, kind: "whatsapp" | "email", reminder: boolean) {
+  if (d.document_links) return call("log_document_message", { p_id: d.id, p_kind: kind, p_reminder: reminder });
+  if (docStage(d) === "send") await setDocumentStatus(d.id, "sent");
+}

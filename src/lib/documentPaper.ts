@@ -1,7 +1,7 @@
 /** What is printed on a quote, proforma, invoice or receipt. The screen and the PDF draw the same thing. */
 import { format, parseISO } from "date-fns";
 import type { PublicSettings } from "@/hooks/usePublicSettings";
-import { DOC_LABEL, docDate, docName, docPhone, isDocCancelled, isOffer, owedOn, paidLines, type Doc } from "@/lib/documents";
+import { DOC_LABEL, depositOpen, docDate, docName, docPhone, docStage, isDocCancelled, isLate, isOffer, isReturned, owedOn, paidLines, paidOn, type Doc } from "@/lib/documents";
 import { payDetails, PAY_CODE_NETWORKS } from "@/lib/payment";
 import { formatInt } from "@/lib/reportAggregations";
 import { DEFAULT_PHONE } from "@/lib/shopDetails";
@@ -73,25 +73,40 @@ export function documentPaper(d: Doc, s: PublicSettings, preparedBy?: string | n
       }, owed > 0 ? "Total to pay" : "Total"),
       ...money.map((m) => ({ label: m.label, amount: formatInt(m.amount) })),
       ...(owed > 0 && money.length ? [{ label: "Still to pay", amount: `${formatInt(owed)} RWF`, look: "owed" as const }] : []),
+      ...depositLine(d),
     ],
     howToPay: owed > 0 && !cancelled ? howToPay(s) : [],
     notes: d.notes?.trim() ?? "",
-    cancelled: cancelled ? `CANCELLED${d.cancelled_at ? `, ${longDay(new Date(d.cancelled_at))}` : ""}` : "",
+    cancelled: cancelled ? `CANCELLED${d.cancelled_at ? `, ${longDay(new Date(d.cancelled_at))}` : ""}` : isReturned(d) ? "RETURNED, all goods came back" : "",
     footer: isOffer(d) ? "" : s.receipt_footer || "Thank you for your purchase!",
   };
 }
 
-/** The words that go with the document on WhatsApp. */
-export function documentMessage(d: Doc, s: PublicSettings): string {
-  const owed = owedOn(d), paid = paidOnPaper(d, owed);
+function depositLine(d: Doc): PaperLine[] {
+  const open = depositOpen(d);
+  return open > 0 ? [{ label: open < Number(d.deposit) ? "Rest of the deposit, to pay first" : "Deposit, to pay first", amount: `${formatInt(open)} RWF`, look: "owed" }] : [];
+}
+
+const firstWords = (d: Doc, s: PublicSettings, now: Date, reminder: boolean) => {
+  const what = `${s.business_name || "DreamNest"} ${DOC_LABEL[d.document_type].toLowerCase()} ${d.document_number}`;
+  if (!reminder) return `here is your ${what}.`;
+  if (docStage(d) === "answer") return isLate(d, now) ? `our offer ${what} has ended. Would you still like it? We can renew it for you.` : `did you have time to look at your ${what}? We are happy to answer your questions.`;
+  return isLate(d, now) ? `this is a friendly reminder that your ${what} is still open.` : `this is a short reminder of your ${what}.`;
+};
+
+/** The words that go with the document on WhatsApp and by email. `link` is the private page of the customer. */
+export function documentMessage(d: Doc, s: PublicSettings, { link, reminder = false, now = new Date() }: { link?: string; reminder?: boolean; now?: Date } = {}): string {
+  const owed = owedOn(d), paid = paidOn(d);
   const name = docName(d);
   const last = d.due_date ? longDay(parseISO(d.due_date)) : "";
   return [
-    `Hello${name === "Name not written" ? "" : ` ${name}`}, here is your ${s.business_name || "DreamNest"} ${DOC_LABEL[d.document_type].toLowerCase()} ${d.document_number}.`, "",
+    `Hello${name === "Name not written" ? "" : ` ${name}`}, ${firstWords(d, s, now, reminder)}`, "",
     `Total: ${formatInt(Number(d.total))} RWF`,
     ...(paid > 0 && owed > 0 ? [`Already paid: ${formatInt(paid)} RWF`, `Still to pay: ${formatInt(owed)} RWF`] : []),
+    ...depositLine(d).map((l) => `${l.label}: ${l.amount}`),
     ...(last && isOffer(d) ? [`Valid until: ${last}`] : last && owed > 0 ? [`Pay before: ${last}`] : []),
     ...(owed > 0 ? ["", "How to pay", ...howToPay(s)] : paid > 0 ? ["Everything is paid. Thank you!"] : []),
+    ...(link ? ["", `See ${isOffer(d) ? "and accept it" : "the document"} here:`, link] : []),
+    ...(reminder && owed > 0 && !isOffer(d) ? ["", "Did you pay already? Then please send us the confirmation message."] : []),
   ].join("\n");
 }
-const paidOnPaper = (d: Doc, owed: number) => (d.document_type === "quote" ? 0 : Number(d.total) - owed);
