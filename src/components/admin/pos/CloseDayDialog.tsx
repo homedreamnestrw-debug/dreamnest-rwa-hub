@@ -143,7 +143,7 @@ export function CloseDayDialog({ open, onOpenChange, locationId, locationName, h
             <div className="space-y-1 rounded-md bg-muted/50 p-3 text-sm">
               {money(`${day.sales_count} sale${day.sales_count === 1 ? "" : "s"}`, Number(day.sales_total), true)}
               {COUNTER_METHODS.filter((m) => day.sales[m]).map((m) => <div key={m}>{money(`Paid by ${methodLabel(m)}`, Number(day.sales[m]))}</div>)}
-              {COUNTER_METHODS.filter((m) => day.credit_payments[m]).map((m) => <div key={m}>{money(`Credit payments, ${methodLabel(m)}`, Number(day.credit_payments[m]))}</div>)}
+              {COUNTER_METHODS.filter((m) => day.credit_payments[m]).map((m) => <div key={m}>{money(`Credit and invoices paid, ${methodLabel(m)}`, Number(day.credit_payments[m]))}</div>)}
               {!!day.egift_count && COUNTER_METHODS.filter((m) => day.egift?.[m]).map((m) => <div key={m}>{money(`eGift Cards sold, ${methodLabel(m)}`, Number(day.egift![m]))}</div>)}
               {Object.entries(day.refunds).map(([m, amount]) => <div key={m}>{money(`Earlier sales and cards cancelled, ${methodLabel(m)}`, -Number(amount))}</div>)}
               {Object.entries(day.returns ?? {}).map(([m, amount]) => <div key={m}>{money(`Given back for returns, ${methodLabel(m)}`, -Number(amount))}</div>)}

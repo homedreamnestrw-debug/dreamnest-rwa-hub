@@ -27,6 +27,7 @@ export const BACKUP_GROUPS: { id: string; label: string; lists: BackupList[] }[]
   { id: 'invoices', label: 'Invoices and receipts', lists: [
     { table: 'invoices', title: 'Invoices' },
     { table: 'invoice_items', title: 'Invoice items' },
+    { table: 'invoice_payments', title: 'Invoice payments' },
     { table: 'invoice_audit_log', title: 'Invoice changes' },
   ] },
   { id: 'egift', label: 'eGift Cards', lists: [
