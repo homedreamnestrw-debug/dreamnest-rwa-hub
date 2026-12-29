@@ -3,6 +3,7 @@ import { format, parseISO } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { stillOwed } from "@/lib/dayBoard";
+import type { GoodsLeft } from "@/lib/documentSale";
 import { fetchAll } from "@/lib/fetchAll";
 import { withAccounts, type CustomerAccount } from "@/lib/orderCustomer";
 import { methodLabel } from "@/lib/pos";
@@ -24,13 +25,15 @@ export const DOC_LABEL: Record<DocType, string> = { quote: "Quote", proforma: "P
 
 export interface DocItem { id?: string; description: string; quantity: number; unit_price: number; total: number; product_id?: string | null; variant_id?: string | null; created_at?: string }
 export interface DocPayment {
-  id: string; amount: number; payment_method: string; reference: string | null; received_by: string | null; created_at: string;
+  id: string; location_id?: string | null; amount: number; payment_method: string; reference: string | null; received_by: string | null; created_at: string;
   removed_at?: string | null; removed_by?: string | null; remove_reason?: string | null;
 }
+/** What was sold. `to_give` of them are not handed over yet. */
+export interface OrderGoods { id: string; to_give: number; products: { name: string } | null; product_variants: { variant_name: string | null } | null }
 export interface DocOrder {
   id: string; order_number: number; channel: string; status: string; payment_status: string | null; payment_approved: boolean | null; payment_method: string | null; stock_reverted: boolean | null;
   created_at: string; total: number; guest_name: string | null; guest_phone: string | null; customer_id: string | null;
-  payment_approved_at: string | null; credit_payments: DocPayment[]; pos_sale_payments: { payment_method: string; amount: number; created_at: string }[];
+  payment_approved_at: string | null; order_items?: OrderGoods[]; credit_payments: DocPayment[]; pos_sale_payments: { payment_method: string; amount: number; created_at: string }[];
 }
 /** The private page of a document, and what happened with it. */
 export interface DocLink { token: string; first_opened_at: string | null; last_opened_at: string | null; reminded_at: string | null }
@@ -63,19 +66,28 @@ export const docPayments = (d: Doc) => (d.invoice_payments ?? []).filter((p) => 
 
 export function owedOn(d: Doc): number {
   if (isDocCancelled(d) || isReturned(d) || d.status === "paid" || d.document_type === "quote") return 0;
+  // A quote or proforma that became a sale: the invoice asks for the money.
+  if (isOffer(d) && d.orders) return 0;
   if (d.orders) return Math.min(Number(d.total), stillOwed(d.orders));
   return d.document_type === "receipt" ? 0 : Math.max(0, Number(d.total) - docPayments(d).reduce((sum, p) => sum + Number(p.amount), 0));
 }
 /** What is still missing of the deposit that was asked. */
 export const depositOpen = (d: Doc) => (owedOn(d) > 0 ? Math.max(0, Number(d.deposit ?? 0) - (Number(d.total) - owedOn(d))) : 0);
-export const paidOn = (d: Doc) => (isDocCancelled(d) || isReturned(d) || d.document_type === "quote" ? 0 : Number(d.total) - owedOn(d));
+export const paidOn = (d: Doc) => (isDocCancelled(d) || isReturned(d) || d.document_type === "quote" || (isOffer(d) && !!d.orders) ? 0 : Number(d.total) - owedOn(d));
 
-export type DocStage = "send" | "money" | "answer" | "accepted" | "done" | "cancelled";
+/** Sold goods the customer still has to get. Only the invoice of a sale asks for them. */
+export const goodsLeft = (d: Doc): GoodsLeft[] => (d.document_type !== "invoice" || isDocCancelled(d) ? [] : d.orders?.order_items ?? []).filter((i) => i.to_give > 0)
+  .map((i) => ({ id: i.id, to_give: i.to_give, name: [i.products?.name ?? "Deleted product", i.product_variants?.variant_name].filter(Boolean).join(", ") }));
+
+export type DocStage = "send" | "money" | "answer" | "accepted" | "goods" | "done" | "cancelled";
 /** `done` needs nothing more here. What is open on an order is followed on Orders and Credit. */
 export function docStage(d: Doc): DocStage {
   if (isDocCancelled(d)) return "cancelled";
-  if (d.order_id || d.document_type === "receipt" || d.status === "paid" || d.status === "declined") return "done";
-  if (isOffer(d) && !docPayments(d).length) return d.status === "draft" ? "send" : d.status === "accepted" ? "accepted" : "answer";
+  if (goodsLeft(d).length) return "goods";
+  if (d.order_id || d.document_type === "receipt" || (d.status === "paid" && !isOffer(d)) || d.status === "declined") return "done";
+  // The customer said yes, or paid the deposit or everything: the sale can be made.
+  if (isOffer(d) && (d.status === "accepted" || d.status === "paid" || (Number(d.deposit ?? 0) > 0 && paidOn(d) > 0 && depositOpen(d) === 0))) return "accepted";
+  if (isOffer(d) && !docPayments(d).length) return d.status === "draft" ? "send" : "answer";
   return d.status === "draft" ? "send" : "money";
 }
 
@@ -88,7 +100,9 @@ export function docTag(d: Doc, now: Date): { look: "green" | "amber" | "blue" | 
   if (stage === "cancelled") return { look: "grey", text: "Cancelled" };
   if (isReturned(d)) return { look: "grey", text: "Returned" };
   if (stage === "send") return { look: "amber", text: "Not sent yet" };
-  if (stage === "accepted") return { look: "green", text: "Accepted" };
+  if (isOffer(d) && d.orders) return { look: "green", text: `Became sale #${d.orders.order_number}` };
+  if (stage === "accepted") return { look: "green", text: d.status === "paid" ? "Paid" : paidOn(d) > 0 ? "Partly paid" : "Accepted" };
+  if (stage === "goods" && owedOn(d) <= 0) return { look: "amber", text: "Goods to hand over" };
   if (d.status === "declined") return { look: "grey", text: "Refused" };
   if (stage === "answer") return isLate(d, now) ? { look: "red", text: `Ended ${day}` } : { look: "blue", text: day ? `Valid until ${day}` : "Waiting for an answer" };
   if (stage === "money" && isLate(d, now)) return { look: "red", text: `Late since ${day}` };
@@ -152,18 +166,39 @@ export async function linksReady(): Promise<boolean> {
   return linksFound;
 }
 
+let salesFound = false;
+/** False until the database update that turns documents into sales has been run. */
+export async function salesReady(): Promise<boolean> {
+  if (salesFound) return true;
+  const { error } = await (supabase.from as Loose)("order_items").select("to_give").limit(1);
+  if (error && error.code !== "42703" && !isMissingTable(error)) throw error;
+  salesFound = !error;
+  return salesFound;
+}
+
 type Query = Loose;
 async function read(narrow: (q: Query) => Query): Promise<Doc[]> {
-  const [ready, links] = await Promise.all([documentsReady(), linksReady()]);
-  const fields = [FIELDS, ready && "invoice_payments(*)", links && "document_links(token, first_opened_at, last_opened_at, reminded_at)"].filter(Boolean).join(", ");
+  const [ready, links, sales] = await Promise.all([documentsReady(), linksReady(), salesReady()]);
+  const fields = [sales ? FIELDS.replace("credit_payments(", "order_items(id, to_give, products(name), product_variants(variant_name)), credit_payments(") : FIELDS, ready && "invoice_payments(*)", links && "document_links(token, first_opened_at, last_opened_at, reminded_at)"].filter(Boolean).join(", ");
   const rows = await fetchAll<Doc>((a, b) => narrow((supabase.from as Loose)("invoices").select(fields)).order("created_at", { ascending: false }).order("id").range(a, b));
   const full = await withAccounts(rows.map((d) => ({ ...d, guest_name: d.client_name, guest_phone: d.client_phone })));
   return full.map((d) => ({ ...d, invoice_items: [...d.invoice_items].sort((x, y) => (x.created_at ?? "").localeCompare(y.created_at ?? "") || (x.id ?? "").localeCompare(y.id ?? "")) }));
 }
 
 /** Every document somebody still has to do something for, whatever day it is from. */
-export const loadOpenDocs = async () => (await read((q) => q.is("order_id", null).in("status", ["draft", "sent", "overdue", "accepted", "expired"])))
-  .filter((d) => !["done", "cancelled"].includes(docStage(d)));
+export async function loadOpenDocs(): Promise<Doc[]> {
+  const [open, goods] = await Promise.all([
+    read((q) => q.is("order_id", null).or("status.in.(draft,sent,overdue,accepted,expired),and(document_type.eq.proforma,status.eq.paid)")), loadGoodsToGive(),
+  ]);
+  return [...open, ...goods].filter((d) => !["done", "cancelled"].includes(docStage(d)));
+}
+async function loadGoodsToGive(): Promise<Doc[]> {
+  if (!(await salesReady())) return [];
+  const rows = await fetchAll<{ order_id: string }>((a, b) => (supabase.from("order_items") as Loose).select("order_id, orders!inner(status)").gt("to_give", 0).neq("orders.status", "cancelled").order("id").range(a, b));
+  const ids = [...new Set(rows.map((r) => r.order_id))];
+  const parts = Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => ids.slice(i * 100, i * 100 + 100));
+  return (await Promise.all(parts.map((part) => read((q) => q.eq("document_type", "invoice").in("order_id", part))))).flat();
+}
 
 export const loadDocs = ({ from, to }: DateBounds) => read((q) => {
   let out = q;

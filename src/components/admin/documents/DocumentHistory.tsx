@@ -42,7 +42,7 @@ export function DocumentHistory({ doc, names, onChanged }: { doc: Doc; names: Re
       : { key: c.id, at: c.created_at, title: `${FIELD[c.field_name] ?? c.field_name} changed${by(c.changed_by)}`, detail: `${said(c.field_name, c.old_value)} to ${said(c.field_name, c.new_value)}` })),
     ...(doc.invoice_payments ?? []).flatMap((p): Step[] => [
       { key: p.id, at: p.created_at, title: `Money received${by(p.received_by)}`, detail: [methodLabel(p.payment_method), p.reference].filter(Boolean).join(", "), payment: p },
-      ...(p.removed_at ? [{ key: `${p.id}-gone`, at: p.removed_at, title: `Payment of ${formatInt(Number(p.amount))} removed${by(p.removed_by)}`, detail: p.remove_reason ?? "" }] : []),
+      ...(p.removed_at ? [{ key: `${p.id}-gone`, at: p.removed_at, title: `Payment of ${formatInt(Number(p.amount))} ${p.remove_reason?.startsWith("Moved to sale") ? "moved to the sale" : "removed"}${by(p.removed_by)}`, detail: p.remove_reason ?? "" }] : []),
     ]),
   ].sort((a, b) => a.at.localeCompare(b.at));
   return (

@@ -171,6 +171,9 @@ export const UPDATE_LIBRARY: LibraryUpdate[] = [
   { id: "invoices-send", area: "pos", jobs: ["sales"], needs: ["document_links", "invoice_id"], title: "Send a quote or invoice in two taps",
     what: "Send writes the WhatsApp message or email for you, with a private link. The customer opens the document there, accepts a quote and sees how to pay. You can ask for a deposit and send a reminder.",
     helps: "Customers answer faster, and you see who opened the document and who still has to pay." },
+  { id: "invoices-sale", area: "pos", jobs: ["sales"], needs: ["order_items", "to_give"], title: "An accepted quote becomes a sale in one press",
+    what: "Press Make the invoice on an accepted quote or proforma. The sale, the stock, a deposit and the credit follow, and the total stays the same. Pieces that are missing do not stop the sale: they wait under Goods to hand over.",
+    helps: "Nothing is typed twice, and you always know who still has to get something." },
 ];
 
 export const DEFAULT_SUBJECT = "What's new in the DreamNest admin";

@@ -9,7 +9,7 @@ import { isMissingTable } from "@/lib/salesReportData";
 import { formatRwf } from "@/lib/whatsapp";
 
 export type ReturnOrder = ActiveOrder & Pick<Tables<"orders">, "delivery_fee">;
-export interface ReturnItem { id: string; name: string; quantity: number; total: number }
+export interface ReturnItem { id: string; name: string; quantity: number; total: number; to_give?: number }
 /** How many of each item come back, by item id. */
 export type Back = Record<string, number>;
 

@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { MapPin, Phone, Mail, User, StickyNote, Package, MessageCircle, Truck, Mailbox, Save, XCircle, Undo2 } from "lucide-react";
 import { loadStaffNames } from "@/lib/staffNames";
 import { useBranchName } from "@/components/admin/BranchFilter";
+import { HandOverDialog } from "@/components/admin/documents/HandOverDialog";
 import { OrderSourceDialog, sourceLabel } from "@/components/admin/orders/OrderSourcePicker";
 import { OrderActions } from "@/components/admin/orders/OrderActions";
 import { DeliveryNoteButton, useTellCustomer } from "@/components/admin/orders/TellCustomer";
@@ -41,6 +42,7 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
   const [reload, setReload] = useState(0);
   const tell = useTellCustomer();
   const { isAdmin } = useAuth();
+  const [handing, setHanding] = useState(false);
   const [returning, setReturning] = useState(false);
   const returns = useQuery({ queryKey: ["order-return-info", orderId, reload], enabled: open && !!orderId && isAdmin, queryFn: () => loadReturnInfo(orderId!) });
   const [editSource, setEditSource] = useState(false);
@@ -91,6 +93,8 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
     changed();
   };
   const isGuest = !order?.customer_id;
+  const vatOnTop = !!order && Number(order.total) === Number(order.subtotal) - Number(order.discount_amount) + Number(order.delivery_fee) + Number(order.tax_amount);
+  const goodsLeft = order && order.status !== "cancelled" ? items.filter((i) => i.to_give > 0).map((i) => ({ id: i.id, to_give: i.to_give, name: [i.product?.name ?? "Deleted product", i.variant?.variant_name].filter(Boolean).join(", ") })) : [];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -284,7 +288,7 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
                             <p className="text-[11px] text-muted-foreground font-mono">SKU: {item.variant.sku}</p>
                           )}
                           <p className="text-xs text-muted-foreground">
-                            {item.quantity > 0 ? <>{formatRWF(item.unit_price)} × {item.quantity}</> : "Came back, a part of the price was kept"}
+                            {item.to_give > 0 && <span className="font-medium text-amber-800">{item.to_give} still to hand over. </span>}{item.quantity > 0 ? <>{formatRWF(item.unit_price)} × {item.quantity}</> : "Came back, a part of the price was kept"}
                           </p>
                         </div>
                       </div>
@@ -305,7 +309,7 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
               </div>
               {order.tax_amount > 0 && (
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Tax</span>
+                  <span className="text-muted-foreground">{vatOnTop ? "VAT" : "VAT, already in the total"}</span>
                   <span>{formatRWF(order.tax_amount)}</span>
                 </div>
               )}
@@ -335,6 +339,7 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
               </p>
             )}
 
+            {goodsLeft.length > 0 && <Button className="w-full" onClick={() => setHanding(true)}>Hand over goods</Button>}
             {isAdmin && canReturn(order) && returns.data && items.some((i) => i.quantity > 0) && (
               <Button variant="outline" className="w-full gap-2" onClick={() => setReturning(true)}>
                 <Undo2 className="h-4 w-4" /> Take goods back
@@ -371,9 +376,10 @@ export function OrderDetailDialog({ orderId, open, onOpenChange, onOrderChanged 
           onOrderChanged?.();
         }}
       />
+      {handing && order && <HandOverDialog order={order} goods={goodsLeft} onClose={() => setHanding(false)} onSaved={() => { setHanding(false); changed(); }} />}
       {returning && order && returns.data && (
         <ReturnDialog order={order} card={returns.data.card} branch={order.location_id ? branchName(order.location_id) : "the main branch"}
-          items={items.map((i) => ({ id: i.id, quantity: i.quantity, total: Number(i.total), name: [i.product?.name ?? "Deleted product", i.variant?.variant_name].filter(Boolean).join(", ") }))}
+          items={items.map((i) => ({ id: i.id, to_give: i.to_give ?? 0, quantity: i.quantity, total: Number(i.total), name: [i.product?.name ?? "Deleted product", i.variant?.variant_name].filter(Boolean).join(", ") }))}
           onClose={() => setReturning(false)} onChanged={changed} />
       )}
       <CancellationDialog

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Download, Search } from "lucide-react";
@@ -34,7 +35,9 @@ export default function Orders() {
   const [custom, setCustom] = useState({ from: "", to: "" });
   const [branch, setBranch] = useState("all");
   const [shown, setShown] = useState(PAGE);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  // Other pages link to one order with ?order=<id>.
+  const [openId, setOpenId] = useState<string | null>(params.get("order"));
 
   const searching = search.trim().replace(/^#/, "").length > 0;
   const live = !searching && (tab === "todo" || tab === "way");
@@ -127,7 +130,7 @@ export default function Orders() {
             {visible.length > shown && <Button variant="outline" className="w-full" onClick={() => setShown(shown + PAGE)}>Show more, {visible.length - shown} left</Button>}
           </>
         )}
-      <OrderDetailDialog orderId={openId} open={!!openId} onOpenChange={(o) => !o && setOpenId(null)} onOrderChanged={changed} />
+      <OrderDetailDialog orderId={openId} open={!!openId} onOpenChange={(o) => { if (!o) { setOpenId(null); if (params.has("order")) setParams({}, { replace: true }); } }} onOrderChanged={changed} />
     </div>
   );
 }
