@@ -30,6 +30,7 @@ import Terms from "./pages/Terms";
 import Privacy from "./pages/Privacy";
 import Unsubscribe from "./pages/Unsubscribe";
 import Catalogue from "./pages/Catalogue";
+import SharedDocument from "./pages/SharedDocument";
 
 // Admin pages
 import StaffHome from "./pages/admin/StaffHome";
@@ -86,6 +87,7 @@ const App = () => (
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/unsubscribe" element={<Unsubscribe />} />
             <Route path="/c/:token" element={<Catalogue />} />
+            <Route path="/document/:token" element={<SharedDocument />} />
 
             {/* Auth */}
             <Route path="/auth/login" element={<Login />} />

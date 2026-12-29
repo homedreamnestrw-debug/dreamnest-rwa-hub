@@ -10,15 +10,15 @@ import { methodLabel } from "@/lib/pos";
 import { formatInt, formatRWF } from "@/lib/reportAggregations";
 
 const FIELD: Record<string, string> = {
-  total: "Total", subtotal: "Subtotal", discount: "Discount", delivery_fee: "Delivery", vat_mode: "VAT", tax_rate: "VAT rate", due_date: "Last day", notes: "Notes", products: "Products",
+  total: "Total", subtotal: "Subtotal", discount: "Discount", delivery_fee: "Delivery", vat_mode: "VAT", tax_rate: "VAT rate", due_date: "Last day", deposit: "Deposit", notes: "Notes", products: "Products",
   private_note: "Private note", client_name: "Customer", client_phone: "Phone", client_email: "Email", client_address: "Address", client_tin: "Customer's TIN", ebm_number: "EBM number",
 };
-const STATUS: Record<string, string> = { draft: "Changed, to be sent again", sent: "Sent", paid: "Paid", accepted: "Accepted by the customer", declined: "Refused by the customer", cancelled: "Cancelled" };
+const STATUS: Record<string, string> = { draft: "Changed, to be sent again", sent: "Sent", paid: "Paid", accepted: "Marked as accepted", declined: "Marked as refused", cancelled: "Cancelled" };
 const VAT: Record<string, string> = { added: "added to subtotal", included: "already in prices", none: "no VAT" };
 
 function said(field: string, value: string | null) {
   if (!value) return "empty";
-  if (["total", "subtotal", "discount", "delivery_fee"].includes(field)) return formatInt(Number(value));
+  if (["total", "subtotal", "discount", "delivery_fee", "deposit"].includes(field)) return formatInt(Number(value));
   if (field === "due_date") return format(parseISO(value), "d MMM yyyy");
   return field === "vat_mode" ? VAT[value] ?? value : field === "tax_rate" ? `${Number(value)}%` : value;
 }
@@ -33,7 +33,11 @@ export function DocumentHistory({ doc, names, onChanged }: { doc: Doc; names: Re
   const by = (id: string | null | undefined) => (id ? ` by ${names[id] ?? "a former colleague"}` : "");
   const steps: Step[] = [
     { key: "made", at: doc.created_at, title: `Made${by(doc.created_by)}` },
-    ...(changes.data ?? []).filter((c) => c.field_name !== "cancellation_reason").map((c) => (c.field_name === "status"
+    ...(doc.document_links?.first_opened_at ? [{ key: "opened", at: doc.document_links.first_opened_at, title: "Opened by the customer" }] : []),
+    ...(changes.data ?? []).filter((c) => c.field_name !== "cancellation_reason").map((c) => (c.field_name === "message"
+      ? { key: c.id, at: c.created_at, title: `${c.old_value === "reminder" ? "Reminder" : "Document"} ${c.new_value === "email" ? "emailed" : "opened in WhatsApp"}${by(c.changed_by)}` }
+      : c.field_name === "status" && c.new_value === "accepted" && !c.changed_by ? { key: c.id, at: c.created_at, title: "Accepted by the customer on the private link" }
+      : c.field_name === "status"
       ? { key: c.id, at: c.created_at, title: `${STATUS[c.new_value ?? ""] ?? c.new_value}${by(c.changed_by)}`, detail: c.new_value === "cancelled" ? doc.cancellation_reason ?? "" : "" }
       : { key: c.id, at: c.created_at, title: `${FIELD[c.field_name] ?? c.field_name} changed${by(c.changed_by)}`, detail: `${said(c.field_name, c.old_value)} to ${said(c.field_name, c.new_value)}` })),
     ...(doc.invoice_payments ?? []).flatMap((p): Step[] => [

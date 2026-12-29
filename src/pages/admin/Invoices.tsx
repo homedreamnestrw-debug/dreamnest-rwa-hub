@@ -7,6 +7,7 @@ import { BranchFilter, useBranchName } from "@/components/admin/BranchFilter";
 import { DocumentDialog } from "@/components/admin/documents/DocumentDialog";
 import { DocumentEditor } from "@/components/admin/documents/DocumentEditor";
 import { DocumentList, type Row } from "@/components/admin/documents/DocumentList";
+import { SendDialog } from "@/components/admin/documents/SendDialog";
 import { MoneyDialog } from "@/components/admin/documents/MoneyDialog";
 import { ChipButton } from "@/components/admin/stock/ChipButton";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/hooks/use-toast";
 import { usePublicSettings } from "@/hooks/usePublicSettings";
 import {
-  DOC_LABEL, docDate, docFits, docItemsText, docName, docPhone, docStage, docTag, documentsReady, isDocCancelled, isLate, isOffer, loadBareOrders, loadDocs, loadOpenDocs,
+  DOC_LABEL, docDate, docFits, docItemsText, docName, docPhone, docStage, docTag, documentsReady, isDocCancelled, isLate, isOffer, linksReady, loadBareOrders, loadDocs, loadOpenDocs,
   makeOrderDocument, owedOn, paidOn, type BareOrder, type Doc, type DocStage,
 } from "@/lib/documents";
 import { customerName, customerPhone } from "@/lib/orderCustomer";
@@ -54,6 +55,7 @@ export default function Invoices() {
   const [shown, setShown] = useState(PAGE);
   const [editing, setEditing] = useState<Doc | "new" | null>(null);
   const [money, setMoney] = useState<Doc | null>(null);
+  const [sending, setSending] = useState<{ doc: Doc; reminder: boolean } | null>(null);
   const [making, setMaking] = useState<string | null>(null);
 
   const searching = search.trim().replace(/^#/, "").length > 0;
@@ -61,6 +63,7 @@ export default function Invoices() {
   // A search looks through every document, whatever the tab and the period.
   const period = searching ? "all" : timeline;
   const ready = useQuery({ queryKey: ["documents", "ready"], queryFn: documentsReady, staleTime: Infinity });
+  const links = useQuery({ queryKey: ["documents", "links-ready"], queryFn: linksReady, staleTime: Infinity });
   const waiting = useQuery({ queryKey: ["documents", "open"], queryFn: loadOpenDocs, refetchInterval: 60_000 });
   const past = useQuery({
     queryKey: ["documents", "past", period, period === "custom" && custom], enabled: !live, placeholderData: keepPreviousData,
@@ -113,7 +116,7 @@ export default function Invoices() {
     TIN: d.client_tin ?? "", Products: docItemsText(d.invoice_items), "Order or sale": d.orders?.order_number ?? "", Branch: branchName(d.location_id), Discount: d.discount, Delivery: d.delivery_fee ?? 0,
     VAT: d.tax_amount, Total: d.total, Paid: paidOn(d), "Still to pay": owedOn(d), "EBM number": d.ebm_number ?? "",
   }] : [])));
-  const draw = (rows: Row[]) => <DocumentList rows={rows} now={now} canSave={canSave} branchName={branchName} busy={making} onOpen={open} onMoney={setMoney} onMake={(o) => void make(o)} />;
+  const draw = (rows: Row[]) => <DocumentList rows={rows} now={now} canSave={canSave} branchName={branchName} busy={making} onOpen={open} onMoney={setMoney} onRemind={(doc) => setSending({ doc, reminder: true })} onMake={(o) => void make(o)} />;
   const card = (label: string, amount: number, note: string, alarm = false) => (
     <div className="rounded-lg border bg-card p-3">
       <p className="text-xs text-muted-foreground">{label}</p>
@@ -132,6 +135,9 @@ export default function Invoices() {
       </div>
       {ready.data === false && (
         <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">You can look at documents and download them. Making and changing them works once the documents database update has been run in Supabase.</p>
+      )}
+      {ready.data && links.data === false && (
+        <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">Private links, deposits and the history of reminders work once the database update for sending documents has been run in Supabase.</p>
       )}
       {waiting.data && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 max-sm:[&>*:last-child]:col-span-2">
@@ -183,13 +189,14 @@ export default function Invoices() {
           </>
         )}
 
-      {openId && !editing && !money && (
-        <DocumentDialog key={openId} id={openId} canSave={canSave} onClose={() => open(null)} onEdit={setEditing} onMoney={setMoney} onOpen={open} onChanged={changed} />
+      {openId && !editing && !money && !sending && (
+        <DocumentDialog key={openId} id={openId} canSave={canSave} onClose={() => open(null)} onEdit={setEditing} onMoney={setMoney} onSend={(doc) => setSending({ doc, reminder: false })} onOpen={open} onChanged={changed} />
       )}
       {editing && settings && (
-        <DocumentEditor doc={editing === "new" ? null : editing} vatRate={vatPercent(settings)} onClose={() => setEditing(null)}
+        <DocumentEditor doc={editing === "new" ? null : editing} vatRate={vatPercent(settings)} canAskDeposit={links.data === true} onClose={() => setEditing(null)}
           onSaved={(id) => { setEditing(null); changed(); open(id); }} />
       )}
+      {sending && settings && <SendDialog {...sending} settings={settings} onClose={() => setSending(null)} onSent={changed} />}
       {money && <MoneyDialog doc={money} onClose={() => setMoney(null)} onSaved={() => { setMoney(null); changed(); }} />}
     </div>
   );

@@ -168,6 +168,9 @@ export const UPDATE_LIBRARY: LibraryUpdate[] = [
   { id: "invoices-correct", area: "pos", jobs: ["sales"], needs: ["invoice_payments", "id"], title: "Invoices, quotes and receipts that are always right",
     what: "The Invoices page starts with what still has to be sent or paid. VAT is counted once, each payment is saved with its date, and one search finds any document.",
     helps: "Customers get a clear document with how to pay on it, and you see at once who is late." },
+  { id: "invoices-send", area: "pos", jobs: ["sales"], needs: ["document_links", "invoice_id"], title: "Send a quote or invoice in two taps",
+    what: "Send writes the WhatsApp message or email for you, with a private link. The customer opens the document there, accepts a quote and sees how to pay. You can ask for a deposit and send a reminder.",
+    helps: "Customers answer faster, and you see who opened the document and who still has to pay." },
 ];
 
 export const DEFAULT_SUBJECT = "What's new in the DreamNest admin";

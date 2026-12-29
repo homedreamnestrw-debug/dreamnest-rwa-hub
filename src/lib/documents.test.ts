@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PublicSettings } from "@/hooks/usePublicSettings";
 import { documentMessage, documentPaper } from "./documentPaper";
-import { docFits, docStage, docTag, documentTotals, isLate, owedOn, paidOn, type Doc } from "./documents";
+import { documentEmailHtml } from "./documentEmail";
+import { depositOpen, docFits, docStage, docTag, documentTotals, isLate, owedOn, paidOn, type Doc } from "./documents";
 
 const now = new Date("2026-12-29T10:00:00");
 const doc = (d: Partial<Doc>) => ({
@@ -61,4 +62,27 @@ it("prints the VAT, the payment and how to pay, never the private note", () => {
   expect(text).not.toContain("discount");
   expect(text).not.toMatch(/reason/i);
   expect(documentMessage(d, shop)).toContain("Still to pay: 70,000 RWF");
+});
+
+describe("deposit and messages", () => {
+  const link = "https://www.dreamnestrw.com/document/abc";
+  it("asks for what is missing of the deposit, then for the rest", () => {
+    const d = doc({ deposit: 50000, invoice_payments: [pay(20000)] });
+    expect(depositOpen(d)).toBe(30000);
+    expect(docTag(d, now).text).toBe("Waiting for the deposit");
+    expect(documentMessage(d, shop)).toContain("Rest of the deposit, to pay first: 30,000 RWF");
+    expect(depositOpen(doc({ deposit: 50000, invoice_payments: [pay(60000)] }))).toBe(0);
+    expect(depositOpen(doc({ deposit: 50000, status: "paid" }))).toBe(0);
+  });
+  it("reminds politely, with the link", () => {
+    const late = documentMessage(doc({ due_date: "2026-12-01" }), shop, { link, reminder: true, now });
+    expect(late).toContain("friendly reminder that your DreamNest invoice INV-0012 is still open");
+    expect(late).toContain(link);
+    expect(documentMessage(doc({ document_type: "quote", due_date: "2026-12-01" }), shop, { reminder: true, now })).toContain("has ended");
+  });
+  it("makes the link a button in the email and escapes the rest", () => {
+    const html = documentEmailHtml(`Hello <b>\n\nSee the document here:\n${link}`, link, "Open the invoice");
+    expect(html).toContain("Hello &lt;b&gt;");
+    expect(html).toContain(`href="${link}"`);
+  });
 });

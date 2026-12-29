@@ -14,11 +14,15 @@ function day(d: Date, now: Date) {
   return days === 0 ? "today" : days === 1 ? "yesterday" : format(d, "d MMM yyyy");
 }
 
+/** What the shop knows of a document it is waiting for. */
+const follow = (d: Doc, now: Date, stage: string) => (!["money", "answer"].includes(stage) || !d.document_links ? []
+  : [d.document_links.first_opened_at && "Opened", d.document_links.reminded_at && `Reminded ${day(new Date(d.document_links.reminded_at), now)}`]);
+
 export type Row = { doc: Doc; bare?: undefined } | { doc?: undefined; bare: BareOrder };
 
-export function DocumentList({ rows, now, canSave, branchName, busy, onOpen, onMoney, onMake }: {
+export function DocumentList({ rows, now, canSave, branchName, busy, onOpen, onMoney, onRemind, onMake }: {
   rows: Row[]; now: Date; canSave: boolean; branchName: (id: string | null) => string; busy: string | null;
-  onOpen: (id: string) => void; onMoney: (d: Doc) => void; onMake: (o: BareOrder) => void;
+  onOpen: (id: string) => void; onMoney: (d: Doc) => void; onRemind: (d: Doc) => void; onMake: (o: BareOrder) => void;
 }) {
   const row = (key: string, r: { number: ReactNode; kind: string; name: string; phone: string | null; items: string; place: string; total: number; tag: ReactNode; more?: string; actions: ReactNode; open?: () => void }) => (
     <li key={key} className="grid gap-x-4 gap-y-2 p-3 text-sm lg:grid-cols-[9.5rem_1fr_1.4fr_9.5rem_13rem] lg:items-center">
@@ -51,10 +55,11 @@ export function DocumentList({ rows, now, canSave, branchName, busy, onOpen, onM
         return row(d.id, {
           number: <button type="button" onClick={() => onOpen(d.id)} className="font-semibold underline-offset-4 hover:underline">{d.document_number}</button>,
           kind: `${DOC_LABEL[d.document_type]}, ${day(docDate(d), now)}`, name: docName(d), phone: docPhone(d), items: docItemsText(d.invoice_items) || "No products",
-          place: `${sale}${branchName(d.location_id)}`, total: Number(d.total), tag: <Tag {...docTag(d, now)} />, more: owed > 0 && paidOn(d) > 0 ? `${formatInt(owed)} still to pay` : undefined, open: () => onOpen(d.id),
+          place: `${sale}${branchName(d.location_id)}`, total: Number(d.total), tag: <Tag {...docTag(d, now)} />, more: [owed > 0 && paidOn(d) > 0 && `${formatInt(owed)} still to pay`, ...follow(d, now, stage)].filter(Boolean).join(". "), open: () => onOpen(d.id),
           actions: (
             <>
-              <Button size="sm" variant={stage === "send" ? "default" : "outline"} className="flex-1 lg:flex-none" onClick={() => onOpen(d.id)}>{stage === "send" ? "Check and send" : "Open"}</Button>
+              {canSave && ["money", "answer"].includes(stage) ? <Button size="sm" variant="outline" className="flex-1 lg:flex-none" onClick={() => onRemind(d)}>Remind</Button>
+                : <Button size="sm" variant={stage === "send" ? "default" : "outline"} className="flex-1 lg:flex-none" onClick={() => onOpen(d.id)}>{stage === "send" ? "Check and send" : "Open"}</Button>}
               {canSave && stage === "money" && <Button size="sm" className="flex-1 lg:flex-none" onClick={() => onMoney(d)}>Money received</Button>}
             </>
           ),
