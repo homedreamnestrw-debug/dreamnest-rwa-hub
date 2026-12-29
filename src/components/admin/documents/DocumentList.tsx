@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { differenceInCalendarDays, format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { customerName, customerPhone } from "@/lib/orderCustomer";
-import { DOC_LABEL, docDate, docItemsText, docName, docPhone, docStage, docTag, owedOn, paidOn, type BareOrder, type Doc } from "@/lib/documents";
+import { DOC_LABEL, docDate, docItemsText, docName, docPhone, docStage, docTag, goodsLeft, owedOn, paidOn, type BareOrder, type Doc } from "@/lib/documents";
 import { formatInt } from "@/lib/reportAggregations";
 import { cn } from "@/lib/utils";
 
@@ -20,8 +20,8 @@ const follow = (d: Doc, now: Date, stage: string) => (!["money", "answer"].inclu
 
 export type Row = { doc: Doc; bare?: undefined } | { doc?: undefined; bare: BareOrder };
 
-export function DocumentList({ rows, now, canSave, branchName, busy, onOpen, onMoney, onRemind, onMake }: {
-  rows: Row[]; now: Date; canSave: boolean; branchName: (id: string | null) => string; busy: string | null;
+export function DocumentList({ rows, now, canSave, canSell, branchName, busy, onOpen, onSale, onHandOver, onMoney, onRemind, onMake }: {
+  rows: Row[]; now: Date; canSave: boolean; canSell: boolean; onSale: (d: Doc) => void; onHandOver: (d: Doc) => void; branchName: (id: string | null) => string; busy: string | null;
   onOpen: (id: string) => void; onMoney: (d: Doc) => void; onRemind: (d: Doc) => void; onMake: (o: BareOrder) => void;
 }) {
   const row = (key: string, r: { number: ReactNode; kind: string; name: string; phone: string | null; items: string; place: string; total: number; tag: ReactNode; more?: string; actions: ReactNode; open?: () => void }) => (
@@ -55,11 +55,13 @@ export function DocumentList({ rows, now, canSave, branchName, busy, onOpen, onM
         return row(d.id, {
           number: <button type="button" onClick={() => onOpen(d.id)} className="font-semibold underline-offset-4 hover:underline">{d.document_number}</button>,
           kind: `${DOC_LABEL[d.document_type]}, ${day(docDate(d), now)}`, name: docName(d), phone: docPhone(d), items: docItemsText(d.invoice_items) || "No products",
-          place: `${sale}${branchName(d.location_id)}`, total: Number(d.total), tag: <Tag {...docTag(d, now)} />, more: [owed > 0 && paidOn(d) > 0 && `${formatInt(owed)} still to pay`, ...follow(d, now, stage)].filter(Boolean).join(". "), open: () => onOpen(d.id),
+          place: `${sale}${branchName(d.location_id)}`, total: Number(d.total), tag: <Tag {...docTag(d, now)} />, more: [stage === "goods" && `${goodsLeft(d).reduce((sum, g) => sum + g.to_give, 0)} to hand over`, owed > 0 && paidOn(d) > 0 && `${formatInt(owed)} still to pay`, ...follow(d, now, stage)].filter(Boolean).join(". "), open: () => onOpen(d.id),
           actions: (
             <>
               {canSave && ["money", "answer"].includes(stage) ? <Button size="sm" variant="outline" className="flex-1 lg:flex-none" onClick={() => onRemind(d)}>Remind</Button>
                 : <Button size="sm" variant={stage === "send" ? "default" : "outline"} className="flex-1 lg:flex-none" onClick={() => onOpen(d.id)}>{stage === "send" ? "Check and send" : "Open"}</Button>}
+              {canSell && stage === "accepted" && <Button size="sm" className="flex-1 lg:flex-none" onClick={() => onSale(d)}>Make the invoice</Button>}
+              {stage === "goods" && <Button size="sm" className="flex-1 lg:flex-none" onClick={() => onHandOver(d)}>Hand over</Button>}
               {canSave && stage === "money" && <Button size="sm" className="flex-1 lg:flex-none" onClick={() => onMoney(d)}>Money received</Button>}
             </>
           ),

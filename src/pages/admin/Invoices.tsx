@@ -7,6 +7,8 @@ import { BranchFilter, useBranchName } from "@/components/admin/BranchFilter";
 import { DocumentDialog } from "@/components/admin/documents/DocumentDialog";
 import { DocumentEditor } from "@/components/admin/documents/DocumentEditor";
 import { DocumentList, type Row } from "@/components/admin/documents/DocumentList";
+import { HandOverDialog } from "@/components/admin/documents/HandOverDialog";
+import { SaleDialog } from "@/components/admin/documents/SaleDialog";
 import { SendDialog } from "@/components/admin/documents/SendDialog";
 import { MoneyDialog } from "@/components/admin/documents/MoneyDialog";
 import { ChipButton } from "@/components/admin/stock/ChipButton";
@@ -16,8 +18,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/hooks/use-toast";
 import { usePublicSettings } from "@/hooks/usePublicSettings";
 import {
-  DOC_LABEL, docDate, docFits, docItemsText, docName, docPhone, docStage, docTag, documentsReady, isDocCancelled, isLate, isOffer, linksReady, loadBareOrders, loadDocs, loadOpenDocs,
-  makeOrderDocument, owedOn, paidOn, type BareOrder, type Doc, type DocStage,
+  DOC_LABEL, docDate, docFits, docItemsText, docName, docPhone, docStage, docTag, documentsReady, goodsLeft, isDocCancelled, isLate, isOffer, linksReady, loadBareOrders, loadDocs, loadOpenDocs,
+  makeOrderDocument, owedOn, paidOn, salesReady, type BareOrder, type Doc, type DocStage,
 } from "@/lib/documents";
 import { customerName, customerPhone } from "@/lib/orderCustomer";
 import { downloadCSV, formatInt } from "@/lib/reportAggregations";
@@ -55,6 +57,8 @@ export default function Invoices() {
   const [shown, setShown] = useState(PAGE);
   const [editing, setEditing] = useState<Doc | "new" | null>(null);
   const [money, setMoney] = useState<Doc | null>(null);
+  const [selling, setSelling] = useState<Doc | null>(null);
+  const [handing, setHanding] = useState<Doc | null>(null);
   const [sending, setSending] = useState<{ doc: Doc; reminder: boolean } | null>(null);
   const [making, setMaking] = useState<string | null>(null);
 
@@ -64,6 +68,7 @@ export default function Invoices() {
   const period = searching ? "all" : timeline;
   const ready = useQuery({ queryKey: ["documents", "ready"], queryFn: documentsReady, staleTime: Infinity });
   const links = useQuery({ queryKey: ["documents", "links-ready"], queryFn: linksReady, staleTime: Infinity });
+  const sales = useQuery({ queryKey: ["documents", "sales-ready"], queryFn: salesReady, staleTime: Infinity });
   const waiting = useQuery({ queryKey: ["documents", "open"], queryFn: loadOpenDocs, refetchInterval: 60_000 });
   const past = useQuery({
     queryKey: ["documents", "past", period, period === "custom" && custom], enabled: !live, placeholderData: keepPreviousData,
@@ -73,7 +78,7 @@ export default function Invoices() {
       return { docs, bare };
     },
   });
-  const canSave = ready.data === true;
+  const canSave = ready.data === true, canSell = canSave && sales.data === true;
   const source = live ? waiting : past;
   const now = new Date(source.dataUpdatedAt || Date.now());
   const here = (location: string | null) => branch === "all" || location === branch;
@@ -90,14 +95,14 @@ export default function Invoices() {
   const lateFirst = (rows: Doc[]) => [...rows].sort((a, b) => Number(isLate(b, now)) - Number(isLate(a, now)) || (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999"));
   const sections: [string, string, Doc[]][] = [
     ["To send", "check the prices, then send", at("send")], ["Waiting for money", "late ones first", lateFirst(at("money"))],
-    ["Waiting for an answer", "quotes and proformas that were sent", lateFirst(at("answer"))], ["Accepted", "ready to become an order", at("accepted")],
+    ["Waiting for an answer", "quotes and proformas that were sent", lateFirst(at("answer"))], ["Accepted", "ready to become a sale", at("accepted")], ["Goods to hand over", "sold, but the customer does not have everything yet", at("goods")],
   ];
   const visible: Row[] = live ? sections.flatMap(([, , rows]) => rows.map((doc) => ({ doc }))) : list;
   const unpaid = at("money"), late = unpaid.filter((d) => isLate(d, now));
   const sum = (rows: Doc[], of: (d: Doc) => number) => rows.reduce((total, d) => total + of(d), 0);
 
   const changed = () => {
-    ["documents", "document-changes", "admin-orders", "credit", "dashboard", "admin-menu-counts"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }));
+    ["documents", "document-changes", "admin-orders", "credit", "dashboard", "admin-menu-counts", "document-products", "document-stock", "stock"].forEach((key) => void queryClient.invalidateQueries({ queryKey: [key] }));
   };
   const make = async (o: BareOrder) => {
     setMaking(o.id);
@@ -116,7 +121,7 @@ export default function Invoices() {
     TIN: d.client_tin ?? "", Products: docItemsText(d.invoice_items), "Order or sale": d.orders?.order_number ?? "", Branch: branchName(d.location_id), Discount: d.discount, Delivery: d.delivery_fee ?? 0,
     VAT: d.tax_amount, Total: d.total, Paid: paidOn(d), "Still to pay": owedOn(d), "EBM number": d.ebm_number ?? "",
   }] : [])));
-  const draw = (rows: Row[]) => <DocumentList rows={rows} now={now} canSave={canSave} branchName={branchName} busy={making} onOpen={open} onMoney={setMoney} onRemind={(doc) => setSending({ doc, reminder: true })} onMake={(o) => void make(o)} />;
+  const draw = (rows: Row[]) => <DocumentList rows={rows} now={now} canSave={canSave} canSell={canSell} onSale={setSelling} onHandOver={setHanding} branchName={branchName} busy={making} onOpen={open} onMoney={setMoney} onRemind={(doc) => setSending({ doc, reminder: true })} onMake={(o) => void make(o)} />;
   const card = (label: string, amount: number, note: string, alarm = false) => (
     <div className="rounded-lg border bg-card p-3">
       <p className="text-xs text-muted-foreground">{label}</p>
@@ -138,6 +143,9 @@ export default function Invoices() {
       )}
       {ready.data && links.data === false && (
         <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">Private links, deposits and the history of reminders work once the database update for sending documents has been run in Supabase.</p>
+      )}
+      {ready.data && links.data && sales.data === false && (
+        <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">Turning an accepted quote into a sale works once the database update for it has been run in Supabase.</p>
       )}
       {waiting.data && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 max-sm:[&>*:last-child]:col-span-2">
@@ -189,14 +197,16 @@ export default function Invoices() {
           </>
         )}
 
-      {openId && !editing && !money && !sending && (
-        <DocumentDialog key={openId} id={openId} canSave={canSave} onClose={() => open(null)} onEdit={setEditing} onMoney={setMoney} onSend={(doc) => setSending({ doc, reminder: false })} onOpen={open} onChanged={changed} />
+      {openId && !editing && !money && !sending && !selling && !handing && (
+        <DocumentDialog key={openId} id={openId} canSave={canSave} canSell={canSell} onSale={setSelling} onHandOver={setHanding} onClose={() => open(null)} onEdit={setEditing} onMoney={setMoney} onSend={(doc) => setSending({ doc, reminder: false })} onOpen={open} onChanged={changed} />
       )}
       {editing && settings && (
         <DocumentEditor doc={editing === "new" ? null : editing} vatRate={vatPercent(settings)} canAskDeposit={links.data === true} onClose={() => setEditing(null)}
           onSaved={(id) => { setEditing(null); changed(); open(id); }} />
       )}
       {sending && settings && <SendDialog {...sending} settings={settings} onClose={() => setSending(null)} onSent={changed} />}
+      {selling && <SaleDialog doc={selling} onClose={() => setSelling(null)} onChangeDoc={() => { setEditing(selling); setSelling(null); }} onSaved={(sale) => { setSelling(null); changed(); if (sale) open(sale.invoice_id); }} />}
+      {handing?.orders && <HandOverDialog order={handing.orders} goods={goodsLeft(handing)} onClose={() => setHanding(null)} onSaved={() => { setHanding(null); changed(); }} />}
       {money && <MoneyDialog doc={money} onClose={() => setMoney(null)} onSaved={() => { setMoney(null); changed(); }} />}
     </div>
   );

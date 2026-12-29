@@ -8,7 +8,7 @@ import { loadPickProducts, type DocItem } from "@/lib/documents";
 import { formatInt } from "@/lib/reportAggregations";
 
 /** Adds a product of the catalogue, each size or colour with its own price. */
-export function ProductPicker({ onPick }: { onPick: (item: Omit<DocItem, "total">) => void }) {
+export function ProductPicker({ onPick, label = "Add from catalogue" }: { label?: string; onPick: (item: Omit<DocItem, "total">) => void }) {
   const [open, setOpen] = useState(false);
   const products = useQuery({ queryKey: ["document-products"], queryFn: loadPickProducts, staleTime: 60_000 });
   const options = (products.data ?? []).flatMap((p) => {
@@ -19,7 +19,7 @@ export function ProductPicker({ onPick }: { onPick: (item: Omit<DocItem, "total"
   });
   return (
     <Popover open={open} onOpenChange={setOpen} modal>
-      <PopoverTrigger asChild><Button type="button" variant="outline" size="sm"><Package className="mr-1.5 h-4 w-4" /> Add from catalogue</Button></PopoverTrigger>
+      <PopoverTrigger asChild><Button type="button" variant="outline" size="sm"><Package className="mr-1.5 h-4 w-4" /> {label}</Button></PopoverTrigger>
       <PopoverContent align="start" className="w-[min(22rem,calc(100vw-3rem))] p-0">
         <Command>
           <CommandInput placeholder="Search products" />

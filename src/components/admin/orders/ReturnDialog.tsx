@@ -60,7 +60,7 @@ export function ReturnDialog({ order, items, card, branch, onClose, onChanged }:
           return (
             <div key={i.id} className="space-y-2 rounded-lg border p-3">
               <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0 text-sm"><p className="break-words font-medium">{i.name}</p><p className="text-xs text-muted-foreground">{i.quantity} on this order</p></div>
+                <div className="min-w-0 text-sm"><p className="break-words font-medium">{i.name}</p><p className="text-xs text-muted-foreground">{i.quantity} on this order{i.to_give ? `. ${i.to_give} not handed over yet, those come off first` : ""}</p></div>
                 <div className="flex shrink-0 items-center gap-1" role="group" aria-label={`Pieces of ${i.name}`}>
                   <Button type="button" size="icon" variant="outline" className="h-10 w-10" aria-label="One less" disabled={!n} onClick={() => set(i.id, n - 1)}><Minus className="h-4 w-4" /></Button>
                   <output className="w-9 text-center font-semibold tabular-nums">{n}</output>

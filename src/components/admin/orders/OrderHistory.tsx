@@ -19,7 +19,7 @@ export function OrderHistory({ order, events, names, branch, onChanged }: {
   const by = (id: string | null) => (id ? ` by ${names[id] ?? "a former colleague"}` : "");
   const titles: Record<string, string> = {
     pending: "Moved back to new", processing: "Not sent after all", shipped: "Sent", delivered: isPickup(order) ? "Picked up" : "Delivered",
-    whatsapp: "WhatsApp message opened", email: "Email sent to the customer", returned: "Goods taken back",
+    whatsapp: "WhatsApp message opened", email: "Email sent to the customer", returned: "Goods taken back", handed_over: "Goods handed over",
   };
   // Confirming and cancelling are saved on the order itself, so orders from before this history show them too.
   const steps: Step[] = [

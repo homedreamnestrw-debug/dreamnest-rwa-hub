@@ -17,8 +17,8 @@ import { documentPdf, pdfName } from "./documentPdf";
 import { PrintPaper, printPaper } from "./PrintPaper";
 
 /** One document: what the customer sees, what can be done with it and what happened. */
-export function DocumentDialog({ id, canSave, onClose, onEdit, onMoney, onSend, onOpen, onChanged }: {
-  id: string; canSave: boolean; onClose: () => void; onEdit: (d: Doc) => void; onMoney: (d: Doc) => void; onSend: (d: Doc) => void; onOpen: (id: string) => void; onChanged: () => void;
+export function DocumentDialog({ id, canSave, canSell, onClose, onEdit, onMoney, onSend, onSale, onHandOver, onOpen, onChanged }: {
+  id: string; canSave: boolean; canSell: boolean; onSale: (d: Doc) => void; onHandOver: (d: Doc) => void; onClose: () => void; onEdit: (d: Doc) => void; onMoney: (d: Doc) => void; onSend: (d: Doc) => void; onOpen: (id: string) => void; onChanged: () => void;
 }) {
   const { data: settings } = usePublicSettings();
   const found = useQuery({ queryKey: ["documents", "one", id], queryFn: () => loadDoc(id) });
@@ -41,6 +41,7 @@ export function DocumentDialog({ id, canSave, onClose, onEdit, onMoney, onSend, 
   const mark = (status: "sent" | "accepted" | "declined") => run(async () => { await setDocumentStatus(id, status); onChanged(); });
   const stage = doc && docStage(doc);
   const owed = doc ? owedOn(doc) : 0;
+  const became = !!doc && isOffer(doc) && !!doc.order_id;
   const online = doc?.orders?.channel === "online";
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -53,9 +54,11 @@ export function DocumentDialog({ id, canSave, onClose, onEdit, onMoney, onSend, 
         {doc && paper && (
           <div className="grid min-w-0 gap-4">
             <div className="flex flex-wrap gap-2">
-              {canSave && owed > 0 && !online && <Button size="sm" variant={stage === "send" ? "outline" : "default"} onClick={() => onMoney(doc)}>Money received</Button>}
+              {canSell && stage === "accepted" && <Button size="sm" onClick={() => onSale(doc)}>Make the invoice</Button>}
+              {stage === "goods" && <Button size="sm" onClick={() => onHandOver(doc)}>Hand over goods</Button>}
+              {canSave && owed > 0 && !online && <Button size="sm" variant={stage === "send" || stage === "accepted" ? "outline" : "default"} onClick={() => onMoney(doc)}>Money received</Button>}
               {owed > 0 && online && <Button size="sm" variant="outline" asChild><Link to="/admin/orders">Take the money on Orders</Link></Button>}
-              {canSave && stage !== "cancelled" && <Button size="sm" variant={stage === "send" ? "default" : "outline"} onClick={() => onSend(doc)}><Send className="mr-1.5 h-4 w-4" /> Send</Button>}
+              {canSave && stage !== "cancelled" && !became && <Button size="sm" variant={stage === "send" ? "default" : "outline"} onClick={() => onSend(doc)}><Send className="mr-1.5 h-4 w-4" /> Send</Button>}
               {canSave && stage === "send" && <Button size="sm" variant="outline" disabled={busy} onClick={() => void mark("sent")}>Mark as sent</Button>}
               {canSave && isOffer(doc) && ["answer", "send"].includes(stage!) && (
                 <>
@@ -69,12 +72,16 @@ export function DocumentDialog({ id, canSave, onClose, onEdit, onMoney, onSend, 
                 const p = latest ? documentPaper(doc, latest, doc.created_by ? names.data?.[doc.created_by] : null) : paper;
                 await sharePdf(await documentPdf(p), pdfName(p), `${p.title} ${p.number}`);
               })}><Download className="mr-1.5 h-4 w-4" /> PDF</Button>
-              {canSave && stage !== "cancelled" && <Button size="sm" variant="outline" onClick={() => onEdit(doc)}><Pencil className="mr-1.5 h-4 w-4" /> Change</Button>}
+              {canSave && stage !== "cancelled" && !became && <Button size="sm" variant="outline" onClick={() => onEdit(doc)}><Pencil className="mr-1.5 h-4 w-4" /> Change</Button>}
               {canSave && doc.order_id && doc.document_type === "receipt" && stage !== "cancelled" && doc.orders?.payment_status !== "refunded" && (
                 <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(async () => { const made = await makeOrderDocument(doc.order_id!, "invoice"); onChanged(); onOpen(made); })}>Invoice of this sale</Button>
               )}
-              {canSave && stage !== "cancelled" && doc.orders?.payment_status !== "refunded" && <Button size="sm" variant="outline" className="text-destructive" onClick={() => setCancelling(true)}>Cancel</Button>}
+              {canSell && doc.document_type === "invoice" && !doc.order_id && stage !== "cancelled" && <Button size="sm" variant="outline" onClick={() => onSale(doc)}>Add to sales and stock</Button>}
+              {canSave && stage !== "cancelled" && !became && doc.orders?.payment_status !== "refunded" && <Button size="sm" variant="outline" className="text-destructive" onClick={() => setCancelling(true)}>Cancel</Button>}
             </div>
+            {doc.orders && (
+              <p className="text-sm text-muted-foreground">{became ? `The customer accepted this, and it became sale #${doc.orders.order_number}.` : `This belongs to ${online ? "order" : "sale"} #${doc.orders.order_number}.`} <Link className="underline underline-offset-4" to={`/admin/orders?order=${doc.order_id}`}>Open the {online ? "order" : "sale"}</Link></p>
+            )}
             {doc.private_note && <p className="whitespace-pre-wrap break-words rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"><b className="font-medium">Private note, not printed.</b> {doc.private_note.replace(/\s*\[catalogue [^\]]+\]/, "")}</p>}
             <DocumentPaper paper={paper} />
             <PrintPaper paper={paper} />
