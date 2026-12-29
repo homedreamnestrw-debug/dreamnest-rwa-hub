@@ -77,15 +77,8 @@ export const FORMATS: Record<
 };
 
 export type StyleVariant =
-  | "editorial"
   | "editorial_soft"
-  | "magazine"
-  | "bold_banner"
   | "catalogue"
-  | "ribbon"
-  | "minimal_poster"
-  | "split_dark"
-  | "invitation"
   | "product_focus"
   | "mirror_reflection"
   | "emerald_silk"
@@ -95,15 +88,8 @@ export type StyleVariant =
 export const STYLE_VARIANTS: { key: StyleVariant; label: string }[] = [
   { key: "emerald_silk", label: "Emerald Silk" },
   { key: "espresso_frame", label: "Espresso Gold" },
-  { key: "editorial", label: "Editorial Frame" },
   { key: "editorial_soft", label: "Editorial Soft" },
-  { key: "magazine", label: "Magazine Stack" },
-  { key: "bold_banner", label: "Bold Banner" },
   { key: "catalogue", label: "Catalogue Hero" },
-  { key: "ribbon", label: "Image Ribbon" },
-  { key: "minimal_poster", label: "Minimal Poster" },
-  { key: "split_dark", label: "Split Dark" },
-  { key: "invitation", label: "Invitation Frame" },
   { key: "product_focus", label: "Product Focus" },
   { key: "mirror_reflection", label: "Mirror Reflection" },
   { key: "image_only", label: "Pure Product" },
@@ -120,7 +106,6 @@ export type LogoPosition =
 
 export type TextPosition = "top" | "center" | "bottom";
 
-export const TAGLINE = "Sweet dreams start with the perfect bedding...";
 export const SITE_URL = "dreamnestrw.com";
 export const WHATSAPP_NUMBER = "0788 742 122";
 export const BRAND_NAME = "DreamNest";

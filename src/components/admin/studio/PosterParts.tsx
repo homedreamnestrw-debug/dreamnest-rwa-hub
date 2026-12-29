@@ -4,6 +4,7 @@ import Konva from "konva";
 import emblemUrl from "@/assets/studio-nest-emblem.svg";
 import { FONTS, BRAND_NAME } from "./templates/brandTokens";
 import { luxuryInks, parseCategoryStrip } from "./templates/luxuryFrameLayout";
+import { drawPhoto } from "./drawPhoto";
 import { GlobeIcon, PhoneIcon, PinIcon } from "./FrameIcons";
 
 // Shared pieces of the DreamNest poster look: the nest + DREAMNEST lockup, the gold
@@ -301,14 +302,8 @@ export function CoverPhoto({ image, w, h, zoom, offsetX, offsetY }: {
   const ih = image.height * fit;
   const x = (w - iw) / 2 + w * offsetX / 100;
   const y = (h - ih) / 2 + h * offsetY / 100;
-  // Draw with high-quality resampling: the browser default ("low") makes large
-  // product photos look soft and grainy once they are scaled into the frame.
   return <Shape x={x} y={y} width={iw} height={ih}
-    sceneFunc={(ctx) => {
-      ctx.setAttr("imageSmoothingEnabled", true);
-      ctx.setAttr("imageSmoothingQuality", "high");
-      ctx.drawImage(image, 0, 0, iw, ih);
-    }}
+    sceneFunc={(ctx) => drawPhoto(ctx, image, iw, ih)}
     hitFunc={(ctx, shape) => { ctx.beginPath(); ctx.rect(0, 0, iw, ih); ctx.closePath(); ctx.fillStrokeShape(shape); }} />;
 }
 

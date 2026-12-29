@@ -1,6 +1,5 @@
 import { forwardRef, useEffect } from "react";
 import { Group, Layer, Rect, Stage, Text } from "react-konva";
-import useImage from "use-image";
 import Konva from "konva";
 import type { AnnouncementDraft } from "./announcementDraft";
 import { BrandLockup, CoverPhoto, DETAIL_FONT, fitText, GoldBadge, goldBadgeWidth, GoldRing, GoldWave, LuxuryGround,
@@ -9,6 +8,7 @@ import type { PosterSlot } from "./AllSizes";
 import { announcementTemplate, announcementText } from "./templates/announcementRenderers";
 import { FORMATS, type PlatformFormat, SITE_URL } from "./templates/brandTokens";
 import { luxuryFrameLayout, luxuryGround, luxuryInks } from "./templates/luxuryFrameLayout";
+import { usePhoto } from "./usePhoto";
 import type { ShopContact } from "./useShopContact";
 
 interface Props extends Pick<PosterSlot, "scale" | "onStatus"> {
@@ -32,7 +32,7 @@ export const AnnouncementPoster = forwardRef<Konva.Stage, Props>(({ draft, conta
   const { headline, message } = announcementText(template, draft.values);
   const quiet = Boolean(template.respectful);
   const photoUrl = quiet ? "" : draft.photoUrl ?? "";
-  const [photo, photoStatus] = useImage(photoUrl, "anonymous");
+  const [photo, photoStatus] = usePhoto(photoUrl);
   const { emblem, fontsVersion } = usePosterAssets();
   const status = photoUrl && photoStatus !== "loaded" ? photoStatus : emblem ? "loaded" : "loading";
   useEffect(() => {
