@@ -3,13 +3,11 @@ import {
   Stage,
   Layer,
   Rect,
-  Image as KImage,
+  Shape,
   Text,
   Group,
   Line,
-  Circle,
 } from "react-konva";
-import useImage from "use-image";
 import Konva from "konva";
 import {
   COLORS,
@@ -28,8 +26,11 @@ import {
 } from "./templates/productCardRenderers";
 import { POSTER_TAGLINE } from "@/lib/studioLanguage";
 import { posterBadges } from "./templates/posterBadges";
+import { drawPhoto } from "./drawPhoto";
+import { usePhoto } from "./usePhoto";
 import { LuxuryFrame } from "./LuxuryFrame";
 import { DEFAULT_PRICE_SIZE, isLuxuryFrame, luxuryInks } from "./templates/luxuryFrameLayout";
+import { frameColors } from "./templates/frameColors";
 import { BrandLockup, CategoryStrip, GoldWave, PosterFooter, lockupWidth, usePosterAssets } from "./PosterParts";
 
 export interface ElementPositions {
@@ -138,12 +139,18 @@ function CoverImage({
         }
       }}
     >
-      <KImage
-        image={img}
+      <Shape
         x={baseX + dx}
         y={baseY + dy}
         width={scaledW}
         height={scaledH}
+        sceneFunc={(ctx) => drawPhoto(ctx, img, scaledW, scaledH)}
+        hitFunc={(ctx, shape) => {
+          ctx.beginPath();
+          ctx.rect(0, 0, scaledW, scaledH);
+          ctx.closePath();
+          ctx.fillStrokeShape(shape);
+        }}
       />
     </Group>
   );
@@ -180,23 +187,22 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
     const dim = FORMATS[config.format];
     const w = dim.w;
     const h = dim.h;
-    // A luxury shade recolours the whole frame; the classic shades only tint accents.
     const shade = LUXURY_SHADES[config.color];
-    const shadeGround = shade && !["product_focus", "image_only", "editorial_soft"].includes(config.style) ? shade : undefined;
+    const { photoFills, ground, ink, dark: groundIsDark } = frameColors(config.style, config.color);
     const accent = shade?.accent ?? COLORS[config.color] ?? COLORS.terracotta;
     const fontOption = FONT_OPTIONS.find((f) => f.key === config.font);
     const isMaison = config.font === "maison";
     const pricing = pricingFor(product, config.overlays, texts.price, config.language);
 
-    const [mainImg, mainStatus] = useImage(mainImageUrl ?? "", "anonymous");
+    const [mainImg, mainStatus] = usePhoto(mainImageUrl ?? "");
     // Nest emblem + poster fonts shared with the luxury frames (logo lockup, strip, footer).
     const { emblem, fontsVersion } = usePosterAssets();
-    const [sat0, status0] = useImage(satelliteUrls[0] ?? "", "anonymous");
-    const [sat1, status1] = useImage(satelliteUrls[1] ?? "", "anonymous");
-    const [sat2, status2] = useImage(satelliteUrls[2] ?? "", "anonymous");
-    const [sat3, status3] = useImage(satelliteUrls[3] ?? "", "anonymous");
-    const [sat4, status4] = useImage(satelliteUrls[4] ?? "", "anonymous");
-    const [sat5, status5] = useImage(satelliteUrls[5] ?? "", "anonymous");
+    const [sat0, status0] = usePhoto(satelliteUrls[0] ?? "");
+    const [sat1, status1] = usePhoto(satelliteUrls[1] ?? "");
+    const [sat2, status2] = usePhoto(satelliteUrls[2] ?? "");
+    const [sat3, status3] = usePhoto(satelliteUrls[3] ?? "");
+    const [sat4, status4] = usePhoto(satelliteUrls[4] ?? "");
+    const [sat5, status5] = usePhoto(satelliteUrls[5] ?? "");
     const sats = [sat0, sat1, sat2, sat3, sat4, sat5];
     // The small photos only have to be there when the poster shows them. One that fails is left out.
     const satsLoading = config.overlays.galleryView && [status0, status1, status2, status3, status4, status5]
@@ -296,7 +302,7 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
     // Luxury footer band: price | address | phone and website.
     const footerH = Math.round(unit * 0.12);
 
-    // Per-style image rect to mirror the thumbnail layouts in CardPreview.tsx
+    // Where the photo goes in each frame
     const isVerticalLayout = h > w;
     // Inset photos start below the strip + top logo so the lockup never sits on the photo.
     const logoOnTop = config.logoPosition === "top-left" || config.logoPosition === "top-right";
@@ -322,38 +328,16 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
     }, [config.style, w, h, pad, isVerticalLayout, logoOnTop, config.overlays.showLogo, headerClear, footerH, unit, textReserve]);
     const imageInset = styleImgRect.x > 0 && styleImgRect.y > 0;
     // Side-panel layouts put the text in the free column beside the photo.
-    const sideText = (config.style === "catalogue" || config.style === "split_dark") && !isVerticalLayout;
+    const sideText = config.style === "catalogue" && !isVerticalLayout;
     const textX = sideText ? styleImgRect.w + pad : pad;
     const textW = w - textX - pad;
     function baseImgRect() {
       const s = config.style;
-      const p6 = Math.round(w * 0.06);
-      const p5 = Math.round(w * 0.05);
       switch (s) {
-        case "editorial":
-          return { x: p6, y: Math.round(h * 0.13), w: w - p6 * 2, h: isVerticalLayout ? Math.round(h * 0.55) : Math.round(h * 0.62) };
         case "editorial_soft":
           return { x: 0, y: 0, w, h };
-        case "magazine":
-          return { x: p6, y: Math.round(h * 0.32), w: w - p6 * 2, h: Math.round(h * 0.5) };
-        case "bold_banner":
-          return { x: p5, y: Math.round(h * 0.22), w: Math.round(w * 0.5), h: Math.round(h * 0.55) };
         case "catalogue":
           return { x: 0, y: 0, w: Math.round(w * 0.58), h };
-        case "ribbon": {
-          const cardSize = Math.round(Math.min(w, h) * 0.55);
-          return { x: Math.round((w - cardSize) / 2), y: Math.round(h * 0.22), w: cardSize, h: cardSize };
-        }
-        case "minimal_poster": {
-          const imgSize = Math.round(Math.min(w, h) * 0.42);
-          return { x: Math.round((w - imgSize) / 2), y: Math.round(h * 0.35), w: imgSize, h: imgSize };
-        }
-        case "split_dark":
-          return isVerticalLayout
-            ? { x: 0, y: 0, w, h: Math.round(h * 0.55) }
-            : { x: 0, y: 0, w: Math.round(w * 0.55), h };
-        case "invitation":
-          return { x: Math.round(w * 0.12), y: Math.round(h * 0.2), w: Math.round(w * 0.45), h: Math.round(h * 0.55) };
         case "product_focus":
           return { x: 0, y: 0, w, h };
         case "image_only":
@@ -406,6 +390,9 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
 
 
     const P = (key: string) => positions[key] ?? defaultPositions[key] ?? { x: 0, y: 0 };
+
+    const scrimRgb = groundIsDark ? "0,0,0" : "255,250,242";
+    const scrim = { y: P("productName").y - h * 0.09, h: h * 0.34, clear: `rgba(${scrimRgb},0)`, full: `rgba(${scrimRgb},0.6)` };
 
     // Texts with fallbacks
     const T = (key: string, fallback: string) => texts[key] ?? fallback;
@@ -465,11 +452,11 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
     const showFooter = (Boolean(product) && config.overlays.showPrice) || config.overlays.showActionPhone
       || config.overlays.showActionWeb || (config.overlays.luxuryShowAddress ?? true);
 
-    const onDarkStyle = ["bold_banner", "catalogue", "split_dark"].includes(config.style);
-    // Ribbon text sits on the light panel band, so it takes dark ink under a luxury shade.
-    const textOnBg = shadeGround ? (config.style === "ribbon" ? "#2B1A10" : shadeGround.ink)
-      : onDarkStyle ? COLORS.warmWhite : COLORS.charcoal;
-    const groundIsDark = shadeGround ? shadeGround.dark : onDarkStyle;
+    // On these frames the logo stands on the photo, so it does not follow the colour of the name.
+    const logoOnDark = photoFills ? false : config.style === "catalogue" && !shade ? true : groundIsDark;
+    // Over a photo, a soft glow in the opposite tone keeps the text readable.
+    const textGlow = photoFills
+      ? { shadowColor: groundIsDark ? "#000000" : "#FFFFFF", shadowBlur: unit * 0.02, shadowOpacity: 0.9 } : {};
 
     if (isLuxuryFrame(config.style)) {
       return <Stage ref={ref} width={w * scale} height={h * scale} scaleX={scale} scaleY={scale}>
@@ -498,54 +485,9 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
             {/* Style-driven background */}
             {(() => {
               const s = config.style;
-              const panelFill = shadeGround?.panel ?? COLORS.cream;
-              const bgFill = shadeGround ? shadeGround.ground
-                : s === "bold_banner" ? COLORS.midnight
-                : s === "catalogue" || s === "split_dark" ? COLORS.charcoal
-                : s === "ribbon" ? accent
-                : s === "magazine" || s === "minimal_poster" ? COLORS.warmWhite
-                : s === "invitation" ? COLORS.cream
-                : s === "image_only" ? COLORS.warmWhite
-                : COLORS.cream;
               return (
                 <>
-                  <Rect width={w} height={h} fill={bgFill} />
-                  {/* Style-specific accent shapes */}
-                  {s === "bold_banner" && (
-                    <Circle x={w * 0.95} y={h * 0.1} radius={w * 0.55} fill={shadeGround ? shadeGround.accent : SOFT_GOLD} opacity={shadeGround ? 0.9 : 0.95} />
-                  )}
-                  {s === "ribbon" && (
-                    <Rect x={0} y={h * 0.18} width={w} height={h * 0.64} fill={panelFill} />
-                  )}
-                  {s === "split_dark" && (
-                    <Rect x={0} y={0} width={w / 2} height={h} fill={panelFill} />
-                  )}
-                  {s === "editorial_soft" && (
-                    <Rect
-                      x={0}
-                      y={Math.round(h * 0.55)}
-                      width={w}
-                      height={Math.round(h * 0.45)}
-                      fillLinearGradientStartPoint={{ x: 0, y: 0 }}
-                      fillLinearGradientEndPoint={{ x: 0, y: Math.round(h * 0.45) }}
-                      fillLinearGradientColorStops={[0, "rgba(0,0,0,0)", 1, "rgba(0,0,0,0.35)"]}
-                    />
-                  )}
-                  {s === "minimal_poster" && (
-                    <Line points={[w * 0.1, h * 0.5, w * 0.22, h * 0.5]} stroke={accent} strokeWidth={3} />
-                  )}
-                  {s === "invitation" && (
-                    <Line
-                      closed
-                      points={[
-                        w * 0.09, h * 0.16,
-                        w * 0.60, h * 0.16,
-                        w * 0.50, h * 0.80,
-                        w * 0.09, h * 0.80,
-                      ]}
-                      fill={shadeGround ? shadeGround.accent : COLORS.teal}
-                    />
-                  )}
+                  <Rect width={w} height={h} fill={ground} />
                   {s === "product_focus" && (
                     <>
                       {/* Full-bleed product image as background */}
@@ -668,8 +610,8 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
                           offsetYPct={0}
                         />
                       </Group>
-                      {/* Soft cream wash to push backdrop further back */}
-                      <Rect width={w} height={h} fill={COLORS.cream} opacity={0.45} />
+                      {/* Soft wash to push backdrop further back */}
+                      <Rect width={w} height={h} fill={ground} opacity={0.45} />
                       {/* Subtle vignette for focus on the centered card */}
                       <Rect
                         width={w}
@@ -701,7 +643,7 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
                       />
                     </Group>
                   )}
-                  {s !== "bold_banner" && s !== "ribbon" && s !== "split_dark" && s !== "invitation" && s !== "product_focus" && s !== "mirror_reflection" && s !== "image_only" && (
+                  {s === "catalogue" && (
                     <Rect width={w} height={h} fill={accent} opacity={0.06} />
                   )}
                 </>
@@ -879,6 +821,19 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
             </Group>
             )}
 
+            {/* Shade behind the text on frames filled by the photo */}
+            {photoFills && product && config.overlays.showName && (
+              <Rect
+                y={scrim.y}
+                width={w}
+                height={scrim.h}
+                listening={false}
+                fillLinearGradientStartPoint={{ x: 0, y: 0 }}
+                fillLinearGradientEndPoint={{ x: 0, y: scrim.h }}
+                fillLinearGradientColorStops={[0, scrim.clear, 0.35, scrim.full, 0.65, scrim.full, 1, scrim.clear]}
+              />
+            )}
+
             {/* Logo: nest + DREAMNEST lockup, on an optional pill */}
             {config.overlays.showLogo && (
               <Group key={`logo-${fontsVersion}`} x={P("logo").x} y={P("logo").y} {...makeDragHandlers("logo")}>
@@ -897,7 +852,7 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
                   inks={inks}
                   x={logoPadX}
                   y={logoPadY}
-                  tone={config.overlays.logoBg === "white" ? "dark" : config.overlays.logoBg === "dark" || groundIsDark ? "light" : "dark"}
+                  tone={config.overlays.logoBg === "white" ? "dark" : config.overlays.logoBg === "dark" || logoOnDark ? "light" : "dark"}
                   opacity={config.overlays.logoOpacity / 100}
                 />
                 {editMode && (
@@ -932,7 +887,8 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
                   fontStyle={fontOption?.group === "luxury" ? String(fontOption.weight) : "700"}
                   fontSize={nameSize}
                   letterSpacing={isMaison ? Math.round(nameSize * 0.16) : 0}
-                  fill={textOnBg}
+                  fill={ink}
+                  {...textGlow}
                   lineHeight={1.05}
                   onDblClick={handleDblClick("productName", T("productName", product.name))}
                   onDblTap={handleDblClick("productName", T("productName", product.name))}
@@ -980,7 +936,8 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
                   fontFamily={fontOption?.group === "luxury" ? FONTS.luxurySerif : FONTS.serif}
                   fontSize={taglineSize}
                   fontStyle="500"
-                  fill={textOnBg}
+                  fill={ink}
+                  {...textGlow}
                   onDblClick={handleDblClick("tagline", T("tagline", TAG))}
                   onDblTap={handleDblClick("tagline", T("tagline", TAG))}
                 />
@@ -1108,9 +1065,7 @@ export const BrandedEditor = forwardRef<Konva.Stage, BrandedEditorProps>(
               const gap = Math.round(w * 0.025 * scale);
               const labelSize = Math.round(w * 0.022 * scale);
               const glyphs = ["♛", "❀", "✦", "✿", "★"];
-              const onDarkBg = ["bold_banner", "catalogue", "split_dark"].includes(config.style);
-              const autoLabel = shadeGround ? shadeGround.ink : onDarkBg ? COLORS.warmWhite : COLORS.charcoal;
-              const labelFill = config.overlays.featurePillTextColor || autoLabel;
+              const labelFill = config.overlays.featurePillTextColor || ink;
               const letterGap = 2;
               const availW = circle * 2;
               const measureWord = (word: string) =>

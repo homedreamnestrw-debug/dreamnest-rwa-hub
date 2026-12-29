@@ -24,6 +24,13 @@ describe("saved posters", () => {
     expect(back.language).toBe("fr");
     expect(back).not.toHaveProperty("old");
   });
+
+  it("opens a poster made with a removed frame in the standard frame", () => {
+    const positions = { logo: { x: 5, y: 5 } };
+    const back = restoreDraft({ ...poster, style: "bold_banner", positions, texts: { price: "5,000" } } as never);
+    expect(back).toMatchObject({ productId: "p1", style: "emerald_silk", positions: {}, texts: { price: "5,000" } });
+    expect(restoreDraft({ ...poster, style: "catalogue", positions })).toMatchObject({ style: "catalogue", positions });
+  });
 });
 
 it("plans in Kigali time", () => {

@@ -32,10 +32,10 @@ export const exportPoster = (stage: Konva.Stage, type: "image/png" | "image/jpeg
 
 const THUMBNAIL_WIDTH = 360;
 
-/** Small picture for the My posts list, or null when a photo does not allow it. */
-export function posterThumbnail(stage: Konva.Stage): string | null {
+/** Small picture for the My posts list and the frames to choose from, or null when a photo does not allow it. */
+export function posterThumbnail(stage: Konva.Stage, width = THUMBNAIL_WIDTH): string | null {
   try {
-    return render(stage, "image/jpeg", 0.8, THUMBNAIL_WIDTH / (stage.width() / (stage.scaleX() || 1)));
+    return render(stage, "image/jpeg", 0.8, width / (stage.width() / (stage.scaleX() || 1)));
   } catch {
     return null;
   }

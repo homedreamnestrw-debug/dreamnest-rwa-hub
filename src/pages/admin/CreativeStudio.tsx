@@ -476,7 +476,8 @@ function PostMaker({ canSave }: { canSave?: boolean }) {
 
           <div className="space-y-2">
             <h2 className="text-sm font-medium">Frame</h2>
-            <VariationGrid baseConfig={config} product={posterProduct} logo={logo} selected={style} onSelect={selectTemplate} />
+            <VariationGrid config={config} product={posterProduct} photoUrl={draft.polishedUrl ?? mainImageUrl} texts={texts}
+              selected={style} onSelect={selectTemplate} />
           </div>
 
           <Accordion type="multiple" className="border-t">
