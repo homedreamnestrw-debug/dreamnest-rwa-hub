@@ -131,7 +131,8 @@ export function ReceiptsSection() {
         </div>
         <SettingInput field="tagline" label="Line under the name" hint="On A4 invoices and receipts." />
         <SettingInput field="receipt_header" label="Text at the top" long hint="On POS receipts." />
-        <SettingInput field="receipt_footer" label="Text at the bottom" long placeholder="Thank you for your purchase!" hint="On receipts and invoices, such as the return rules or your TIN." />
+        <SettingInput field="receipt_footer" label="Text at the bottom" long placeholder="Thank you for your purchase!" hint="On receipts and invoices, such as the return rules." />
+        {"tin" in draft.values && <SettingInput field="tin" label="TIN" placeholder="123 456 789" hint="The tax number of the shop, on every quote, invoice and receipt." />}
       </Block>
       <Block title="VAT">
         <div className="max-w-xs">

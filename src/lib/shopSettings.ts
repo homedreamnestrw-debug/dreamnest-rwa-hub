@@ -26,6 +26,7 @@ const FIELDS = {
   tagline: { label: "Line under the name", section: "receipts" },
   receipt_header: { label: "Text at the top", section: "receipts" },
   receipt_footer: { label: "Text at the bottom", section: "receipts" },
+  tin: { label: "TIN", section: "receipts" },
   vat_percentage: { label: "VAT", section: "receipts", number: true, max: 100 },
   referral_points_enabled: { label: "Referral points", section: "referral" },
   referral_points_percent: { label: "Referral reward", section: "referral", number: true, max: 100 },

@@ -165,6 +165,9 @@ export const UPDATE_LIBRARY: LibraryUpdate[] = [
   { id: "settings-safety", area: "settings", jobs: [], needs: ["settings_history", "*"], title: "Backups, history and early warnings",
     what: "A full copy is saved to Google Drive every Sunday. Settings shows who changed what, and you get an alert if Google Drive stops or Supabase is 80% full.",
     helps: "Nothing gets lost, and you hear about a problem before it stops the shop." },
+  { id: "invoices-correct", area: "pos", jobs: ["sales"], needs: ["invoice_payments", "id"], title: "Invoices, quotes and receipts that are always right",
+    what: "The Invoices page starts with what still has to be sent or paid. VAT is counted once, each payment is saved with its date, and one search finds any document.",
+    helps: "Customers get a clear document with how to pay on it, and you see at once who is late." },
 ];
 
 export const DEFAULT_SUBJECT = "What's new in the DreamNest admin";

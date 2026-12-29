@@ -22,7 +22,8 @@ import {
   Gift, HandCoins, PauseCircle, ListOrdered, Lock, Wallet, List, Columns2, LayoutGrid,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
-import { buildOrderInvoicePdfFromData } from "@/lib/receiptUtils";
+import { shopBlock, totalLines, type Paper } from "@/lib/documentPaper";
+import { documentPdf, pdfName } from "@/components/admin/documents/documentPdf";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useHideAdminBottomNav } from "@/hooks/useHideAdminBottomNav";
 import { ProductThumb } from "@/components/ui/product-thumb";
@@ -1070,29 +1071,27 @@ export default function POS() {
   const downloadReceipt = async () => {
     if (!receiptOrder) return;
     try {
-      await buildOrderInvoicePdfFromData({
-        documentType: "RECEIPT",
-        documentNumber: String(receiptOrder.order_number),
-        createdAt: new Date(receiptOrder.created_at),
-        status: receiptOrder.payment_status,
-        customerName: receiptOrder.customer_name || null,
-        customerPhone: receiptOrder.customer_phone || null,
-        paymentMethod: salePaymentLabel(receiptOrder),
-        servedBy: receiptOrder.served_by_name || null,
-        items: receiptOrder.items.map(i => ({
-          description: i.name,
-          quantity: i.quantity,
-          unit_price: i.selling_price,
-          total: i.selling_price * i.quantity,
-        })),
-        subtotal: receiptOrder.subtotal,
-        discount: receiptOrder.discount_amount,
-        taxRate: Math.round(vatRate * 100),
-        taxAmount: receiptOrder.tax,
-        total: receiptOrder.total,
-        amountPaid: receiptOrder.amount_paid ?? null,
-        notes: [receiptOrder.notes, payBy(receiptOrder) && `Balance to pay by ${payBy(receiptOrder)}`].filter(Boolean).join("\n") || null,
-      });
+      if (!settings) throw new Error("The shop details are not loaded yet. Please try again.");
+      const o = receiptOrder;
+      const owed = ["unpaid", "partial"].includes(o.payment_status) ? o.total - (o.amount_paid ?? 0) : 0;
+      const by = payBy(o);
+      const paper: Paper = {
+        title: "Receipt", number: `#${o.order_number}`, shop: shopBlock(settings), forLabel: "Receipt for",
+        customer: [o.customer_name, o.customer_phone].filter((t): t is string => !!t),
+        facts: [
+          { label: "Date", value: format(new Date(o.created_at), "d MMMM yyyy, HH:mm") },
+          ...(owed > 0 && by ? [{ label: "Pay before", value: by, strong: true }] : []),
+          ...(o.served_by_name ? [{ label: "Served by", value: o.served_by_name }] : []),
+        ],
+        items: o.items.map((i) => ({ description: i.name, quantity: String(i.quantity), price: i.selling_price.toLocaleString("en-US"), amount: (i.selling_price * i.quantity).toLocaleString("en-US") })),
+        totals: [
+          ...totalLines({ goods: o.subtotal, discount: o.discount_amount, delivery: 0, vatMode: "included", rate: Math.round(vatRate * 100), vat: o.tax, total: o.total }, "Total"),
+          ...(owed < o.total ? [{ label: owed > 0 ? "Paid" : `Paid, ${salePaymentLabel(o)}`, amount: (o.total - owed).toLocaleString("en-US") }] : []),
+          ...(owed > 0 ? [{ label: "Still to pay", amount: `${owed.toLocaleString("en-US")} RWF`, look: "owed" as const }] : []),
+        ],
+        howToPay: [], notes: o.notes ?? "", cancelled: "", footer: receiptFooter || "Thank you for your purchase!",
+      };
+      (await documentPdf(paper)).save(pdfName(paper));
     } catch (e: any) {
       toast.error(e?.message || "Failed to generate PDF");
     }

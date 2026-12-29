@@ -8,14 +8,17 @@ interface Added {
   opening_hours?: OpeningHours | null;
   pay_code?: string;
   pay_code_name?: string;
+  tin?: string | null;
 }
 
-async function load() {
+export async function loadPublicSettings() {
   const { data, error } = await supabase.rpc("get_public_business_settings");
   if (error) throw error;
   const row = data?.[0];
   return row ? (row as Omit<typeof row, keyof Added> & Added) : null;
 }
 
+export type PublicSettings = NonNullable<Awaited<ReturnType<typeof loadPublicSettings>>>;
+
 /** The settings any visitor may see: delivery, VAT, pay code, opening hours. */
-export const usePublicSettings = () => useQuery({ queryKey: ["business-settings-public"], queryFn: load });
+export const usePublicSettings = () => useQuery({ queryKey: ["business-settings-public"], queryFn: loadPublicSettings });
