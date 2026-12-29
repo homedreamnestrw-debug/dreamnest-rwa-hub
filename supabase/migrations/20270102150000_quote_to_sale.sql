@@ -8,14 +8,18 @@ ALTER TABLE public.order_items ADD CONSTRAINT order_items_to_give_check CHECK (t
 CREATE INDEX IF NOT EXISTS order_items_to_give_idx ON public.order_items (order_id) WHERE to_give > 0;
 
 -- The functions that move stock leave those pieces alone. Each text is looked for first, so nothing changes by half.
+-- Line ends and spaces at the end of a line can differ from one database to the other, so they are tidied before looking.
 DO $$
 DECLARE
   c record;
   v_def text;
+  v_new text;
+  v_missing text := '';
+  v_first text;
 BEGIN
   FOR c IN SELECT * FROM (VALUES
     (1, 'deduct_stock_on_order_item', 'NEW.quantity', '(NEW.quantity - NEW.to_give)'),
-    (2, 'deduct_stock_on_order_item', E'BEGIN\n', E'BEGIN\n  IF NEW.to_give = NEW.quantity THEN RETURN NEW; END IF;\n'),
+    (2, 'deduct_stock_on_order_item', 'BEGIN', 'IF NEW.to_give = NEW.quantity THEN RETURN NEW; END IF;'),
     (3, 'restore_order_stock', 'SELECT product_id, variant_id, quantity FROM public.order_items WHERE order_id = p_order_id',
       'SELECT product_id, variant_id, quantity - to_give AS quantity FROM public.order_items WHERE order_id = p_order_id AND quantity > to_give'),
     -- Goods that come back: first the pieces that never left.
@@ -28,17 +32,27 @@ BEGIN
       E'SET payment_status = ''refunded'', stock_reverted = true, stock_restored_at = now() WHERE id = o.id;\n    UPDATE public.order_items SET to_give = 0 WHERE order_id = o.id;'),
     -- On a sale with VAT on top of the prices, the total is higher than the goods without being a mistake.
     (10, 'return_order_items', '- (o.total - v_debt - v_money)),', '- (o.total - v_debt - v_money) + CASE WHEN public.vat_on_top(o) THEN round(o.tax_amount::numeric * (o.total + v_card - p_amount) / (o.total + v_card)) ELSE 0 END),'),
-    (11, 'return_order_items', E'END\n    WHERE id = o.id;\n  END IF;', E'END\n    WHERE id = o.id;\n    IF public.vat_on_top(o) THEN UPDATE public.orders SET tax_amount = GREATEST(0, total - subtotal - delivery_fee + discount_amount) WHERE id = o.id; END IF;\n  END IF;'),
+    (11, 'return_order_items', 'UPDATE public.invoices SET', E'IF public.vat_on_top(o) THEN UPDATE public.orders SET tax_amount = GREATEST(0, total - subtotal - delivery_fee + discount_amount) WHERE id = o.id; END IF;\n  UPDATE public.invoices SET'),
     (12, 'make_order_document', 'CASE WHEN v_tax > 0 THEN ''included'' ELSE ''none'' END', 'CASE WHEN public.vat_on_top(o) THEN ''added'' WHEN v_tax > 0 THEN ''included'' ELSE ''none'' END'),
     -- A document that was sent and then changed waits until it is sent again, so nobody accepts a version they were not told about.
     (13, 'save_document', 'WHEN status IN (''accepted'', ''declined'', ''expired'') THEN ''draft''',
       'WHEN status IN (''accepted'', ''declined'', ''expired'') OR (status IN (''sent'', ''overdue'') AND v_paid = 0 AND (v_before IS DISTINCT FROM v_after OR i.total <> v_total)) THEN ''draft''')
   ) x(n, name, old, new) ORDER BY n LOOP
     SELECT pg_get_functiondef(p.oid) INTO STRICT v_def FROM pg_proc p WHERE p.proname = c.name AND p.pronamespace = 'public'::regnamespace;
+    v_def := regexp_replace(v_def, '[ \t\r]+\n', E'\n', 'g');
     CONTINUE WHEN position(c.new IN v_def) > 0;
-    IF position(c.old IN v_def) = 0 THEN RAISE EXCEPTION 'Part % of % looks different here. Nothing was changed. Please send this message to Claude.', c.n, c.name; END IF;
-    EXECUTE replace(v_def, c.old, c.new);
+    -- Part 2 goes right after the first BEGIN of the function, whatever follows it.
+    v_new := CASE WHEN c.n = 2 THEN regexp_replace(v_def, '(\n\s*BEGIN)\M', E'\\1\n  ' || c.new, 'i') ELSE replace(v_def, c.old, c.new) END;
+    IF v_new = v_def THEN
+      v_missing := v_missing || CASE WHEN v_missing = '' THEN '' ELSE ', ' END || c.n || ' (' || c.name || ')';
+      v_first := COALESCE(v_first, v_def);
+    ELSE
+      EXECUTE v_new;
+    END IF;
   END LOOP;
+  IF v_missing <> '' THEN
+    RAISE EXCEPTION 'These parts look different here: %. Nothing was changed. Please send this whole message to Claude.', v_missing USING DETAIL = v_first;
+  END IF;
 END $$;
 
 -- True when the prices on the order are without VAT and the VAT comes on top.
