@@ -822,7 +822,9 @@ export default function POS() {
   const holdSale = async (): Promise<boolean> => {
     const label = (customerName || customerPhone || waRequest?.ref || cart[0]?.name || "Sale").slice(0, 100);
     const { error } = await posTable("pos_held_sales").insert({
-      location_id: selectedLocation, label, item_count: itemCount, total: Math.max(0, total), draft,
+      location_id: selectedLocation, label, item_count: itemCount, total: Math.max(0, total),
+      // Everyone at the branch can open it, so the customer says the eGift Card code again.
+      draft: { ...draft, voucherCode: "" },
     });
     if (error) { toast.error(`Could not hold the sale: ${error.message}`); return false; }
     resetSale();

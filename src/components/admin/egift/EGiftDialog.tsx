@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { VoucherCard } from "@/components/voucher/VoucherCard";
 import { toast } from "@/hooks/use-toast";
-import { canCancelSold, loadEGiftUses, stateOf, type EGift, type EGiftEvent } from "@/lib/eGift";
+import { canCancelSold, loadEGiftUses, logEGiftPrint, mustSend, stateOf, type EGift, type EGiftEvent } from "@/lib/eGift";
 import { methodLabel } from "@/lib/pos";
 import { formatInt, formatRWF } from "@/lib/reportAggregations";
 import { downloadVoucherPdf, downloadVoucherPng } from "@/lib/voucherExport";
@@ -15,8 +15,8 @@ import { EGiftStateTag } from "./EGiftState";
 
 const when = (at: string) => format(new Date(at), "d MMM yyyy, HH:mm");
 
-export function EGiftDialog({ card, events, names, now, onClose, onOpenOrder, onDecide, onSend, onMoreTime, onCancel }: {
-  card: EGift; events: EGiftEvent[]; names: Record<string, string>; now: Date; onClose: () => void; onOpenOrder: (id: string) => void; onDecide?: () => void; onSend?: () => void; onMoreTime?: () => void; onCancel?: () => void;
+export function EGiftDialog({ card, events, names, now, onClose, onOpenOrder, onDecide, onSend, onMoreTime, onCancel, onPrinted }: {
+  card: EGift; events: EGiftEvent[]; names: Record<string, string>; now: Date; onClose: () => void; onOpenOrder: (id: string) => void; onDecide?: () => void; onSend?: () => void; onMoreTime?: () => void; onCancel?: () => void; onPrinted?: () => void;
 }) {
   const art = useRef<HTMLDivElement>(null);
   const uses = useQuery({ queryKey: ["egift-uses", card.id, card.balance], queryFn: () => loadEGiftUses(card.id) });
@@ -26,7 +26,10 @@ export function EGiftDialog({ card, events, names, now, onClose, onOpenOrder, on
   const atCounter = !!card.sold_location_id;
   const by = (id?: string | null) => (id ? ` by ${names[id] ?? "a former colleague"}` : "");
   const save = (make: typeof downloadVoucherPdf) => {
-    if (art.current) make(art.current, card.code).catch(() => toast({ title: "The file could not be made", description: "Please try again.", variant: "destructive" }));
+    if (!art.current) return;
+    make(art.current, card.code).then(() => {
+      if (onPrinted && state === "usable") void logEGiftPrint(card.id).then(onPrinted).catch(() => undefined);
+    }, () => toast({ title: "The file could not be made", description: "Please try again.", variant: "destructive" }));
   };
 
   type Step = { key: string; at: string; title: ReactNode; detail: string; amount?: number };
@@ -45,6 +48,7 @@ export function EGiftDialog({ card, events, names, now, onClose, onOpenOrder, on
       const to = e.sent_to === "buyer" ? card.buyer_name : card.recipient_name;
       const title = {
         email: `${e.ok ? "Emailed" : "Email not sent"} to ${to}`, whatsapp: `Opened in WhatsApp for ${to}`, reminder: `Reminder opened in WhatsApp for ${to}`,
+        print: "Saved as a file to print or hand over",
         more_time: `More time, until ${e.new_end ? format(new Date(e.new_end), "d MMM yyyy") : ""}`,
       }[e.kind];
       return { key: e.id, at: e.created_at, title, detail: [names[e.created_by ?? ""], e.note].filter(Boolean).join(": ") };
@@ -74,6 +78,10 @@ export function EGiftDialog({ card, events, names, now, onClose, onOpenOrder, on
               <VoucherCard artworkRef={art} amount={card.amount} code={card.code} recipient={card.recipient_name} from={card.buyer_name}
                 validUntil={card.expires_at} message={card.personal_message} />
             </div>
+            {!card.code && <p className="text-sm text-muted-foreground">Only an admin and the customer can see the code. The printed card does not show it.</p>}
+            {onSend && mustSend(card, now) && (
+              <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">The customer does not have the code yet. Send the card, or save it to print and hand over.</p>
+            )}
             <div className="flex flex-wrap gap-2">
               {onSend && state === "usable" && <Button size="sm" onClick={onSend}><MessageCircle className="mr-2 h-4 w-4" /> Send</Button>}
               {onMoreTime && (state === "usable" || state === "ended") && <Button size="sm" variant="outline" onClick={onMoreTime}><CalendarPlus className="mr-2 h-4 w-4" /> Give more time</Button>}

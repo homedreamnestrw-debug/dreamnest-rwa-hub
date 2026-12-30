@@ -1,7 +1,7 @@
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { endsSoon, stateOf, type EGift } from "@/lib/eGift";
+import { endsSoon, mustSend, stateOf, type EGift } from "@/lib/eGift";
 import { methodLabel } from "@/lib/pos";
 import { formatInt } from "@/lib/reportAggregations";
 import { EGiftStateTag } from "./EGiftState";
@@ -14,7 +14,7 @@ export function EGiftList({ rows, now, onOpen, onDecide, onSend, onMoreTime }: P
   const name = (g: EGift) => (
     <button type="button" className="block max-w-full text-left" onClick={() => onOpen(g)}>
       <span className="block truncate font-medium underline-offset-4 hover:underline">
-        {paid(g) ? <span className="font-mono tracking-wider">{g.code}</span> : `${formatInt(g.amount)} RWF`}
+        {paid(g) && g.code ? <span className="font-mono tracking-wider">{g.code}</span> : `${formatInt(g.amount)} RWF`}
       </span>
       <span className="block truncate text-xs text-muted-foreground">From {g.buyer_name}{waits(g) && `, ${methodLabel(g.payment_method)}`}</span>
     </button>
@@ -25,7 +25,7 @@ export function EGiftList({ rows, now, onOpen, onDecide, onSend, onMoreTime }: P
     switch (stateOf(g, now)) {
       case "waiting": return onDecide && <Button size="sm" onClick={() => onDecide(g)}>Check payment</Button>;
       case "usable": return onSend && (
-        <Button size="sm" variant="outline" onClick={() => onSend(g)}>{!endsSoon(g, now) ? "Send" : g.reminded_at ? "Remind again" : "Remind"}</Button>
+        <Button size="sm" variant={mustSend(g, now) ? "default" : "outline"} onClick={() => onSend(g)}>{!endsSoon(g, now) ? "Send" : g.reminded_at ? "Remind again" : "Remind"}</Button>
       );
       case "ended": return onMoreTime && <Button size="sm" variant="ghost" onClick={() => onMoreTime(g)}>Give more time</Button>;
       default: return null;

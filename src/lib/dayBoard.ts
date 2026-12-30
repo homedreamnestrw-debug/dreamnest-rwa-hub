@@ -117,6 +117,8 @@ export interface OpenWork {
   closings: DayClosing[];
   /** Regular bills that are late or due within a few days, soonest first. */
   bills: { name: string; next_due: string }[];
+  /** eGift Cards sold by the team at the counter, whose code the customer does not have yet. */
+  eGiftsToSend: Waiting;
   /** eGift Cards with money left that end soon, and nobody was reminded. */
   eGiftsEnding: { balance: number; expires_at: string }[];
 }
@@ -141,7 +143,7 @@ const waiting = async (query: PromiseLike<Answer>): Promise<Waiting> => {
 /** Everything that is open right now, however old it is. Throws when a part can't be read, so nothing is silently left out. */
 export async function loadOpenWork(now: Date): Promise<OpenWork> {
   const oldest = { count: "exact" } as const;
-  const [orders, eGiftCards, whatsApp, messages, reviews, late, closings, bills, ending] = await Promise.all([
+  const [orders, eGiftCards, whatsApp, messages, reviews, late, closings, bills, ending, eGiftsToSend] = await Promise.all([
     fetchAll<OpenOrder>((a, b) => supabase.from("orders")
       .select("id, order_number, created_at, channel, status, payment_status, payment_approved, payment_method, total, location_id, customer_id, guest_name, guest_phone, shipping_city, shipping_address, delivery_method, credit_payments(amount)")
       .neq("status", "cancelled")
@@ -160,9 +162,11 @@ export async function loadOpenWork(now: Date): Promise<OpenWork> {
     optional((supabase.from as any)("expense_bills").select("name, next_due").lte("next_due", billsUntil(now)).order("next_due")),
     optional((supabase.from as any)("gift_vouchers").select("balance, expires_at").eq("status", "active").eq("payment_approved", true).gt("balance", 0)
       .is("reminded_at", null).gt("expires_at", now.toISOString()).lt("expires_at", addDays(now, ENDS_SOON_DAYS).toISOString()).order("expires_at")),
+    waiting((supabase.from as any)("gift_vouchers").select("created_at", oldest)
+      .eq("to_send", true).eq("status", "active").gt("balance", 0).gt("expires_at", now.toISOString()).order("created_at").limit(1)),
   ]);
   return {
-    orders, eGiftCards, whatsApp, messages, reviews,
+    orders, eGiftCards, eGiftsToSend, whatsApp, messages, reviews,
     lateDeliveries: late.data as OpenWork["lateDeliveries"], closings: closings.data as DayClosing[],
     bills: bills.data as OpenWork["bills"], eGiftsEnding: ending.data as OpenWork["eGiftsEnding"],
   };

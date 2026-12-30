@@ -62,7 +62,7 @@ export default function Dashboard() {
 
   const items = useMemo(() => {
     if (!work.data) return [];
-    const { now, eGiftCards, whatsApp, messages, reviews, lateDeliveries, bills, eGiftsEnding } = work.data;
+    const { now, eGiftCards, eGiftsToSend, whatsApp, messages, reviews, lateDeliveries, bills, eGiftsEnding } = work.data;
     const since = (iso: string | null) => (iso ? `Oldest came in ${formatDistance(new Date(iso), now, { addSuffix: true })}` : "");
     const total = (rows: typeof orders) => rows.reduce((sum, o) => sum + stillOwed(o), 0);
     const list: WorkItem[] = [];
@@ -73,6 +73,10 @@ export default function Dashboard() {
     if (eGiftCards.count) list.push({
       key: "egift", urgent: true, title: `${plural(eGiftCards.count, "eGift Card payment")} to approve`,
       detail: since(eGiftCards.oldest), action: "Approve", to: "/admin/gift-vouchers",
+    });
+    if (eGiftsToSend.count) list.push({
+      key: "egift-send", urgent: true, title: `${plural(eGiftsToSend.count, "eGift Card")} to send to the customer`,
+      detail: `Sold at the counter. ${since(eGiftsToSend.oldest)}`, action: "Send", to: "/admin/gift-vouchers?view=send",
     });
     if (whatsApp.count) list.push({
       key: "whatsapp", urgent: true, title: plural(whatsApp.count, "new WhatsApp order"),

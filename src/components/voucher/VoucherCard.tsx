@@ -4,7 +4,8 @@ import bedroom from "@/assets/voucher-bedroom.jpg";
 
 export interface VoucherCardProps {
   amount: number;
-  code: string;
+  /** Empty for the sales team: the customer gets the code privately. */
+  code: string | null;
   recipient?: string | null;
   from?: string | null;
   validUntil?: string | Date | null;
@@ -59,17 +60,14 @@ export const VoucherArtwork = forwardRef<HTMLDivElement, VoucherCardProps>(
         />
 
         {/* Right: bedroom imagery */}
-        <div style={{ position: "absolute", top: 0, right: 0, bottom: 0, width: 430, overflow: "hidden" }}>
-          <img
-            src={bedroom}
-            alt="Luxury bedding scene"
-            style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "center" }}
-          />
+        <div style={{ position: "absolute", top: 0, right: 0, bottom: 0, width: 430 }}>
+          {/* A background, because the PDF maker stretches a picture with object-fit. */}
+          <div role="img" aria-label="Luxury bedding scene" style={{ width: "100%", height: "100%", background: `url(${bedroom}) center / cover no-repeat` }} />
           {/* soft cream feather into the left panel */}
           <div
             style={{
               position: "absolute",
-              inset: 0,
+              inset: "0 0 0 -2px", // covers the picture's edge, which else shows as a thin line
               background: `linear-gradient(90deg, ${CREAM} 0%, ${CREAM}CC 12%, transparent 42%)`,
             }}
           />
@@ -119,7 +117,7 @@ export const VoucherArtwork = forwardRef<HTMLDivElement, VoucherCardProps>(
             flexDirection: "column",
           }}
         >
-          <img src={logo} alt="DreamNest" style={{ height: 130, marginLeft: -8, objectFit: "contain", objectPosition: "left" }} />
+          <img src={logo} alt="DreamNest" style={{ width: 300, height: 200, maxWidth: "none", margin: "-42px 0 -58px -49px", flexShrink: 0 }} />
           <div
             style={{
               marginTop: 6,
@@ -169,7 +167,7 @@ export const VoucherArtwork = forwardRef<HTMLDivElement, VoucherCardProps>(
           <div style={{ marginTop: 26, display: "grid", gap: 12, fontSize: 17 }}>
             <Row label="To" value={recipient || "—"} />
             <Row label="From" value={from || "DreamNest"} />
-            <Row label="Code" value={code} mono />
+            {code ? <Row label="Code" value={code} mono /> : <Row label="Code" value="Sent to you privately" />}
             <Row label="Valid until" value={formatDate(validUntil)} />
           </div>
 
@@ -230,6 +228,8 @@ export const VoucherArtwork = forwardRef<HTMLDivElement, VoucherCardProps>(
 VoucherArtwork.displayName = "VoucherArtwork";
 
 function Row({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  // A long name gets smaller letters, so it stays on one line beside the ribbon.
+  const text = value.length > 48 ? `${value.slice(0, 47)}…` : value;
   return (
     <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
       <span style={{ fontSize: 12, letterSpacing: "0.18em", color: `${GOLD}`, minWidth: 96, textTransform: "uppercase" }}>
@@ -238,13 +238,14 @@ function Row({ label, value, mono }: { label: string; value: string; mono?: bool
       <span
         style={{
           fontFamily: mono ? "'JetBrains Mono', ui-monospace, monospace" : "'Playfair Display', Georgia, serif",
-          fontSize: mono ? 20 : 21,
+          fontSize: mono ? 20 : Math.min(21, Math.floor(760 / text.length)),
+          whiteSpace: "nowrap",
           letterSpacing: mono ? "0.18em" : "normal",
           color: GREEN,
           fontWeight: 600,
         }}
       >
-        {value}
+        {text}
       </span>
     </div>
   );

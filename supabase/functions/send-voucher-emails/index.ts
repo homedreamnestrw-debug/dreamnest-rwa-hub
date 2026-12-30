@@ -24,6 +24,7 @@ Deno.serve(async (req) => {
 
     // "purchased": called by the buyer's page, who is often a guest. It only tells the shop, once for each new card.
     // Nothing goes to an address that a visitor typed: otherwise anyone could make the shop write to a stranger.
+    // Its voucher_id is the private key that the buyer's page made, not the id of the card.
     // "approved": only for admins, after they have seen the payment. It goes to the buyer and the recipient,
     // or with only: "buyer" / "recipient" again to one of them. Each result is kept in egift_events.
     let voucher: any = null
@@ -31,7 +32,7 @@ Deno.serve(async (req) => {
     if (type === 'purchased') {
       if (typeof voucher_id !== 'string') return reply({ error: 'voucher_id required' }, 400)
       const { data } = await supabase.from('gift_vouchers').update({ purchase_emailed_at: new Date().toISOString() })
-        .eq('id', voucher_id).eq('status', 'pending').is('purchase_emailed_at', null)
+        .eq('view_key', voucher_id).eq('status', 'pending').is('purchase_emailed_at', null)
         .gt('created_at', new Date(Date.now() - 600_000).toISOString()).select('*').maybeSingle()
       if (!data) return reply({ sent: [], failed: [] })
       voucher = data

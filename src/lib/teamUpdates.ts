@@ -55,8 +55,8 @@ export const UPDATE_LIBRARY: LibraryUpdate[] = [
     what: "For a sale on credit you choose the day to pay the rest, and the POS shows what the customer already owes. If they are late or would go over their limit, take a payment first or press Ask an admin.",
     helps: "You know at once if you can sell on credit, and the answer comes in the POS." },
   { id: "pos-egift", area: "pos", jobs: ["sales"], needs: ["gift_vouchers", "sold_location_id"], title: "Sell and check eGift Cards in the POS",
-    what: "Press eGift Card to sell one at the counter: take the money, and the card is ready to send on WhatsApp or print. The same window shows what is left on a card and until when it works. Cash is counted when you close the day.",
-    helps: "A gift is ready in a minute, and you can always tell a customer what their card is worth." },
+    what: "Press eGift Card to sell one at the counter: take the money, and an admin sends the code to the customer. You can print the card without the code. Only the customer and admins see codes, so ask the customer for the code when they pay with a card. The same window shows what is left on a card and until when it works. Cash is counted when you close the day.",
+    helps: "The code stays private, and you can always tell a customer what their card is worth." },
 
   // Stock Hub
   { id: "stock-list", area: "stock", jobs: ["sales", "stock"], needs: ["stock_movements", "cause"], title: "A clearer stock list",
