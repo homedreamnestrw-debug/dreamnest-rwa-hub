@@ -1,5 +1,6 @@
 /** What is printed on a quote, proforma, invoice or receipt. The screen and the PDF draw the same thing. */
 import { format, parseISO } from "date-fns";
+import webLogo from "@/assets/logo-dreamnest.png";
 import type { PublicSettings } from "@/hooks/usePublicSettings";
 import { DOC_LABEL, depositOpen, docDate, docName, docPhone, docStage, isDocCancelled, isLate, isOffer, isReturned, owedOn, paidLines, paidOn, type Doc } from "@/lib/documents";
 import { payDetails, PAY_CODE_NETWORKS } from "@/lib/payment";
@@ -9,7 +10,7 @@ import { DEFAULT_PHONE } from "@/lib/shopDetails";
 export interface PaperLine { label: string; amount: string; look?: "total" | "owed" | "quiet" }
 export interface Paper {
   title: string; number: string;
-  shop: { name: string; tagline: string; lines: string[]; logo: string | null };
+  shop: { name: string; tagline: string; lines: string[]; logo: string; logoHasName: boolean };
   /** The heading above the customer. */
   forLabel: string; customer: string[];
   facts: { label: string; value: string; strong?: boolean }[];
@@ -37,9 +38,13 @@ export function totalLines(a: Amounts, totalLabel: string): PaperLine[] {
   return out;
 }
 
+/** The logo saved in Settings, under Receipts and VAT, or else the one of the website, which has the name of the shop in it. */
+export const receiptLogo = (s?: Pick<PublicSettings, "receipt_logo_url"> | null) =>
+  s?.receipt_logo_url ? { logo: s.receipt_logo_url, logoHasName: false } : { logo: webLogo, logoHasName: true };
+
 export function shopBlock(s: PublicSettings): Paper["shop"] {
   return {
-    name: s.business_name || "DreamNest", tagline: s.tagline ?? "", logo: s.receipt_logo_url || s.logo_url || null,
+    name: s.business_name || "DreamNest", tagline: s.tagline ?? "", ...receiptLogo(s),
     lines: [[s.address, s.city, s.country].filter(Boolean).join(", "), s.phone ?? "", s.email ?? "", s.tin ? `TIN ${s.tin}` : ""].filter(Boolean),
   };
 }

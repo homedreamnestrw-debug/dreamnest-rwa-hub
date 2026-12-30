@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PublicSettings } from "@/hooks/usePublicSettings";
-import { documentMessage, documentPaper } from "./documentPaper";
+import { documentMessage, documentPaper, receiptLogo } from "./documentPaper";
 import { documentEmailHtml } from "./documentEmail";
 import { depositOpen, docFits, docStage, docTag, documentTotals, isLate, owedOn, paidOn, type Doc } from "./documents";
 
@@ -91,5 +91,12 @@ describe("deposit and messages", () => {
     const html = documentEmailHtml(`Hello <b>\n\nSee the document here:\n${link}`, link, "Open the invoice");
     expect(html).toContain("Hello &lt;b&gt;");
     expect(html).toContain(`href="${link}"`);
+  });
+});
+
+describe("The logo on receipts and invoices", () => {
+  it("is the one of the website, unless Settings has another", () => {
+    expect(receiptLogo({ receipt_logo_url: null }).logo).toContain("logo-dreamnest");
+    expect(receiptLogo({ receipt_logo_url: "https://x/own.png" })).toEqual({ logo: "https://x/own.png", logoHasName: false });
   });
 });

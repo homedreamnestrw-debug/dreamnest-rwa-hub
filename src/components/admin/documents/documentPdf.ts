@@ -20,7 +20,7 @@ async function loadLogo(url: string): Promise<HTMLImageElement | null> {
 /** One A4 page, or more when there are many products. Draws the same as DocumentPaper. */
 export async function documentPdf(p: Paper): Promise<jsPDF> {
   const [{ default: JsPdf }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
-  const logo = p.shop.logo ? await loadLogo(p.shop.logo) : null;
+  const logo = await loadLogo(p.shop.logo);
   const pdf = new JsPdf({ unit: "pt", format: "a4", compress: true });
   const left = 42, right = pdf.internal.pageSize.getWidth() - 42, bottom = pdf.internal.pageSize.getHeight() - 48;
   const write = (text: string | string[], x: number, y: number, { size = 10, bold = false, colour = INK, align = "left" as "left" | "right" | "center" } = {}) =>
@@ -29,12 +29,14 @@ export async function documentPdf(p: Paper): Promise<jsPDF> {
 
   let x = left;
   if (logo) {
-    const scale = Math.min(48 / logo.naturalHeight, 130 / logo.naturalWidth);
-    pdf.addImage(logo, "PNG", left, 38, logo.naturalWidth * scale, logo.naturalHeight * scale, undefined, "FAST");
+    const scale = Math.min(48 / logo.naturalHeight, (p.shop.logoHasName ? 230 : 130) / logo.naturalWidth);
+    pdf.addImage(logo, "PNG", left, p.shop.logoHasName ? 44 : 38, logo.naturalWidth * scale, logo.naturalHeight * scale, undefined, "FAST");
     x += logo.naturalWidth * scale + 12;
   }
-  write(p.shop.name, x, 58, { size: 17, bold: true });
-  if (p.shop.tagline) write(p.shop.tagline, x, 74, { size: 9, colour: QUIET });
+  if (!logo || !p.shop.logoHasName) {
+    write(p.shop.name, x, 58, { size: 17, bold: true });
+    if (p.shop.tagline) write(p.shop.tagline, x, 74, { size: 9, colour: QUIET });
+  }
   const shopLines = p.shop.lines.flatMap((l) => wrap(l, 200, 9));
   write(shopLines, right, 46, { size: 9, colour: QUIET, align: "right" });
   let y = Math.max(94, 46 + shopLines.length * 12.2);

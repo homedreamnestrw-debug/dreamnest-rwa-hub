@@ -7,11 +7,13 @@ export function DocumentPaper({ paper: p }: { paper: Paper }) {
     <article aria-label={`${p.title} ${p.number}`} className="border bg-white p-5 text-[13px] leading-relaxed text-[#2b1d14] shadow-sm print:border-0 print:p-0 print:shadow-none sm:p-8">
       <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b-2 border-[#5f412d] pb-4">
         <div className="flex items-center gap-3">
-          {p.shop.logo && <img src={p.shop.logo} alt="" className="h-14 max-w-[8rem] object-contain" />}
-          <div>
-            <p className="font-serif text-xl font-semibold">{p.shop.name}</p>
-            <p className="text-xs text-[#6b5a4d]">{p.shop.tagline}</p>
-          </div>
+          <img src={p.shop.logo} alt={p.shop.logoHasName ? p.shop.name : ""} className={p.shop.logoHasName ? "h-auto w-[17rem] max-w-full" : "h-14 max-w-[8rem] object-contain"} />
+          {!p.shop.logoHasName && (
+            <div>
+              <p className="font-serif text-xl font-semibold">{p.shop.name}</p>
+              <p className="text-xs text-[#6b5a4d]">{p.shop.tagline}</p>
+            </div>
+          )}
         </div>
         <div className="text-xs text-[#6b5a4d] sm:text-right">{p.shop.lines.map((l) => <p key={l}>{l}</p>)}</div>
       </header>

@@ -1,3 +1,4 @@
+import webLogo from "@/assets/logo-dreamnest.png";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, Loader2, Send, Upload } from "lucide-react";
@@ -118,18 +119,18 @@ export function ReceiptsSection() {
         <div className="flex flex-wrap items-center gap-3">
           {logo
             ? <img src={logo} alt="Logo on receipts" className="h-16 max-w-[12rem] rounded-lg border bg-white object-contain p-2" />
-            : <p className="text-sm text-muted-foreground">No logo of its own yet.</p>}
+            : <div className="space-y-1"><img src={webLogo} alt="The website's logo" className="h-10 w-auto" /><p className="text-xs text-muted-foreground">The website's logo is used. Add another one only if receipts need it.</p></div>}
           <Button asChild variant="outline" size="sm">
             <label className="cursor-pointer focus-within:ring-2 focus-within:ring-ring">
               {uploading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />}
-              {logo ? "Change the logo" : "Add a logo"}
+              {logo ? "Change the logo" : "Use another logo"}
               <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" disabled={uploading}
                 onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
             </label>
           </Button>
-          {logo && <Button variant="ghost" size="sm" onClick={() => set("receipt_logo_url", "")}>Remove</Button>}
+          {logo && <Button variant="ghost" size="sm" onClick={() => set("receipt_logo_url", "")}>Use the website's logo</Button>}
         </div>
-        <SettingInput field="tagline" label="Line under the name" hint="On A4 invoices and receipts." />
+        <SettingInput field="tagline" label="Line under the name" hint="On A4 invoices and receipts, if you use another logo. The website's logo has its own line." />
         <SettingInput field="receipt_header" label="Text at the top" long hint="On POS receipts." />
         <SettingInput field="receipt_footer" label="Text at the bottom" long placeholder="Thank you for your purchase!" hint="On receipts and invoices, such as the return rules." />
         {"tin" in draft.values && <SettingInput field="tin" label="TIN" placeholder="123 456 789" hint="The tax number of the shop, on every quote, invoice and receipt." />}
