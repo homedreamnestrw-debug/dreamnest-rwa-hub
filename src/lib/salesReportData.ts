@@ -16,9 +16,7 @@ export async function loadSales({ from, to }: Period): Promise<SalesData> {
       .gte("created_at", start).lte("created_at", end).order("id").range(a, b)),
     fetchAll<SaleOrder>((a, b) => supabase.from("orders").select(ORDER_FIELDS)
       .lt("created_at", start).gte("payment_approved_at", start).lte("payment_approved_at", end).order("id").range(a, b)),
-    fetchAll<SaleItem>((a, b) => supabase.from("order_items")
-      .select("order_id, product_id, variant_id, quantity, total, orders!inner(created_at)")
-      .gte("orders.created_at", start).lte("orders.created_at", end).order("id").range(a, b)),
+    loadItems(start, end),
     // No end date: a later payment still lowers what is owed on a sale of this period.
     fetchAll<any>((a, b) => supabase.from("credit_payments")
       .select(`order_id, amount, payment_method, created_at, orders!inner(${ORDER_FIELDS})`)
@@ -36,6 +34,19 @@ export async function loadSales({ from, to }: Period): Promise<SalesData> {
   const byId = new Map<string, SaleOrder>();
   [...returns.map((p) => p.orders), ...credit.map((p) => p.orders as SaleOrder), ...approvedLater, ...orders].forEach((o) => byId.set(o.id, o));
   return { orders: [...byId.values()], items, creditPayments: credit, posPayments, voucherUses, eGiftCards, expenses, returns };
+}
+
+/** With the cost kept on each sale, once the database update for landed costs has been run. */
+async function loadItems(start: string, end: string): Promise<SaleItem[]> {
+  const read = (columns: string) => fetchAll<any>((a, b) => supabase.from("order_items")
+    .select(`order_id, product_id, variant_id, quantity, total, orders!inner(created_at)${columns}` as "*")
+    .gte("orders.created_at", start).lte("orders.created_at", end).order("id").range(a, b));
+  try {
+    return (await read(", order_item_costs(unit_cost)")).map(({ order_item_costs, ...i }) => ({ ...i, unit_cost: order_item_costs?.unit_cost ?? null }));
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code === "PGRST200" || isMissingTable(error)) return read("");
+    throw error;
+  }
 }
 
 /** Empty until the December 2026 POS database update has been run; the order's own payment method is used then. */

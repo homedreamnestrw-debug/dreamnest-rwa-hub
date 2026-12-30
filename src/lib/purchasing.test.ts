@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderMessage, orderMessageUrl, orderPlan, orderStatus, suggestOrder, whatsAppNumber, type OrderItem, type Purchasing, type SupplierOrder } from "./purchasing";
+import { costOf, orderMessage, orderMessageUrl, orderPlan, orderStatus, suggestOrder, whatsAppNumber, type OrderItem, type Purchasing, type SupplierOrder } from "./purchasing";
 
 const now = new Date("2026-12-28").getTime();
 const item = (extra: Partial<OrderItem> = {}): OrderItem => ({
@@ -31,6 +31,11 @@ describe("what to order", () => {
       costs: { sheets: 50, king: 70 }, supplierOf: { sheets: "s" },
     } as unknown as Purchasing;
     expect(orderPlan(data, 30, now).map((l) => [l.line.key, l.onTheWay, l.suggested, l.cost, l.supplierId])).toEqual([["king", 6, 24, 70, "s"], ["queen", 0, 30, 50, "s"]]);
+  });
+  it("starts from the price of the supplier when the cost price holds transport and taxes too", () => {
+    const line = { key: "king", product: { id: "sheets" } } as never;
+    const costs = { sheets: 50, king: 170 };
+    expect([costOf({ costs, orders: [order("received")] }, line), costOf({ costs, orders: [{ ...order("received"), shipment_id: "s" }] }, line)]).toEqual([170, 100]);
   });
 });
 

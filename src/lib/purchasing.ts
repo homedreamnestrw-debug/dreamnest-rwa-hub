@@ -94,7 +94,12 @@ export function orderPlan(d: Purchasing, days: number, now = Date.now()): OrderL
   }));
 }
 
-export const costOf = (d: Pick<Purchasing, "costs">, l: Pick<StockLine, "key" | "product">) => d.costs[l.key] ?? d.costs[l.product.id] ?? 0;
+/** What the supplier asks for one piece, as a start for a new order. */
+export function costOf(d: Pick<Purchasing, "costs" | "orders">, l: Pick<StockLine, "key" | "product">): number {
+  // The cost price of goods from a shipment holds transport and taxes too, so the last order says what was paid for them.
+  const last = d.orders.find((o) => o.shipment_id && o.status === "received" && o.purchase_order_items.some((i) => (i.variant_id ?? i.product_id) === l.key));
+  return last?.purchase_order_items.find((i) => (i.variant_id ?? i.product_id) === l.key)?.unit_cost ?? d.costs[l.key] ?? d.costs[l.product.id] ?? 0;
+}
 
 // ---------------------------------------------------------------- database
 

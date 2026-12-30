@@ -134,7 +134,11 @@ export const useShipmentFiles = (id: string) => useQuery({
 /** After any change: orders, stock and expenses show the same. */
 export function useRefreshShipments() {
   const cache = useQueryClient();
-  return () => Promise.all(["admin-shipments", "admin-shipment-costs", "admin-shipment-files", "admin-purchasing"].map((key) => cache.invalidateQueries({ queryKey: [key] })));
+  return () => Promise.all([
+    ...["admin-shipments", "admin-shipment-costs", "admin-shipment-files", "admin-purchasing"].map((key) => cache.invalidateQueries({ queryKey: [key] })),
+    // Also while that page is closed: it compares the pieces that arrived with the stock.
+    cache.invalidateQueries({ queryKey: ["admin-shipment-costing"], refetchType: "all" }),
+  ]);
 }
 
 export type ShipmentInput = Pick<Shipment, "cargo_company" | "tracking_number" | "expected_arrival" | "cbm" | "usd_rate" | "cny_rate" | "notes">;
