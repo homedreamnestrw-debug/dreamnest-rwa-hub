@@ -7,7 +7,7 @@ import { ProductThumb } from "@/components/ui/product-thumb";
 import { toast } from "@/hooks/use-toast";
 import {
   approveCosts, changedSince, groupOf, landedCosts, ROUND_TO, saveCosting, shareTheRest, useCosting, useKeepSettings, useRefreshCosts, VAT, vatInPrice,
-  type CargoPrice, type CostingData, type CostingSettings, type CostLine, type LineSettings, type ShareBy, type TaxGroup, type TaxRates, type Withholding,
+  type CargoPrice, type ClearingFee, type CostingData, type CostingSettings, type CostLine, type KnownCost, type KnownState, type LineSettings, type ShareBy, type TaxGroup, type TaxRates, type Withholding,
 } from "@/lib/landedCost";
 import { formatRwfPrice } from "@/lib/money";
 import { isOpen, type SupplierOrder } from "@/lib/purchasing";
@@ -85,6 +85,8 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
   // The price asked last is offered, not filled in: it changes with the season.
   const lastPrice = data.earlier.find((e) => e.cargo?.price)?.cargo?.price;
   const cargo = (part: Partial<CargoPrice>) => change({ cargo: { ...settings.cargo, ...part } });
+  const lastFee = data.earlier.find((e) => e.clearing?.fee)?.clearing?.fee;
+  const clearing = (part: Partial<ClearingFee>) => change({ clearing: { ...settings.clearing, ...part } });
   const byVolume = c.fees.filter((f) => f.share === "volume");
   const transport = byVolume.reduce((s, f) => s + Number(f.cost.amount), 0);
   const addGroup = () => change({ groups: [...groups, { id: crypto.randomUUID(), name: `Group ${groups.length + 1}`, duty: null, margin: groups[0]?.margin ?? null }] });
@@ -178,25 +180,17 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
                   {c.cargo.cbm ? `${c.cargo.cbm} CBM` : <button type="button" className="font-medium underline underline-offset-4" onClick={onChangeShipment}>Write the CBM of the shipment</button>}
                   {c.cargo.usd && ` at USD ${n2(settings.cargo!.price!)} is USD ${n2(c.cargo.usd)}`}{c.cargo.amount && <>, <b>{formatRwfPrice(c.cargo.amount)}</b></>}.
                 </p>
-                {c.cargo.payments.length > 0 && (
-                  <fieldset>
-                    <legend className="mb-1 font-medium">Which expense is the cargo payment?</legend>
-                    {c.cargo.payments.map(({ cost, on }) => (
-                      <label key={cost.id} className="flex min-h-9 items-center gap-2">
-                        <input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={on} onChange={(e) => cargo({ paid: { ...settings.cargo?.paid, [cost.id]: e.target.checked } })} />
-                        <span className="min-w-0 flex-1">{cost.description}</span><span className="tabular-nums text-muted-foreground">{n(Number(cost.amount))}</span>
-                      </label>
-                    ))}
-                  </fieldset>
-                )}
-                {c.cargo.paid > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    <ChipButton on={c.cargo.usesPaid} onClick={() => cargo({ calculated: false })}>Use the {n(c.cargo.paid)} paid</ChipButton>
-                    <ChipButton on={!c.cargo.usesPaid} onClick={() => cargo({ calculated: true })}>Use the price for 1 CBM</ChipButton>
-                  </div>
-                )}
+                <Payments ask="Which expense is the cargo payment?" known="Use the price for 1 CBM" state={c.cargo} settings={settings.cargo} onChange={cargo} />
               </>
             )}
+          </div>
+          <div role="group" aria-label="Clearing agent's fee" className="space-y-3 rounded-lg bg-muted px-3 py-3 text-sm">
+            <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+              <label><span className="mb-1 block text-xs text-muted-foreground">Clearing agent's fee for the shipment, RWF</span><DecimalBox label="Clearing agent's fee" className="w-36 bg-background" placeholder="?" value={settings.clearing?.fee ?? null} onChange={(fee) => clearing({ fee })} /></label>
+              {lastFee && !settings.clearing?.fee && <Button size="sm" variant="outline" className="mb-1 bg-background" onClick={() => clearing({ fee: lastFee })}>Last time {n(lastFee)}</Button>}
+            </div>
+            {!c.clearing ? <p className="text-muted-foreground">Type the fee you agreed, without the customs taxes. It counts until you record the payment.</p>
+              : <Payments ask="Which expense is the payment to the agent?" known="Use the agreed fee" state={c.clearing} settings={settings.clearing} onChange={clearing} />}
           </div>
           {c.fees.length ? (
             <ul className="divide-y text-sm">
@@ -439,5 +433,30 @@ function Details({ line: l, paid }: { line: CostLine; paid: boolean }) {
         {apart.length > 0 && <table className={TABLE}>{head("Also paid, not in the cost")}<tbody>{apart.map(named)}</tbody></table>}
       </div>
     </div>
+  );
+}
+
+/** Says which expenses paid a cost that was known before, and which of the two amounts counts. */
+function Payments({ ask, known, state, settings, onChange }: { ask: string; known: string; state: KnownState; settings: KnownCost | undefined; onChange: (part: KnownCost) => void }) {
+  return (
+    <>
+      {state.payments.length > 0 && (
+        <fieldset>
+          <legend className="mb-1 font-medium">{ask}</legend>
+          {state.payments.map(({ cost, on }) => (
+            <label key={cost.id} className="flex min-h-9 items-center gap-2">
+              <input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={on} onChange={(e) => onChange({ paid: { ...settings?.paid, [cost.id]: e.target.checked } })} />
+              <span className="min-w-0 flex-1">{cost.description}</span><span className="tabular-nums text-muted-foreground">{n(Number(cost.amount))}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {state.paid > 0 && (
+        <div className="flex flex-wrap gap-2">
+          <ChipButton on={state.usesPaid} onClick={() => onChange({ calculated: false })}>Use the {n(state.paid)} paid</ChipButton>
+          <ChipButton on={!state.usesPaid} onClick={() => onChange({ calculated: true })}>{known}</ChipButton>
+        </div>
+      )}
+    </>
   );
 }
