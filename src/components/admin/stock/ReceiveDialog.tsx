@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { ProductThumb } from "@/components/ui/product-thumb";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
-import { itemName, missing, receiveDelivery, supplierOf, type OrderItem, type Purchasing, type SupplierOrder } from "@/lib/purchasing";
+import { isChinese, itemName, missing, receiveDelivery, supplierOf, type OrderItem, type Purchasing, type SupplierOrder } from "@/lib/purchasing";
 import { visibleImages } from "@/lib/utils";
 import { ChipButton } from "./ChipButton";
 import { NumberBox } from "./NumberBox";
@@ -73,7 +73,7 @@ export function ReceiveDialog({ order: current, data, refresh, onClose }: {
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium leading-snug">{i.products?.name ?? "Deleted product"}</span>
                   <span className="block text-xs text-muted-foreground">{gone(i) ? "Its size or colour, or the product, no longer exists" : i.product_variants?.variant_name}</span>
-                  {i.supplier_name && <span className="block text-xs text-muted-foreground">Invoice: {i.supplier_name}</span>}
+                  {i.supplier_name && !isChinese(i.supplier_name) && <span className="block text-xs text-muted-foreground">Invoice: {i.supplier_name}</span>}
                 </span>
                 <span className="tabular-nums">{missing(i)}</span>
                 <NumberBox label={`Arrived ${itemName(i)}`} value={arrived[i.id]} disabled={gone(i)} onChange={(n) => setArrived({ ...arrived, [i.id]: n })} />
