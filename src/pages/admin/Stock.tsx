@@ -11,7 +11,7 @@ import { ImportExportBar } from "@/components/admin/stock/ImportExportBar";
 import type { ImportResult } from "@/components/admin/stock/ImportDialog";
 import { StockHistory } from "@/components/admin/stock/StockHistory";
 import { Counts } from "@/components/admin/stock/Counts";
-import { Deliveries } from "@/components/admin/stock/Deliveries";
+import { Shipments } from "@/components/admin/stock/shipments/Shipments";
 import { ToOrder } from "@/components/admin/stock/ToOrder";
 import { StockList } from "@/components/admin/stock/StockList";
 import { fetchAll } from "@/lib/fetchAll";
@@ -37,7 +37,7 @@ export default function Stock() {
   // The address decides the tab, so a link to another tab also works while this page is open.
   const asked = params.get("tab") as TabKey;
   const tab: TabKey = TABS.includes(asked) && (canManageStock || !MANAGER_TABS.includes(asked)) ? asked : "inventory";
-  const setTab = (next: TabKey) => setParams((p) => { p.set("tab", next); return p; }, { replace: true });
+  const setTab = (next: TabKey) => setParams((p) => { p.set("tab", next); p.delete("shipment"); p.delete("list"); return p; }, { replace: true });
   const [reloadKey, setReloadKey] = useState(0);
   const cache = useQueryClient();
 
@@ -575,7 +575,7 @@ export default function Stock() {
         <TabsList className="h-auto max-w-full flex-wrap justify-start">
           <TabsTrigger value="inventory">Stock</TabsTrigger>
           {canManageStock && <TabsTrigger value="order">To order</TabsTrigger>}
-          {canManageStock && <TabsTrigger value="deliveries">Deliveries</TabsTrigger>}
+          {canManageStock && <TabsTrigger value="deliveries">Shipments</TabsTrigger>}
           <TabsTrigger value="counts">Counts</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
           <TabsTrigger value="products">Products</TabsTrigger>
@@ -588,7 +588,7 @@ export default function Stock() {
         </TabsContent>
 
         {canManageStock && <TabsContent value="order"><ToOrder /></TabsContent>}
-        {canManageStock && <TabsContent value="deliveries"><Deliveries /></TabsContent>}
+        {canManageStock && <TabsContent value="deliveries"><Shipments /></TabsContent>}
 
         <TabsContent value="counts"><Counts /></TabsContent>
 

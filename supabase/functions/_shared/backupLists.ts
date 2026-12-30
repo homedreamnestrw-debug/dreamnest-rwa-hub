@@ -61,6 +61,9 @@ export const BACKUP_GROUPS: { id: string; label: string; lists: BackupList[] }[]
     { table: 'suppliers', title: 'Suppliers' },
     { table: 'purchase_orders', title: 'Purchase orders' },
     { table: 'purchase_order_items', title: 'Purchase order items' },
+    { table: 'shipments', title: 'Shipments' },
+    { table: 'shipment_steps', title: 'Shipment statuses' },
+    { table: 'shipment_files', title: 'Shipment papers' },
   ] },
   { id: 'money', label: 'Expenses and goals', lists: [
     { table: 'expenses', title: 'Expenses' },

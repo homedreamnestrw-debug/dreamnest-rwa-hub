@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { format } from "date-fns";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { BranchFilter, useBranchName } from "@/components/admin/BranchFilter";
@@ -63,6 +63,7 @@ export default function Expenses() {
   const { data: branches = [] } = useLocations();
   const branchName = useBranchName();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const refreshCounts = () => {
     void queryClient.invalidateQueries({ queryKey: ["admin-menu-counts"] });
     void queryClient.invalidateQueries({ queryKey: ["admin-calendar"] });
@@ -231,7 +232,7 @@ export default function Expenses() {
                 <p>{chosen.length ? `${chosen.length} selected` : `${list.length} ${list.length === 1 ? "expense" : "expenses"}`}, <b className="tabular-nums">{formatRWF(total(chosen.length ? chosen : list))}</b></p>
                 {chosen.length > 0 && <Button variant="outline" size="sm" className="text-destructive" onClick={() => setToDelete(chosen)}><Trash2 className="mr-2 h-4 w-4" /> Delete {chosen.length}</Button>}
               </div>
-              <ExpenseList rows={list.slice(0, shown)} full={full} branchName={branchName} names={names} selected={selected} onSelected={setSelected} onOpen={setOpen} />
+              <ExpenseList rows={list.slice(0, shown)} full={full} branchName={branchName} names={names} selected={selected} onSelected={setSelected} onOpen={(e) => (e.shipment_id ? navigate(`/admin/stock?tab=deliveries&shipment=${e.shipment_id}`) : setOpen(e))} />
               {list.length > shown && <Button variant="outline" className="w-full" onClick={() => setShown(shown + PAGE)}>Show more, {list.length - shown} left</Button>}
             </>
           )}

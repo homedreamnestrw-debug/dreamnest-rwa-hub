@@ -11,10 +11,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
 import { formatRwfPrice } from "@/lib/money";
 import { costOf, itemName, saveOrder, type Purchasing, type SupplierOrder } from "@/lib/purchasing";
+import { CURRENCIES, currencyName, formatMoney, lastRate, rateOf, useShipments } from "@/lib/shipments";
 import { buildStockGroups, filterGroups, type StockLine } from "@/lib/stock";
+import { ChipButton } from "./ChipButton";
+import { DecimalBox } from "./DecimalBox";
 import { NumberBox } from "./NumberBox";
 
-interface Row { key: string; productId: string; optionId: string | null; name: string; quantity: number; cost: number }
+interface Row { key: string; productId: string; optionId: string | null; name: string; quantity: number; cost: number; price: number | null; supplierName: string }
 
 /** Makes a new order, or changes one that nothing has arrived for. */
 export function OrderForm({ order, data, refresh, onClose }: {
@@ -22,13 +25,35 @@ export function OrderForm({ order, data, refresh, onClose }: {
 }) {
   const [supplier, setSupplier] = useState(order?.supplier_id ?? "");
   const [rows, setRows] = useState<Row[]>(() => (order?.purchase_order_items ?? []).filter((i) => i.product_id).map((i) => ({
-    key: i.id, productId: i.product_id!, optionId: i.variant_id, name: itemName(i), quantity: i.quantity, cost: i.unit_cost,
+    key: i.id, productId: i.product_id!, optionId: i.variant_id, name: itemName(i), quantity: i.quantity, cost: i.unit_cost, price: i.unit_price ?? null, supplierName: i.supplier_name ?? "",
   })));
   const [search, setSearch] = useState("");
   const [vat, setVat] = useState((order?.tax ?? 0) > 0);
   const [expected, setExpected] = useState(order?.expected_delivery ?? "");
   const [notes, setNotes] = useState(order?.notes ?? "");
   const [saving, setSaving] = useState(false);
+  const { data: shipments } = useShipments();
+  const [currency, setCurrency] = useState(order?.currency ?? "RWF");
+  const [typedRate, setTypedRate] = useState<number | null | undefined>(order?.exchange_rate ?? undefined);
+  const foreign = currency !== "RWF";
+  // An order in a shipment uses the rate of the shipment.
+  const shipmentRate = rateOf(shipments?.find((s) => s.id === order?.shipment_id), currency);
+  const rate = shipmentRate ?? (typedRate !== undefined ? typedRate : lastRate(shipments ?? [], currency)
+    ?? data.orders.find((o) => o.currency === currency)?.exchange_rate ?? null);
+  /** What this product cost last time in this currency. */
+  const lastPrice = (r: Pick<Row, "productId" | "optionId">, c: string) => data.orders.filter((o) => o.currency === c).flatMap((o) => o.purchase_order_items)
+    .find((i) => i.product_id === r.productId && i.variant_id === r.optionId)?.unit_price ?? null;
+  /** The invoice name used last, from this supplier if there is one. */
+  const lastName = (productId: string, optionId: string | null) => {
+    const used = data.orders.flatMap((o) => o.purchase_order_items.filter((i) => i.supplier_name && i.product_id === productId && i.variant_id === optionId).map((i) => ({ from: o.supplier_id, name: i.supplier_name! })));
+    return (used.find((u) => u.from === supplier) ?? (supplier ? undefined : used[0]))?.name ?? "";
+  };
+  const chooseCurrency = (c: string) => {
+    if (c === currency) return;
+    setCurrency(c);
+    setTypedRate(undefined);
+    setRows((old) => old.map((r) => ({ ...r, price: c === "RWF" ? null : lastPrice(r, c) })));
+  };
 
   const groups = useMemo(() => buildStockGroups(data.stock, null).filter((g) => g.product.is_active), [data]);
   const chosen = new Set(rows.map((r) => r.optionId ?? r.productId));
@@ -37,19 +62,21 @@ export function OrderForm({ order, data, refresh, onClose }: {
   const noOption = (r: Row) => !r.optionId && withOptions.has(r.productId);
 
   const add = (l: StockLine) => {
-    setRows([...rows, { key: l.key, productId: l.product.id, optionId: l.option?.id ?? null, name: [l.product.name, l.option?.variant_name].filter(Boolean).join(", "), quantity: 1, cost: costOf(data, l) }]);
+    setRows([...rows, { key: l.key, productId: l.product.id, optionId: l.option?.id ?? null, name: [l.product.name, l.option?.variant_name].filter(Boolean).join(", "), quantity: 1, cost: costOf(data, l), price: foreign ? lastPrice({ productId: l.product.id, optionId: l.option?.id ?? null }, currency) : null, supplierName: lastName(l.product.id, l.option?.id ?? null) }]);
     setSearch("");
   };
   const change = (key: string, part: Partial<Row>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...part } : r)));
-  const subtotal = rows.reduce((s, r) => s + r.quantity * r.cost, 0);
-  const total = subtotal + (vat ? Math.round(subtotal * 0.18) : 0);
-  const ready = !!supplier && rows.length > 0 && rows.every((r) => r.quantity > 0 && !noOption(r));
+  const each = (r: Row) => (foreign ? r.price ?? 0 : r.cost);
+  const subtotal = rows.reduce((s, r) => s + r.quantity * each(r), 0);
+  const total = subtotal * (vat ? 1.18 : 1);
+  const ready = !!supplier && rows.length > 0 && rows.every((r) => r.quantity > 0 && !noOption(r) && (!foreign || r.price !== null)) && (!foreign || !!rate);
 
   const save = async () => {
     setSaving(true);
     const { data: id, error } = await saveOrder({
       id: order?.id, supplierId: supplier, vat, expected: expected || null, notes: notes || null,
-      items: rows.map((r) => ({ product_id: r.productId, variant_id: r.optionId, quantity: r.quantity, unit_cost: r.cost })),
+      items: rows.map((r) => ({ product_id: r.productId, variant_id: r.optionId, quantity: r.quantity, ...(foreign ? { unit_price: r.price ?? 0 } : { unit_cost: r.cost }), ...(r.supplierName.trim() && { supplier_name: r.supplierName }) })),
+      foreign: foreign && rate ? { currency, rate } : null,
     });
     if (!error) await refresh();
     setSaving(false);
@@ -73,6 +100,17 @@ export function OrderForm({ order, data, refresh, onClose }: {
             </Select>
           ) : <Button asChild variant="outline" className="h-11 w-full"><Link to="/admin/suppliers">Add your first supplier</Link></Button>}
         </div>
+        {(shipments || foreign) && (
+          <div className="space-y-2">
+            <Label>Prices in</Label>
+            <div className="flex flex-wrap items-center gap-2">
+              {CURRENCIES.map((c) => <ChipButton key={c} on={c === currency} onClick={() => chooseCurrency(c)}>{currencyName(c)}</ChipButton>)}
+              {foreign && (shipmentRate
+                ? <span className="text-sm text-muted-foreground">1 {currencyName(currency)} = Rwf {shipmentRate}, from the shipment</span>
+                : <span className="flex items-center gap-2 text-sm">1 {currencyName(currency)} = Rwf <DecimalBox key={currency} label="Exchange rate" value={rate} onChange={setTypedRate} /></span>)}
+            </div>
+          </div>
+        )}
         <div className="space-y-2">
           <Label htmlFor="order-search">Products</Label>
           <div className="relative">
@@ -103,10 +141,13 @@ export function OrderForm({ order, data, refresh, onClose }: {
                   {noOption(r) && <p className="text-xs text-destructive">Remove this line and add the size or colour you want.</p>}
                   <div className="flex items-center gap-2">
                     <NumberBox label={`Quantity ${r.name}`} value={r.quantity} onChange={(quantity) => change(r.key, { quantity })} />
-                    <span className="text-muted-foreground">× Rwf</span>
-                    <NumberBox label={`Cost ${r.name}`} max={1_000_000_000} className="w-28" value={r.cost} onChange={(cost) => change(r.key, { cost })} />
-                    <span className="ml-auto whitespace-nowrap tabular-nums">{formatRwfPrice(r.quantity * r.cost)}</span>
+                    <span className="text-muted-foreground">× {foreign ? currencyName(currency) : "Rwf"}</span>
+                    {foreign
+                      ? <DecimalBox key={currency} label={`Price ${r.name}`} value={r.price} onChange={(price) => change(r.key, { price })} />
+                      : <NumberBox label={`Cost ${r.name}`} max={1_000_000_000} className="w-28" value={r.cost} onChange={(cost) => change(r.key, { cost })} />}
+                    <span className="ml-auto whitespace-nowrap tabular-nums">{formatMoney(r.quantity * each(r), currency)}</span>
                   </div>
+                  {shipments && <Input aria-label={`Supplier's name for ${r.name}`} className="h-9 text-sm" maxLength={300} placeholder="Name on the supplier's invoice, if different" value={r.supplierName} onChange={(e) => change(r.key, { supplierName: e.target.value })} />}
                 </li>
               ))}
             </ul>
@@ -114,7 +155,7 @@ export function OrderForm({ order, data, refresh, onClose }: {
         </div>
         <div className="flex items-center justify-between gap-3 text-sm">
           <label className="flex items-center gap-2"><Checkbox checked={vat} onCheckedChange={(v) => setVat(v === true)} /> Add 18% VAT</label>
-          <span className="text-base font-semibold">Total {formatRwfPrice(total)}</span>
+          <span className="text-right text-base font-semibold">Total {formatMoney(total, currency)}{foreign && !!rate && <span className="block text-sm font-normal text-muted-foreground">about {formatRwfPrice(total * rate)}</span>}</span>
         </div>
         <div className="space-y-2">
           <Label htmlFor="order-expected">Expected on (optional)</Label>
