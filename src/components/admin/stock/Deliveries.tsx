@@ -28,7 +28,7 @@ export function Deliveries() {
 
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = data.orders.filter((o) => {
-    const text = [o.po_number, o.suppliers?.name, ...o.purchase_order_items.map(itemName)].join(" ").toLowerCase();
+    const text = [o.po_number, o.suppliers?.name, ...o.purchase_order_items.flatMap((i) => [itemName(i), i.supplier_name])].join(" ").toLowerCase();
     return filter.match(o) && words.every((w) => text.includes(w));
   });
   const today = format(new Date(), "yyyy-MM-dd");

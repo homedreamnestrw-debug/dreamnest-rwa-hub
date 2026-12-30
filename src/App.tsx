@@ -137,7 +137,7 @@ const App = () => (
               <Route path="dashboard" element={<ProtectedRoute requiredRole="admin"><Dashboard /></ProtectedRoute>} />
               <Route path="analytics" element={<ProtectedRoute requiredRole="admin"><Analytics /></ProtectedRoute>} />
               <Route path="suppliers" element={<ProtectedRoute requiredRole="stock_or_admin"><Suppliers /></ProtectedRoute>} />
-              <Route path="purchase-orders" element={<Navigate to="/admin/stock?tab=deliveries" replace />} />
+              <Route path="purchase-orders" element={<Navigate to="/admin/stock?tab=deliveries&list=orders" replace />} />
 
               <Route path="expenses" element={<ProtectedRoute requiredRole="admin"><Expenses /></ProtectedRoute>} />
               <Route path="campaigns" element={<ProtectedRoute requiredRole="admin"><Campaigns /></ProtectedRoute>} />

@@ -119,7 +119,7 @@ export default function Dashboard() {
     });
     if (lateDeliveries.length) list.push({
       key: "supplier", urgent: false, title: `${plural(lateDeliveries.length, "supplier delivery is", "supplier deliveries are")} late`,
-      detail: lateDeliveries.slice(0, 3).map((p) => p.po_number).join(" · "), action: "Check", to: "/admin/stock?tab=deliveries",
+      detail: lateDeliveries.slice(0, 3).map((p) => p.po_number).join(" · "), action: "Check", to: "/admin/stock?tab=deliveries&list=orders",
     });
     return list;
   }, [work.data, orders, toApprove, low]);

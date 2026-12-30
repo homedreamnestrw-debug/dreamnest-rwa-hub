@@ -73,6 +73,7 @@ export function ReceiveDialog({ order: current, data, refresh, onClose }: {
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium leading-snug">{i.products?.name ?? "Deleted product"}</span>
                   <span className="block text-xs text-muted-foreground">{gone(i) ? "Its size or colour, or the product, no longer exists" : i.product_variants?.variant_name}</span>
+                  {i.supplier_name && <span className="block text-xs text-muted-foreground">Invoice: {i.supplier_name}</span>}
                 </span>
                 <span className="tabular-nums">{missing(i)}</span>
                 <NumberBox label={`Arrived ${itemName(i)}`} value={arrived[i.id]} disabled={gone(i)} onChange={(n) => setArrived({ ...arrived, [i.id]: n })} />

@@ -21,7 +21,7 @@ interface Props {
 const dayLabel = (date: string) => format(parseISO(date), "d MMM yyyy");
 const title = (e: Expense) => e.description || e.paid_to || e.category;
 const Category = ({ e }: { e: Expense }) =>
-  isStockPayment(e) ? <span className="whitespace-nowrap rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-900">{e.category}</span> : <>{e.category}</>;
+  isStockPayment(e) ? <span className="whitespace-nowrap rounded bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-900">{e.shipment_id ? "Shipment" : e.category}</span> : <>{e.category}</>;
 const Receipt = ({ e }: { e: Expense }) => e.receipt_url ? (
   <a href={e.receipt_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline"><Paperclip className="h-3.5 w-3.5" /> Open</a>
 ) : <span className="whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">No receipt</span>;

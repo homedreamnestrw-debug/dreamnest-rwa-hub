@@ -21,6 +21,7 @@ export type Expense = Omit<Tables<"expenses">,
   bill_due?: string | null;
   closing_id?: string | null;
   from_drawer?: boolean;
+  shipment_id?: string | null;
 };
 
 export type ExpenseInput = Pick<Expense,

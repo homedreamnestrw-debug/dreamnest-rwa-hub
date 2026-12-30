@@ -8,10 +8,17 @@ import { buildStockGroups, loadStock, STOCK_QUERY, type StockData, type StockLin
 export type Supplier = Pick<Tables<"suppliers">, "id" | "name" | "phone" | "contact_person">;
 export type OrderItem = Pick<Tables<"purchase_order_items">, "id" | "product_id" | "variant_id" | "quantity" | "unit_cost" | "total"> & {
   received_quantity: number;
+  /** In the currency of the order. Empty for RWF. */
+  unit_price?: number | null;
+  /** What the supplier calls it on the invoice. */
+  supplier_name?: string | null;
   products: { name: string; images: string[] | null; hidden_images: string[] | null } | null;
   product_variants: { variant_name: string } | null;
 };
-export type SupplierOrder = Tables<"purchase_orders"> & { suppliers: Supplier | null; purchase_order_items: OrderItem[] };
+/** Currency, rate and shipment come with a later database update. */
+export type SupplierOrder = Omit<Tables<"purchase_orders">, "currency" | "exchange_rate" | "shipment_id"> & {
+  currency?: string; exchange_rate?: number | null; shipment_id?: string | null; suppliers: Supplier | null; purchase_order_items: OrderItem[];
+};
 
 export interface Purchasing {
   stock: StockData;
@@ -48,7 +55,7 @@ export function whatsAppNumber(phone: string | null | undefined): string | null 
 
 /** What the supplier gets. No prices: those are ours to compare with the answer. */
 export function orderMessage(o: Pick<SupplierOrder, "po_number" | "suppliers" | "purchase_order_items">): string {
-  const lines = o.purchase_order_items.filter(missing).map((i) => `• ${itemName(i)} × ${missing(i)}`);
+  const lines = o.purchase_order_items.filter(missing).map((i) => `• ${itemName(i)}${i.supplier_name ? ` (${i.supplier_name})` : ""} × ${missing(i)}`);
   return [
     `Hello${o.suppliers?.contact_person ? ` ${o.suppliers.contact_person}` : ""},`, "",
     `${hasArrivals(o) ? "These pieces of our order are still missing" : "DreamNest would like to order"} (${o.po_number}):`, ...lines, "",
@@ -105,7 +112,7 @@ async function loadPurchasing(): Promise<Purchasing> {
     fetchAll<{ id: string; cost_price: number | null }>((a, b) => adminVariants("id, cost_price", (q) => q.order("id").range(a, b))),
     fetchAll<Supplier>((a, b) => supabase.from("suppliers").select("id, name, phone, contact_person").order("name").order("id").range(a, b)),
     fetchAll<SupplierOrder>((a, b) => supabase.from("purchase_orders")
-      .select("*, suppliers(id, name, phone, contact_person), purchase_order_items(id, product_id, variant_id, quantity, received_quantity, unit_cost, total, products(name, images, hidden_images), product_variants(variant_name))" as "*")
+      .select("*, suppliers(id, name, phone, contact_person), purchase_order_items(*, products(name, images, hidden_images), product_variants(variant_name))" as "*")
       .order("created_at", { ascending: false }).order("id").range(a, b)),
   ]);
   const costs: Record<string, number> = {};
@@ -135,11 +142,16 @@ async function call<T>(name: string, args: Record<string, unknown>): Promise<Ans
 
 export interface OrderDraft {
   id?: string; supplierId: string; vat: boolean; expected: string | null; notes: string | null;
-  items: { product_id: string; variant_id: string | null; quantity: number; unit_cost: number }[];
+  /** `unit_price` for an order in USD or RMB, `unit_cost` for one in RWF. */
+  items: { product_id: string; variant_id: string | null; quantity: number; unit_cost?: number; unit_price?: number; supplier_name?: string }[];
+  /** Only for an order that is not in RWF. */
+  foreign?: { currency: string; rate: number } | null;
 }
 /** Makes or changes an order; answers with its id. */
 export const saveOrder = (o: OrderDraft) => call<string>("save_purchase_order", {
   p_supplier_id: o.supplierId, p_items: o.items, p_order_id: o.id ?? null, p_vat: o.vat, p_expected_delivery: o.expected, p_notes: o.notes,
+  // Left out for RWF, so that this also works before the shipments update.
+  ...(o.foreign && { p_currency: o.foreign.currency, p_rate: o.foreign.rate }),
 });
 
 /** Adds what arrived to the stock of one branch. `close` ends the order although pieces are missing. */

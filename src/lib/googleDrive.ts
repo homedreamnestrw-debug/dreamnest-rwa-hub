@@ -46,7 +46,7 @@ export async function connectDrive() {
 export const disconnectDrive = () => call<{ ok: true }>({ action: "disconnect" });
 
 /** Phone photos are often 4-8 MB; shrink big images so uploads are quick on mobile data. */
-async function shrinkImage(file: File): Promise<Blob> {
+export async function shrinkImage(file: File): Promise<Blob> {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 1.5 * 1024 * 1024) return file;
   try {
     const bitmap = await createImageBitmap(file);
