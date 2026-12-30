@@ -11,7 +11,7 @@ import {
 } from "@/lib/landedCost";
 import { formatRwfPrice } from "@/lib/money";
 import { isOpen, type SupplierOrder } from "@/lib/purchasing";
-import type { Shipment, ShipmentCost } from "@/lib/shipments";
+import type { Shipment, ShipmentCost, ShipmentPart } from "@/lib/shipments";
 import { goodsByCode, sortByGoods, TARIFF } from "@/lib/tariff";
 import { stillToDo, useNewProducts } from "@/lib/supplierList";
 import { visibleImages } from "@/lib/utils";
@@ -28,7 +28,7 @@ const SHARES: { key: ShareBy; label: string }[] = [{ key: "volume", label: "By v
 const SELECT = "h-10 rounded-md border border-input bg-background px-2 text-sm";
 const CARD = "rounded-lg border bg-card p-4";
 
-interface Props { shipment: Shipment; orders: SupplierOrder[]; costs: ShipmentCost[]; onChangeShipment: () => void }
+interface Props { shipment: Shipment; orders: SupplierOrder[]; costs: ShipmentCost[]; onChangeShipment: () => void; /** Opens the form for a payment that is known already. */ onRecord: (part: ShipmentPart, what: string) => void }
 
 /** What each product of a shipment cost to get here, and its new price. */
 export function Costing(props: Props) {
@@ -37,7 +37,7 @@ export function Costing(props: Props) {
   return <CostingForm key={props.shipment.id} {...props} data={query.data} reload={query.refetch} />;
 }
 
-function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }: Props & { data: CostingData; reload: () => Promise<unknown> }) {
+function CostingForm({ shipment, orders, costs, onChangeShipment, onRecord, data, reload }: Props & { data: CostingData; reload: () => Promise<unknown> }) {
   const refresh = useRefreshCosts();
   const keep = useKeepSettings(shipment.id);
   const pending = useNewProducts(shipment.id);
@@ -182,7 +182,7 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
                   {c.cargo.cbm ? `${c.cargo.cbm} CBM` : <button type="button" className="font-medium underline underline-offset-4" onClick={onChangeShipment}>Write the CBM of the shipment</button>}
                   {c.cargo.usd && ` at USD ${n2(settings.cargo!.price!)} is USD ${n2(c.cargo.usd)}`}{c.cargo.amount && <>, <b>{formatRwfPrice(c.cargo.amount)}</b></>}.
                 </p>
-                <Paid what="cargo payment" waiting="Not paid yet, so this amount counts." known="Use the price for 1 CBM" state={c.cargo} onPaid={(paid) => cargo({ paid: { ...settings.cargo?.paid, ...paid } })} onCalculated={(calculated) => cargo({ calculated })} />
+                <Paid what="cargo payment" waiting="Not paid yet, so this amount counts." known="Use the price for 1 CBM" state={c.cargo} record="Record the payment" onRecord={() => onRecord("source", "Cargo freight")} onPaid={(paid) => cargo({ paid: { ...settings.cargo?.paid, ...paid } })} onCalculated={(calculated) => cargo({ calculated })} />
               </>
             )}
           </div>
@@ -192,7 +192,7 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
               {lastFee && !settings.clearing?.fee && <Button size="sm" variant="outline" className="mb-1 bg-background" onClick={() => clearing({ fee: lastFee })}>Last time {n(lastFee)}</Button>}
             </div>
             {!c.clearing ? <p className="text-muted-foreground">Type the fee you agreed, without the customs taxes.</p>
-              : <Paid what="payment to the agent" waiting="Not paid yet, so this amount counts." known="Use the agreed fee" state={c.clearing} onPaid={(paid) => clearing({ paid: { ...settings.clearing?.paid, ...paid } })} onCalculated={(calculated) => clearing({ calculated })} />}
+              : <Paid what="payment to the agent" waiting="Not paid yet, so this amount counts." known="Use the agreed fee" state={c.clearing} record="Record the payment" onRecord={() => onRecord("landed", "Clearing agent")} onPaid={(paid) => clearing({ paid: { ...settings.clearing?.paid, ...paid } })} onCalculated={(calculated) => clearing({ calculated })} />}
           </div>
           {fees.length ? (
             <div>
@@ -252,7 +252,10 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
           <div role="row" className="flex justify-between gap-3 border-t pt-3 font-semibold"><span role="cell">To pay at customs</span><span role="cell">{formatRwfPrice(c.taxes.calculated)}</span></div>
         </div>
         <div role="group" aria-label="Customs payment" className="space-y-3 rounded-lg bg-muted px-3 py-3 text-sm">
-          <Paid what="payment to customs" waiting="Not paid yet, so the calculated taxes count." known="Use the calculation" state={c.taxes} onPaid={(paid) => change({ customs: { ...settings.customs, ...paid } })} onCalculated={(calculated) => change({ calculated })} />
+          <Paid what="payment to customs" waiting="Not paid yet, so the calculated taxes count." known="Use the calculation" state={c.taxes} record="Record what I paid to RRA" onRecord={() => onRecord("landed", "Customs taxes")} onPaid={(paid) => change({ customs: { ...settings.customs, ...paid } })} onCalculated={(calculated) => change({ calculated })} />
+          {c.taxes.usesPaid
+            ? <p>Each product carries its part of what you paid.{c.taxes.withholding === "apart" && c.totals.withholding > 0 && <> About <b className="tabular-nums">{formatRwfPrice(Math.round(c.totals.withholding))}</b> of it is withholding tax, which stays out of the product cost.</>}</p>
+            : !c.taxes.paid && <p className="text-muted-foreground">Type the total of the RRA invoice, with the withholding tax. It takes the place of the calculation.</p>}
         </div>
         <div className="grid gap-4 border-t pt-4 text-sm md:grid-cols-2">
           <label className="space-y-1.5"><span className="block font-medium">Withholding tax</span>
@@ -437,8 +440,8 @@ function Details({ line: l, paid }: { line: CostLine; paid: boolean }) {
 }
 
 /** Whether an agreed or calculated amount is paid already. The payment is found by its name, and a person can correct that. */
-function Paid({ what, waiting, known, state, onPaid, onCalculated }: {
-  what: string; waiting: string; known: string; state: KnownState; onPaid: (part: Record<string, boolean>) => void; onCalculated: (on: boolean) => void;
+function Paid({ what, waiting, known, state, record, onRecord, onPaid, onCalculated }: {
+  what: string; waiting: string; known: string; state: KnownState; record: string; onRecord: () => void; onPaid: (part: Record<string, boolean>) => void; onCalculated: (on: boolean) => void;
 }) {
   const [choosing, setChoosing] = useState(false);
   const paid = state.payments.filter((p) => p.on);
@@ -446,8 +449,9 @@ function Paid({ what, waiting, known, state, onPaid, onCalculated }: {
     <>
       <p>
         {paid.length ? <>Paid: {paid.map((p) => p.cost.description).join(", ")}, <b className="tabular-nums">{formatRwfPrice(state.paid)}</b>. </> : `${waiting} `}
-        {state.payments.length > 0 && !choosing && <button type="button" className="font-medium underline underline-offset-4" onClick={() => setChoosing(true)}>{paid.length ? "Not right?" : "Already paid?"}</button>}
+        {state.payments.length > 0 && !choosing && <button type="button" className="font-medium underline underline-offset-4" onClick={() => setChoosing(true)}>{paid.length ? "Not right?" : "Already recorded?"}</button>}
       </p>
+      {!paid.length && !choosing && <Button size="sm" variant="outline" className="bg-background" onClick={() => { onCalculated(false); onRecord(); }}>{record}</Button>}
       {choosing && (
         <fieldset className="rounded-lg border bg-background px-3 py-2">
           <legend className="sr-only">Choose the {what}</legend>
