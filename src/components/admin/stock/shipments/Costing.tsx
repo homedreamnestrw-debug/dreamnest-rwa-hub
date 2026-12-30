@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { ProductThumb } from "@/components/ui/product-thumb";
 import { toast } from "@/hooks/use-toast";
 import {
-  approveCosts, changedSince, groupOf, landedCosts, ROUND_TO, saveCosting, shareTheRest, useCosting, useKeepSettings, useRefreshCosts, VAT, vatInPrice,
+  approveCosts, canBeTaxes, changedSince, groupOf, landedCosts, ROUND_TO, saveCosting, shareTheRest, useCosting, useKeepSettings, useRefreshCosts, VAT, vatInPrice,
   type CargoPrice, type ClearingFee, type CostingData, type CostingSettings, type CostLine, type KnownCost, type KnownState, type LineSettings, type ShareBy, type TaxGroup, type TaxRates, type Withholding,
 } from "@/lib/landedCost";
 import { formatRwfPrice } from "@/lib/money";
@@ -24,7 +24,7 @@ const n = (x: number) => Math.round(x).toLocaleString("en-US");
 const n2 = (x: number) => x.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const cbm = (x: number) => `${Math.round(x * 1000) / 1000} CBM`;
 const fullName = (l: Pick<CostLine, "name" | "option">) => [l.name, l.option].filter(Boolean).join(", ");
-const SHARES: { key: ShareBy; label: string }[] = [{ key: "volume", label: "Volume" }, { key: "value", label: "Value" }, { key: "taxes", label: "Customs taxes" }];
+const SHARES: { key: ShareBy; label: string }[] = [{ key: "volume", label: "By volume" }, { key: "value", label: "By value" }, { key: "taxes", label: "This is the tax I paid" }];
 const SELECT = "h-10 rounded-md border border-input bg-background px-2 text-sm";
 const CARD = "rounded-lg border bg-card p-4";
 
@@ -193,16 +193,19 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
               : <Payments ask="Which expense is the payment to the agent?" known="Use the agreed fee" state={c.clearing} settings={settings.clearing} onChange={clearing} />}
           </div>
           {c.fees.length ? (
+            <>
             <ul className="divide-y text-sm">
               {c.fees.map(({ cost, share }) => (
                 <li key={cost.id} className="flex items-center gap-3 py-2">
                   <span className="min-w-0 flex-1"><span className="block font-medium leading-snug">{cost.description}</span><span className="tabular-nums text-muted-foreground">{formatRwfPrice(cost.amount)}</span></span>
                   <select className={SELECT} aria-label={`Share ${cost.description}`} value={share} onChange={(e) => change({ fees: { ...settings.fees, [cost.id]: e.target.value as ShareBy } })}>
-                    {SHARES.filter((s) => s.key !== "taxes" || cost.shipment_part === "landed").map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                    {SHARES.filter((s) => s.key !== "taxes" || canBeTaxes(cost)).map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
                   </select>
                 </li>
               ))}
             </ul>
+            {c.fees.some((f) => canBeTaxes(f.cost)) && <p className="text-xs text-muted-foreground">Choose "This is the tax I paid" only for the payment to customs. It takes the place of the calculated taxes.</p>}
+            </>
           ) : <p className="text-sm text-muted-foreground">No expenses yet. Add the clearing and transport under Follow.</p>}
           <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 border-t pt-3 text-sm tabular-nums [&>dd]:text-right">
             <dt>Goods, as paid</dt><dd>{n(c.totals.goods)}</dd>

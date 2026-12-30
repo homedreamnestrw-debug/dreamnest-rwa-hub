@@ -78,6 +78,9 @@ describe("landed cost", () => {
     const p = run({ clearing }, paid);
     expect([p.totals.fees, p.clearing!.payments.length]).toEqual([180_000, 1]);
     expect(run({ clearing: { ...clearing, calculated: true } }, paid).totals.fees).toBe(170_000);
+    // An agreed fee is never the tax that was paid, whatever was chosen for it.
+    const t = run({ clearing, fees: { clearing: "taxes" } });
+    expect([t.taxes.usesPaid, t.totals.duty, t.totals.fees]).toEqual([false, c.totals.duty, 150_000]);
     // One expense cannot pay both the cargo and the agent.
     const both = run({ clearing, cargo: { price: 100, paid: { "Clearing agent": true } }, lines: { sheets: { cbm: 0.1 }, box: { cbm: 0.2 } } }, paid);
     expect([both.totals.fees, both.clearing!.payments.length]).toEqual([330_000, 0]);
