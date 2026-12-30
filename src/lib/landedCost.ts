@@ -33,16 +33,21 @@ export const START_RATES: TaxRates = { infrastructure: 1.5, africanUnion: 0.2, i
 export type Withholding = "apart" | "cost" | "none";
 /** One line of the customs bill. */
 export interface TaxLine { key: string; label: string; base: number; rate: number | null; amount: number }
+/** A cost that is known before it is paid. */
+export interface KnownCost {
+  /** Expenses that are its payment, by id, where the name does not say it right. */
+  paid?: Record<string, boolean>;
+  /** Use the known amount although a payment is recorded, for example while only a part is paid. */
+  calculated?: boolean;
+}
 /** What the cargo company asks in USD for one CBM. */
-export interface CargoPrice {
+export interface CargoPrice extends KnownCost {
   price?: number | null;
   /** RWF for 1 USD. Empty follows the shipment. */
   rate?: number | null;
-  /** Expenses that are the payment to the cargo company, by id, where the name does not say it right. */
-  paid?: Record<string, boolean>;
-  /** Use the price for one CBM although a payment is recorded, for example while only a part is paid. */
-  calculated?: boolean;
 }
+/** What the clearing agent asks for the shipment, in RWF. */
+export interface ClearingFee extends KnownCost { fee?: number | null }
 export interface LineSettings { group?: string; cbm?: number | null; percent?: number | null; /** Typed or chosen. Empty follows the suggestion. */ price?: number | null }
 /** Saved with the shipment while it is filled in. */
 export interface CostingSettings {
@@ -55,6 +60,7 @@ export interface CostingSettings {
   /** Of the whole shipment, in kg. */
   weight?: number | null;
   cargo?: CargoPrice;
+  clearing?: ClearingFee;
   /** Use the calculated taxes although a payment is recorded, for example while only a part is paid. */
   calculated?: boolean;
   groups?: TaxGroup[];
@@ -128,10 +134,14 @@ export const shareOf = (s: CostingSettings, c: Pick<ShipmentCost, "id" | "shipme
   return share === "taxes" && c.shipment_part !== "landed" ? "value" : share;
 };
 
-/** The id of the freight that follows from the price for one CBM, among the expenses. */
+/** The ids of the costs that are known but not paid yet, among the expenses. */
 export const CARGO = "cargo";
+export const CLEARING = "clearing";
 export const isCargoPayment = (s: CostingSettings, c: Pick<ShipmentCost, "id" | "description">) =>
   s.cargo?.paid?.[c.id] ?? (/freight|cargo|shipping/i.test(c.description ?? "") && !/to (the )?cargo|agent/i.test(c.description ?? ""));
+
+export const isClearingPayment = (s: CostingSettings, c: Pick<ShipmentCost, "id" | "description">) =>
+  s.clearing?.paid?.[c.id] ?? /clear|agent|declar/i.test(c.description ?? "");
 
 /** The groups in use: those saved, and one for each category that has none yet, with the % used last under that name. */
 export function groupsFor(s: CostingSettings, items: Pick<CostItem, "key">[], shop: Record<string, ShopItem>, categories: Record<string, string>, earlier: CostingSettings[] = []): TaxGroup[] {
@@ -207,6 +217,8 @@ export interface CostLine extends CostItem {
   /** Left of the price after VAT and the landed cost. */
   keep: number;
 }
+/** payments are the expenses that can be its payment. */
+export interface KnownState { paid: number; usesPaid: boolean; payments: { cost: ShipmentCost; on: boolean }[] }
 export interface Costing {
   lines: CostLine[]; groups: (TaxGroup & { tax: number })[];
   fees: { cost: ShipmentCost; share: ShareBy }[];
@@ -214,8 +226,10 @@ export interface Costing {
   suppliers: { name: string; pieces: number; cbm: number | null; transport: number | null }[];
   /** withholding is what is paid, also when it is not in the cost (all). */
   totals: { goods: number; fees: number; duty: number; levies: number; vat: number; withholding: number; all: number };
-  /** Null without a price for one CBM. The amount is null while the CBM or the rate is not known. payments are the expenses that can be the cargo payment. */
-  cargo: { cbm: number | null; rate: number | null; usd: number | null; amount: number | null; paid: number; usesPaid: boolean; payments: { cost: ShipmentCost; on: boolean }[] } | null;
+  /** Null without a price for one CBM. The amount is null while the CBM or the rate is not known. */
+  cargo: { cbm: number | null; rate: number | null; usd: number | null; amount: number | null } & KnownState | null;
+  /** Null without a known fee. */
+  clearing: KnownState | null;
   taxes: { calculated: number; paid: number; usesPaid: boolean; lines: TaxLine[]; /** Goods and expenses at source. */ value: number; source: number; rates: TaxRates; withholding: Withholding };
   /** CBM of all pieces when they were typed one by one, or the sum of the %. */
   volume: { by: "cbm" | "percent"; sum: number; complete: boolean; needed: boolean };
@@ -241,7 +255,15 @@ export function landedCosts(input: {
   const typed = items.map((i) => { const l = s.lines?.[i.key]; return by === "percent" ? l?.percent ?? null : l?.cbm ? l.cbm * i.quantity : null; });
   const volume = sum(typed, (v) => v ?? 0);
 
-  // Cargo
+  // What is known before it is paid: its payment takes its place.
+  const known = (k: KnownCost, rows: typeof fees, isPayment: typeof isCargoPayment): KnownState => {
+    const payments = rows.filter((f) => f.share !== "taxes").map(({ cost }) => ({ cost, on: isPayment(s, cost) }));
+    const paid = sum(payments.filter((p) => p.on), (p) => Number(p.cost.amount));
+    return { payments, paid, usesPaid: paid > 0 && !k.calculated };
+  };
+  const idsOf = (k: KnownState) => new Set(k.payments.filter((p) => p.on).map((p) => p.cost.id));
+  const recorded = fees;
+  let cargoIds = new Set<string>();
   let cargo: Costing["cargo"] = null;
   if (s.cargo?.price) {
     const each = typed.every((v) => v !== null) && by === "cbm" ? volume : 0;
@@ -249,12 +271,10 @@ export function landedCosts(input: {
     const rate = s.cargo.rate ?? (Number(input.shipment.usd_rate) || null);
     const usd = cbm && Math.round(cbm * s.cargo.price * 100) / 100;
     const amount = usd && rate ? Math.round(usd * rate) : null;
-    const payments = fees.filter((f) => f.share !== "taxes").map(({ cost }) => ({ cost, on: isCargoPayment(s, cost) }));
-    const mine = new Set(payments.filter((p) => p.on).map((p) => p.cost.id));
-    const paid = sum(payments.filter((p) => p.on), (p) => Number(p.cost.amount));
-    const usesPaid = paid > 0 && !s.cargo.calculated;
-    cargo = { cbm, rate, usd, amount, paid, usesPaid, payments };
-    if (usesPaid) {
+    cargo = { cbm, rate, usd, amount, ...known(s.cargo, fees, isCargoPayment) };
+    cargoIds = idsOf(cargo);
+    const mine = cargoIds, { paid } = cargo;
+    if (cargo.usesPaid) {
       // Freight belongs to the customs value, also when it is paid after landing.
       fees = fees.map((f) => (mine.has(f.cost.id) ? { ...f, cost: { ...f.cost, shipment_part: "source" } } : f));
     } else {
@@ -264,6 +284,17 @@ export function landedCosts(input: {
         description: `Cargo, ${cbm ?? "?"} CBM at USD ${s.cargo.price.toLocaleString("en-US")}` } as ShipmentCost;
       fees = [{ cost, share: shareOf(s, cost) }, ...fees.filter((f) => !mine.has(f.cost.id))];
       if (amount) notes.push(paid > 0 ? "The cargo is counted by its price for one CBM, not by what was paid." : "The cargo is still an estimate. When you pay it, record the payment under Follow and it takes the place of the estimate.");
+    }
+  }
+  let clearing: Costing["clearing"] = null;
+  if (s.clearing?.fee) {
+    // An expense that pays the cargo cannot pay the agent too.
+    clearing = known(s.clearing, recorded.filter((f) => f.cost.shipment_part === "landed" && !cargoIds.has(f.cost.id)), isClearingPayment);
+    if (!clearing.usesPaid) {
+      const mine = idsOf(clearing);
+      const cost = { id: CLEARING, shipment_part: "landed", amount: Math.round(s.clearing.fee), currency: "RWF", foreign_amount: null, description: "Clearing agent, agreed fee" } as ShipmentCost;
+      fees = [...fees.filter((f) => !mine.has(f.cost.id)), { cost, share: shareOf(s, cost) }];
+      notes.push(clearing.paid > 0 ? "The clearing agent is counted by the agreed fee, not by what was paid." : "The clearing agent is not paid yet. When you pay, record it under Follow and it takes the place of the agreed fee.");
     }
   }
   const needed = fees.some((f) => f.share === "volume") && items.length > 1;
@@ -388,7 +419,7 @@ export function landedCosts(input: {
   const unpriced = lines.filter((l) => !l.each.goods).length;
   if (unpriced) problems.push(`${unpriced === 1 ? "1 product has" : `${unpriced} products have`} no buying price or rate`);
   return {
-    lines, notes, problems, fees, cargo, suppliers: [...suppliers.values()], groups: groups.map((g) => ({ ...g, tax: sum(duty.map((d, n) => (group[n] === g ? d : 0)), (x) => x) })),
+    lines, notes, problems, fees, cargo, clearing, suppliers: [...suppliers.values()], groups: groups.map((g) => ({ ...g, tax: sum(duty.map((d, n) => (group[n] === g ? d : 0)), (x) => x) })),
     totals: {
       goods, fees: sum(ownFees, (f) => Number(f.cost.amount)), duty: all(duty), levies: all(levies), vat: all(vat), withholding: all(held),
       all: goods + sum(ownFees, (f) => Number(f.cost.amount)) + all(duty) + all(levies) + all(vat) + (withholding === "cost" ? all(held) : 0),

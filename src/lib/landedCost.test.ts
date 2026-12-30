@@ -69,6 +69,19 @@ describe("landed cost", () => {
     const none = landedCosts({ shipment: { usd_rate: null, cny_rate: 200, cbm: null }, orders: [order([item("sheets", 10, 100)])], costs: [], settings: { groups, cargo }, shop, categories: {} });
     expect(none.problems).toEqual(["Write the CBM of the shipment, for the cargo price", "Write the rate of the dollar, for the cargo price"]);
   });
+  it("counts the agreed fee of the clearing agent until it is paid, never both", () => {
+    const clearing = { fee: 150_000 };
+    const c = run({ clearing });
+    // By value, and after landing, so not in the customs value.
+    expect([c.totals.fees, c.taxes.source, ...c.lines.map((l) => l.each.fees)]).toEqual([150_000, 0, 5_000, 10_000]);
+    const paid = [cost("Clearing agent", "landed", 160_000), cost("Agent in China", "source", 20_000), cost("Customs taxes", "landed", 90_000)];
+    const p = run({ clearing }, paid);
+    expect([p.totals.fees, p.clearing!.payments.length]).toEqual([180_000, 1]);
+    expect(run({ clearing: { ...clearing, calculated: true } }, paid).totals.fees).toBe(170_000);
+    // One expense cannot pay both the cargo and the agent.
+    const both = run({ clearing, cargo: { price: 100, paid: { "Clearing agent": true } }, lines: { sheets: { cbm: 0.1 }, box: { cbm: 0.2 } } }, paid);
+    expect([both.totals.fees, both.clearing!.payments.length]).toEqual([330_000, 0]);
+  });
   it("lists every tax and fee of a product, and they add up", () => {
     const costs = [cost("Cargo freight", "source", 31_111), cost("Clearing agent", "landed", 7_777), cost("Customs taxes", "landed", 99_999)];
     const settings: CostingSettings = { lines: { sheets: { cbm: 0.1 }, box: { cbm: 0.2 } }, rates: START_RATES, weight: 50 };
