@@ -81,6 +81,11 @@ export default function GiftVoucherConfirmation() {
       </>
     ), ask(`Hello DreamNest! I bought an ${about}. My name is ${voucher.buyer_name}.`));
   }
+  // The database gives no code for a link with the number of the card, which the shop's team can see.
+  if (voucher.status !== "cancelled" && !voucher.code) {
+    return message(<CheckCircle className="mx-auto mb-4 h-14 w-14 text-green-500" />, "Your eGift card is ready", <p>To keep your code safe, this older link no longer shows it. Your code is in the message we sent you, or ask us for your private link.</p>,
+      ask(`Hello DreamNest! Please send me the private link of my ${about}. My name is ${voucher.buyer_name}.`));
+  }
   if (voucher.status === "cancelled" || !voucher.code) {
     return message(warning, "This eGift card is not active", <p>We did not receive the payment for your {about}. If you did pay, please contact us.</p>,
       ask(`Hello DreamNest! My ${about} was not activated. My name is ${voucher.buyer_name}.`));

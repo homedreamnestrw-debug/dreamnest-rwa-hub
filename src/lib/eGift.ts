@@ -7,7 +7,12 @@ import { format } from "date-fns";
 /** eGift Cards. The database (egift_cards_safe) is the only one that makes, approves and refunds them. */
 export interface EGift {
   id: string;
-  code: string;
+  /** Only for admins, or when the customer has just said it. Empty for the sales team. */
+  code: string | null;
+  /** Opens the customer's private page. Only admins get it. Not there until the private codes update has been run. */
+  view_key?: string | null;
+  /** Sold by the sales team, and not sent to the customer yet. */
+  to_send?: boolean;
   amount: number;
   balance: number;
   status: string;
@@ -37,7 +42,7 @@ export type EGiftPerson = "buyer" | "recipient";
 export interface EGiftEvent {
   id: string;
   voucher_id: string;
-  kind: "email" | "whatsapp" | "reminder" | "more_time";
+  kind: "email" | "whatsapp" | "reminder" | "more_time" | "print";
   sent_to: EGiftPerson | null;
   ok: boolean;
   old_end: string | null;
@@ -54,7 +59,7 @@ export interface EGiftUse {
   orders: { id: string; order_number: number; channel: string } | null;
 }
 export type EGiftState = "waiting" | "usable" | "used" | "ended" | "refused";
-export type EGiftFilter = EGiftState | "all" | "soon";
+export type EGiftFilter = EGiftState | "all" | "soon" | "send";
 
 export const ENDS_SOON_DAYS = 30;
 const DAY = 86_400_000;
@@ -78,6 +83,9 @@ export function eGiftProblem(g: EGift, now: Date): string | null {
 /** A card sold at the counter can be taken back while nothing was spent. */
 export const canCancelSold = (g: EGift, now: Date) => !!g.sold_location_id && ["usable", "ended"].includes(stateOf(g, now)) && g.balance === g.amount;
 
+/** The team sold it at the counter, and an admin still has to send the code to the customer. */
+export const mustSend = (g: EGift, now: Date) => !!g.to_send && stateOf(g, now) === "usable";
+
 /** Whole days until the card ends, 0 = within a day. */
 export const daysLeft = (g: Pick<EGift, "expires_at">, now: Date) => Math.floor((new Date(g.expires_at).getTime() - now.getTime()) / DAY);
 
@@ -94,7 +102,7 @@ export function eGiftSummary(cards: EGift[], now: Date) {
     return !!at && at.getFullYear() === now.getFullYear() && at.getMonth() === now.getMonth();
   });
   return {
-    counts: { all: cards.length, waiting: waiting.length, usable: usable.length, used: by("used").length, ended: by("ended").length, refused: by("refused").length, soon: soon.length } as Record<EGiftFilter, number>,
+    counts: { all: cards.length, waiting: waiting.length, usable: usable.length, used: by("used").length, ended: by("ended").length, refused: by("refused").length, soon: soon.length, send: cards.filter((g) => mustSend(g, now)).length } as Record<EGiftFilter, number>,
     waiting: sum(waiting, (g) => g.amount),
     left: sum(usable, (g) => g.balance),
     soon: { count: soon.length, left: sum(soon, (g) => g.balance) },
@@ -109,20 +117,28 @@ export function listedCards(cards: EGift[], filter: EGiftFilter, search: string,
   const text = search.trim().toLowerCase();
   const code = text.replace(/\s/g, "");
   const number = /^[\d\s+()-]+$/.test(text) ? digits(text) : "";
-  const fits = (g: EGift) => !text || (g.payment_approved && g.code.toLowerCase().includes(code))
+  const fits = (g: EGift) => !text || (g.payment_approved && !!g.code?.toLowerCase().includes(code))
     || [g.buyer_name, g.recipient_name, g.buyer_email, g.recipient_email].some((v) => v?.toLowerCase().includes(text))
     || (number.length >= 3 && [g.buyer_phone, g.recipient_phone].some((p) => digits(p).includes(number)));
-  const first = (g: EGift) => (stateOf(g, now) === "waiting" ? 0 : 1);
-  return cards.filter((g) => (filter === "all" || (filter === "soon" ? endsSoon(g, now) : stateOf(g, now) === filter)) && fits(g))
+  const first = (g: EGift) => (stateOf(g, now) === "waiting" || mustSend(g, now) ? 0 : 1);
+  return cards.filter((g) => (filter === "all" || (filter === "soon" ? endsSoon(g, now) : filter === "send" ? mustSend(g, now) : stateOf(g, now) === filter)) && fits(g))
     .sort((a, b) => first(a) - first(b) || b.created_at.localeCompare(a.created_at));
 }
+
+/** The database gives the sales team the cards without their codes. */
+const teamCards = () => fetchAll<EGift>((a, b) => (supabase.rpc as any)("team_egift_cards").select("*").order("id").range(a, b)) // eslint-disable-line @typescript-eslint/no-explicit-any
+  .catch((e) => {
+    if (e?.code !== "PGRST202") throw e;
+    // Until the private codes update has been run.
+    return fetchAll<EGift>((a, b) => supabase.from("gift_vouchers").select("*").order("id").range(a, b));
+  });
 
 /** `events` is null until the database update of step 2 has been run. */
 export async function loadEGifts(): Promise<{ cards: EGift[]; ready: boolean; events: EGiftEvent[] | null }> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const events = await fetchAll<EGiftEvent>((a, b) => (supabase.from as any)("egift_events").select("*").order("id").range(a, b))
     .catch((e) => { if (isMissingTable(e)) return null; throw e; });
-  const cards = await fetchAll<EGift>((a, b) => supabase.from("gift_vouchers").select("*").order("id").range(a, b));
+  const cards = await teamCards();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { error } = await (supabase.from as any)("gift_vouchers").select("refused_reason").limit(1);
   if (error && !["42703", "PGRST204"].includes(error.code)) throw error;
@@ -151,7 +167,14 @@ export const cancelSoldEGift = (id: string, reason: string) => call<void>("cance
 
 /** The card with this code, for the team at the counter. Spaces and small letters are fine. */
 export async function findEGift(code: string): Promise<EGift | null> {
-  const { data, error } = await supabase.from("gift_vouchers").select("*").eq("code", code.replace(/[\s-]/g, "").toUpperCase()).maybeSingle();
+  const typed = code.replace(/[\s-]/g, "").toUpperCase();
+  try {
+    return (await call<EGift[]>("check_egift_code", { p_code: typed }))[0] ?? null;
+  } catch (e) {
+    if ((e as { code?: string }).code !== "PGRST202") throw e;
+  }
+  // Until the private codes update has been run.
+  const { data, error } = await supabase.from("gift_vouchers").select("*").eq("code", typed).maybeSingle();
   if (error) throw error;
   return data;
 }
@@ -167,14 +190,16 @@ export const sellEGift = (id: string, location: string, card: Omit<NewEGift, "bu
   call<EGift>("sell_egift_card", { p_id: id, p_location: location, p_card: card });
 
 export const logEGiftMessage = (id: string, kind: "whatsapp" | "reminder", to: EGiftPerson) => call<void>("log_egift_message", { p_id: id, p_kind: kind, p_to: to });
+/** An admin saved the card as a file, to print it or hand it over. */
+export const logEGiftPrint = (id: string) => call<void>("log_egift_message", { p_id: id, p_kind: "print", p_to: null });
 export const extendEGift = (id: string, until: string, note: string) => call<string>("extend_egift_card", { p_id: id, p_until: until, p_note: note });
 
 /** The last email to this person, if the email service has told us. */
 export const lastEmail = (events: EGiftEvent[], card: string, to: EGiftPerson) =>
   events.filter((e) => e.voucher_id === card && e.kind === "email" && e.sent_to === to).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
 
-/** The page where the card can be seen and downloaded. */
-export const eGiftUrl = (g: Pick<EGift, "id">) => `${SITE_URL}/egift/confirmation/${g.id}`;
+/** The customer's private page, where the card can be seen and downloaded. */
+export const eGiftUrl = (g: Pick<EGift, "id" | "view_key">) => `${SITE_URL}/egift/confirmation/${g.view_key ?? g.id}`;
 
 export function eGiftMessage(g: EGift, to: EGiftPerson, kind: "card" | "reminder", address: string): string {
   const until = format(new Date(g.expires_at), "d MMMM yyyy");
@@ -212,7 +237,7 @@ export interface NewEGift {
   personal_message: string;
   payment_method: string;
 }
-/** `id` is made by the page and kept for a second try, so a lost answer never makes two cards. */
+/** `id` is made by the page and kept for a second try, so a lost answer never makes two cards. It is also the key of the buyer's page. */
 export async function buyEGift(id: string, card: NewEGift): Promise<void> {
   await call("buy_egift_card", { p_id: id, p_card: card });
   // Tells the shop by email. The admin also gets a notification, so a failure here changes nothing for the buyer.

@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { VoucherCard } from "@/components/voucher/VoucherCard";
 import { toast } from "@/hooks/use-toast";
-import { canSellEGift, eGiftProblem, findEGift, sellEGift, type EGift } from "@/lib/eGift";
+import { canSellEGift, eGiftProblem, findEGift, logEGiftPrint, sellEGift, type EGift } from "@/lib/eGift";
 import { COUNTER_METHODS, methodLabel, toAmount, type CounterMethod } from "@/lib/pos";
 import { formatInt, formatRWF } from "@/lib/reportAggregations";
 import { downloadVoucherPdf } from "@/lib/voucherExport";
@@ -104,11 +104,13 @@ export function EGiftCounterDialog({ locationId, locationName, buyer, onClose, o
               <VoucherCard artworkRef={art} amount={sold.amount} code={sold.code} recipient={sold.recipient_name} from={sold.buyer_name}
                 validUntil={sold.expires_at} message={sold.personal_message} />
             </div>
-            <Button className="h-11 w-full" onClick={() => setSending(true)}><MessageCircle className="mr-2 h-4 w-4" /> Send on WhatsApp</Button>
+            {sold.code
+              ? <Button className="h-11 w-full" onClick={() => setSending(true)}><MessageCircle className="mr-2 h-4 w-4" /> Send on WhatsApp</Button>
+              : <p className="rounded-md border bg-muted/40 p-3 text-sm">An admin was told to send the code to the customer. Only they and the customer can see it. You can print the card without the code.</p>}
             <div className="grid grid-cols-2 gap-2">
               <Button variant="outline" onClick={() => {
-                if (art.current) downloadVoucherPdf(art.current, sold.code).catch(() => toast({ title: "The file could not be made", description: "Please try again.", variant: "destructive" }));
-              }}><Download className="mr-2 h-4 w-4" /> PDF to print</Button>
+                if (art.current) downloadVoucherPdf(art.current, sold.code).then(() => { if (sold.code && sold.view_key) void logEGiftPrint(sold.id).catch(() => undefined); }, () => toast({ title: "The file could not be made", description: "Please try again.", variant: "destructive" }));
+              }}><Download className="mr-2 h-4 w-4" /> {sold.code ? "PDF to print" : "Print, no code"}</Button>
               <Button variant="outline" onClick={onClose}>Done</Button>
             </div>
           </>

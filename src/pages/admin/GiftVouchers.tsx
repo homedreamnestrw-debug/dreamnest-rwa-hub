@@ -23,7 +23,7 @@ import { loadStaffNames } from "@/lib/staffNames";
 
 const PAGE = 50;
 const cards = (n: number) => `${n} ${n === 1 ? "card" : "cards"}`;
-const FILTERS: [EGiftFilter, string][] = [["all", "All"], ["waiting", "To approve"], ["usable", "Can be used"], ["used", "Used up"], ["soon", "Ending soon"], ["ended", "Ended"], ["refused", "Refused"]];
+const FILTERS: [EGiftFilter, string][] = [["all", "All"], ["waiting", "To approve"], ["usable", "Can be used"], ["used", "Used up"], ["send", "To send"], ["soon", "Ending soon"], ["ended", "Ended"], ["refused", "Refused"]];
 const STATE_NAMES = Object.fromEntries(FILTERS);
 
 export default function AdminGiftVouchers() {
@@ -32,7 +32,7 @@ export default function AdminGiftVouchers() {
   const { data, isError, refetch, dataUpdatedAt } = useQuery({ queryKey: ["admin-egift-cards"], queryFn: loadEGifts });
   const { data: names = {} } = useQuery({ queryKey: ["staff-names"], queryFn: loadStaffNames });
   const [params] = useSearchParams();
-  const [filter, setFilter] = useState<EGiftFilter>(params.get("view") === "soon" ? "soon" : "all");
+  const [filter, setFilter] = useState<EGiftFilter>(params.get("view") === "soon" || params.get("view") === "send" ? params.get("view") as EGiftFilter : "all");
   const [search, setSearch] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -49,7 +49,8 @@ export default function AdminGiftVouchers() {
   const opened = all.find((g) => g.id === openId);
   const canDecide = isAdmin && !!data?.ready;
   const events = data?.events ?? [];
-  const canSend = !!data?.events;
+  // Sending shows the code, so only admins do it.
+  const canSend = isAdmin && !!data?.events;
   // The email service that can write to one person also saves its results, so a saved result means it is live.
   const canEmail = isAdmin && events.some((e) => e.kind === "email");
 
@@ -69,7 +70,7 @@ export default function AdminGiftVouchers() {
     else if (mail === "none") toast({ title: "Card approved", description: "No email address was given. Press Send beside the card to send it on WhatsApp." });
   };
   const exportCsv = () => downloadCSV(`egift-cards-${format(now, "yyyy-MM-dd")}.csv`, list.map((g) => ({
-    Code: g.payment_approved ? g.code : "", State: STATE_NAMES[stateOf(g, now)], Amount: g.amount, Left: g.balance,
+    ...(isAdmin && { Code: g.payment_approved ? g.code : "" }), State: STATE_NAMES[stateOf(g, now)], Amount: g.amount, Left: g.balance,
     Buyer: g.buyer_name, "Buyer phone": g.buyer_phone ?? "", For: g.recipient_name, "Paid with": methodLabel(g.payment_method), Reference: g.payment_reference ?? "",
     Bought: format(new Date(g.created_at), "yyyy-MM-dd"), Approved: g.payment_approved_at ? format(new Date(g.payment_approved_at), "yyyy-MM-dd") : "",
     "Use before": g.payment_approved ? format(new Date(g.expires_at), "yyyy-MM-dd") : "",
@@ -93,7 +94,7 @@ export default function AdminGiftVouchers() {
           Customers can buy eGift Cards, and you can approve them, once the eGift Card database update has been run in Supabase.
         </p>
       )}
-      {data?.ready && !canSend && (
+      {data?.ready && !data.events && (
         <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
           Sending, reminders and more time work once their database update has been run in Supabase.
         </p>
@@ -112,11 +113,11 @@ export default function AdminGiftVouchers() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[220px] flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input aria-label="Search eGift Cards" placeholder="Search code, name or phone" value={search}
+              <Input aria-label="Search eGift Cards" placeholder={isAdmin ? "Search code, name or phone" : "Search name or phone"} value={search}
                 onChange={(e) => { setSearch(e.target.value); setShown(PAGE); }} className="pl-10" />
             </div>
             <div className="flex flex-wrap gap-2">
-              {FILTERS.map(([id, label]) => <ChipButton key={id} on={filter === id} onClick={() => pick(id)}>{label} {totals.counts[id]}</ChipButton>)}
+              {FILTERS.filter(([id]) => id !== "send" || totals.counts.send > 0 || filter === "send").map(([id, label]) => <ChipButton key={id} on={filter === id} onClick={() => pick(id)}>{label} {totals.counts[id]}</ChipButton>)}
             </div>
           </div>
 
@@ -125,7 +126,7 @@ export default function AdminGiftVouchers() {
               {search ? "No card fits this search." : filter === "all" ? "No eGift Card has been bought yet." : "There are no cards here."}
             </p>
           ) : <EGiftList rows={list.slice(0, shown)} now={now} onOpen={(g) => setOpenId(g.id)} onDecide={canDecide ? setDeciding : undefined}
-            onSend={canSend ? setSending : undefined} onMoreTime={canSend && isAdmin ? setExtending : undefined} />}
+            onSend={canSend ? setSending : undefined} onMoreTime={canSend ? setExtending : undefined} />}
           {list.length > shown && <Button variant="outline" className="w-full" onClick={() => setShown(shown + PAGE)}>Show more, {list.length - shown} left</Button>}
         </>
       )}
@@ -133,7 +134,8 @@ export default function AdminGiftVouchers() {
       {opened && (
         <EGiftDialog card={opened} events={events} names={names} now={now} onClose={() => setOpenId(null)} onOpenOrder={setOrderId}
           onDecide={canDecide ? () => { setOpenId(null); setDeciding(opened); } : undefined}
-          onSend={canSend ? () => setSending(opened) : undefined} onMoreTime={canSend && isAdmin ? () => setExtending(opened) : undefined}
+          onSend={canSend ? () => setSending(opened) : undefined} onMoreTime={canSend ? () => setExtending(opened) : undefined}
+          onPrinted={canSend ? changed : undefined}
           onCancel={isAdmin ? () => { setOpenId(null); setCancelling(opened); } : undefined} />
       )}
       {deciding && <DecideEGiftDialog card={deciding} onClose={() => { setDeciding(null); changed(); }} onDecided={(ok) => void decided(deciding, ok)} />}

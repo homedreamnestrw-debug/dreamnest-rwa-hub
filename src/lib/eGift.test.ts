@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
-import { canCancelSold, eGiftMessage, eGiftProblem, eGiftSummary, lastEmail, listedCards, stateOf, type EGift, type EGiftEvent } from "./eGift";
+import { canCancelSold, eGiftMessage, eGiftProblem, eGiftSummary, eGiftUrl, lastEmail, listedCards, mustSend, stateOf, type EGift, type EGiftEvent } from "./eGift";
 
 const now = new Date("2026-12-28T10:00:00Z");
 const card = (id: string, o: Partial<EGift> = {}): EGift => ({
@@ -29,6 +29,16 @@ describe("eGift Cards", () => {
     ]);
     const sold = card("7", { sold_location_id: "main" });
     expect([sold, { ...sold, balance: 40 }, card("8"), { ...sold, status: "cancelled" }].map((g) => canCancelSold(g, now))).toEqual([true, false, false, false]);
+  });
+  it("lists the cards that the customer does not have yet, and works without codes for the sales team", () => {
+    const team = cards.map((g) => ({ ...g, code: null, to_send: ["3", "6"].includes(g.id) }));
+    expect(team.filter((g) => mustSend(g, now)).map((g) => g.id)).toEqual(["6"]);
+    expect(eGiftSummary(team, now).counts.send).toBe(1);
+    expect(listedCards(team, "send", "", now).map((g) => g.id)).toEqual(["6"]);
+    expect(listedCards(team, "all", "code6", now)).toEqual([]);
+  });
+  it("links to the private page, not to the number that the team knows", () => {
+    expect(eGiftUrl({ id: "team", view_key: "secret" })).toMatch(/\/egift\/confirmation\/secret$/);
   });
   it("leaves ended cards out of what can still be spent", () => {
     const s = eGiftSummary(cards, now);

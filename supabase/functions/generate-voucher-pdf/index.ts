@@ -57,16 +57,16 @@ Deno.serve(async (req) => {
       })
     }
 
-    // Authorize: must be admin/staff, or the buyer of this voucher
+    // Authorize: must be an admin, or the buyer of this voucher
     const { data: roleRows } = await supabase
       .from('user_roles')
       .select('role')
       .eq('user_id', callerId)
     const roles = (roleRows ?? []).map((r: any) => r.role)
-    const isStaff = roles.includes('admin') || roles.includes('staff')
+    const isAdmin = roles.includes('admin')
     const isBuyer = callerEmail && voucher.buyer_email &&
       callerEmail.toLowerCase() === String(voucher.buyer_email).toLowerCase()
-    if (!isStaff && !isBuyer) {
+    if (!isAdmin && !isBuyer) {
       return new Response(JSON.stringify({ error: 'Forbidden' }), {
         status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
