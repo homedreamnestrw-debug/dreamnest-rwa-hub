@@ -6,8 +6,8 @@ import { Input } from "@/components/ui/input";
 import { ProductThumb } from "@/components/ui/product-thumb";
 import { toast } from "@/hooks/use-toast";
 import {
-  approveCosts, canBeTaxes, changedSince, groupOf, landedCosts, ROUND_TO, saveCosting, shareTheRest, useCosting, useKeepSettings, useRefreshCosts, VAT, vatInPrice,
-  type CargoPrice, type ClearingFee, type CostingData, type CostingSettings, type CostLine, type KnownCost, type KnownState, type LineSettings, type ShareBy, type TaxGroup, type TaxRates, type Withholding,
+  approveCosts, CARGO, changedSince, CLEARING, groupOf, landedCosts, ROUND_TO, saveCosting, shareTheRest, useCosting, useKeepSettings, useRefreshCosts, VAT, vatInPrice,
+  type CargoPrice, type ClearingFee, type CostingData, type CostingSettings, type CostLine, type KnownState, type LineSettings, type ShareBy, type TaxGroup, type TaxRates, type Withholding,
 } from "@/lib/landedCost";
 import { formatRwfPrice } from "@/lib/money";
 import { isOpen, type SupplierOrder } from "@/lib/purchasing";
@@ -24,7 +24,7 @@ const n = (x: number) => Math.round(x).toLocaleString("en-US");
 const n2 = (x: number) => x.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const cbm = (x: number) => `${Math.round(x * 1000) / 1000} CBM`;
 const fullName = (l: Pick<CostLine, "name" | "option">) => [l.name, l.option].filter(Boolean).join(", ");
-const SHARES: { key: ShareBy; label: string }[] = [{ key: "volume", label: "By volume" }, { key: "value", label: "By value" }, { key: "taxes", label: "This is the tax I paid" }];
+const SHARES: { key: ShareBy; label: string }[] = [{ key: "volume", label: "By volume" }, { key: "value", label: "By value" }];
 const SELECT = "h-10 rounded-md border border-input bg-background px-2 text-sm";
 const CARD = "rounded-lg border bg-card p-4";
 
@@ -87,6 +87,8 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
   const cargo = (part: Partial<CargoPrice>) => change({ cargo: { ...settings.cargo, ...part } });
   const lastFee = data.earlier.find((e) => e.clearing?.fee)?.clearing?.fee;
   const clearing = (part: Partial<ClearingFee>) => change({ clearing: { ...settings.clearing, ...part } });
+  // The payment to customs is among the taxes.
+  const fees = c.fees.filter((f) => f.share !== "taxes");
   const byVolume = c.fees.filter((f) => f.share === "volume");
   const transport = byVolume.reduce((s, f) => s + Number(f.cost.amount), 0);
   const addGroup = () => change({ groups: [...groups, { id: crypto.randomUUID(), name: `Group ${groups.length + 1}`, duty: null, margin: groups[0]?.margin ?? null }] });
@@ -165,8 +167,8 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
 
         <section aria-label="How expenses are shared" className={`${CARD} space-y-3`}>
           <div>
-            <h3 className="font-semibold">Who carries which expense</h3>
-            <p className="text-sm text-muted-foreground">By volume, bulky goods carry more. By value, expensive goods carry more.</p>
+            <h3 className="font-semibold">Transport and fees</h3>
+            <p className="text-sm text-muted-foreground">Type what you agreed with the cargo and the agent. The payment you record under Follow takes its place.</p>
           </div>
           <div role="group" aria-label="Cargo price" className="space-y-3 rounded-lg bg-muted px-3 py-3 text-sm">
             <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
@@ -180,7 +182,7 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
                   {c.cargo.cbm ? `${c.cargo.cbm} CBM` : <button type="button" className="font-medium underline underline-offset-4" onClick={onChangeShipment}>Write the CBM of the shipment</button>}
                   {c.cargo.usd && ` at USD ${n2(settings.cargo!.price!)} is USD ${n2(c.cargo.usd)}`}{c.cargo.amount && <>, <b>{formatRwfPrice(c.cargo.amount)}</b></>}.
                 </p>
-                <Payments ask="Which expense is the cargo payment?" known="Use the price for 1 CBM" state={c.cargo} settings={settings.cargo} onChange={cargo} />
+                <Paid what="cargo payment" waiting="Not paid yet, so this amount counts." known="Use the price for 1 CBM" state={c.cargo} onPaid={(paid) => cargo({ paid: { ...settings.cargo?.paid, ...paid } })} onCalculated={(calculated) => cargo({ calculated })} />
               </>
             )}
           </div>
@@ -189,23 +191,24 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
               <label><span className="mb-1 block text-xs text-muted-foreground">Clearing agent's fee for the shipment, RWF</span><DecimalBox label="Clearing agent's fee" className="w-36 bg-background" placeholder="?" value={settings.clearing?.fee ?? null} onChange={(fee) => clearing({ fee })} /></label>
               {lastFee && !settings.clearing?.fee && <Button size="sm" variant="outline" className="mb-1 bg-background" onClick={() => clearing({ fee: lastFee })}>Last time {n(lastFee)}</Button>}
             </div>
-            {!c.clearing ? <p className="text-muted-foreground">Type the fee you agreed, without the customs taxes. It counts until you record the payment.</p>
-              : <Payments ask="Which expense is the payment to the agent?" known="Use the agreed fee" state={c.clearing} settings={settings.clearing} onChange={clearing} />}
+            {!c.clearing ? <p className="text-muted-foreground">Type the fee you agreed, without the customs taxes.</p>
+              : <Paid what="payment to the agent" waiting="Not paid yet, so this amount counts." known="Use the agreed fee" state={c.clearing} onPaid={(paid) => clearing({ paid: { ...settings.clearing?.paid, ...paid } })} onCalculated={(calculated) => clearing({ calculated })} />}
           </div>
-          {c.fees.length ? (
-            <>
-            <ul className="divide-y text-sm">
-              {c.fees.map(({ cost, share }) => (
-                <li key={cost.id} className="flex items-center gap-3 py-2">
-                  <span className="min-w-0 flex-1"><span className="block font-medium leading-snug">{cost.description}</span><span className="tabular-nums text-muted-foreground">{formatRwfPrice(cost.amount)}</span></span>
-                  <select className={SELECT} aria-label={`Share ${cost.description}`} value={share} onChange={(e) => change({ fees: { ...settings.fees, [cost.id]: e.target.value as ShareBy } })}>
-                    {SHARES.filter((s) => s.key !== "taxes" || canBeTaxes(cost)).map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-                  </select>
-                </li>
-              ))}
-            </ul>
-            {c.fees.some((f) => canBeTaxes(f.cost)) && <p className="text-xs text-muted-foreground">Choose "This is the tax I paid" only for the payment to customs. It takes the place of the calculated taxes.</p>}
-            </>
+          {fees.length ? (
+            <div>
+              <h4 className="text-sm font-semibold">How each cost is shared between the products</h4>
+              <p className="text-sm text-muted-foreground">By volume, bulky goods carry more. By value, expensive goods carry more.</p>
+              <ul className="divide-y text-sm">
+                {fees.map(({ cost, share }) => (
+                  <li key={cost.id} className="flex items-center gap-3 py-2">
+                    <span className="min-w-0 flex-1"><span className="block font-medium leading-snug">{cost.description}</span><span className="tabular-nums text-muted-foreground">{formatRwfPrice(cost.amount)}{cost.id === CARGO || cost.id === CLEARING ? "" : ", paid"}</span></span>
+                    <select className={SELECT} aria-label={`Share ${cost.description}`} value={share} onChange={(e) => change({ fees: { ...settings.fees, [cost.id]: e.target.value as ShareBy } })}>
+                      {SHARES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                    </select>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : <p className="text-sm text-muted-foreground">No expenses yet. Add the clearing and transport under Follow.</p>}
           <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 border-t pt-3 text-sm tabular-nums [&>dd]:text-right">
             <dt>Goods, as paid</dt><dd>{n(c.totals.goods)}</dd>
@@ -248,15 +251,9 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
           ))}
           <div role="row" className="flex justify-between gap-3 border-t pt-3 font-semibold"><span role="cell">To pay at customs</span><span role="cell">{formatRwfPrice(c.taxes.calculated)}</span></div>
         </div>
-          {c.taxes.paid > 0 && (
-            <div className="space-y-2 rounded-lg bg-muted px-3 py-2.5 text-sm">
-              <p>Customs taxes: calculated {formatRwfPrice(c.taxes.calculated)}, paid {formatRwfPrice(c.taxes.paid)}.</p>
-              <div className="flex flex-wrap gap-2">
-                <ChipButton on={c.taxes.usesPaid} onClick={() => change({ calculated: false })}>Use what was paid</ChipButton>
-                <ChipButton on={!c.taxes.usesPaid} onClick={() => change({ calculated: true })}>Use the calculation</ChipButton>
-              </div>
-            </div>
-          )}
+        <div role="group" aria-label="Customs payment" className="space-y-3 rounded-lg bg-muted px-3 py-3 text-sm">
+          <Paid what="payment to customs" waiting="Not paid yet, so the calculated taxes count." known="Use the calculation" state={c.taxes} onPaid={(paid) => change({ customs: { ...settings.customs, ...paid } })} onCalculated={(calculated) => change({ calculated })} />
+        </div>
         <div className="grid gap-4 border-t pt-4 text-sm md:grid-cols-2">
           <label className="space-y-1.5"><span className="block font-medium">Withholding tax</span>
             <select className={`${SELECT} w-full`} aria-label="Withholding tax" value={c.taxes.withholding} onChange={(e) => change({ withholding: e.target.value as Withholding })}>
@@ -439,25 +436,35 @@ function Details({ line: l, paid }: { line: CostLine; paid: boolean }) {
   );
 }
 
-/** Says which expenses paid a cost that was known before, and which of the two amounts counts. */
-function Payments({ ask, known, state, settings, onChange }: { ask: string; known: string; state: KnownState; settings: KnownCost | undefined; onChange: (part: KnownCost) => void }) {
+/** Whether an agreed or calculated amount is paid already. The payment is found by its name, and a person can correct that. */
+function Paid({ what, waiting, known, state, onPaid, onCalculated }: {
+  what: string; waiting: string; known: string; state: KnownState; onPaid: (part: Record<string, boolean>) => void; onCalculated: (on: boolean) => void;
+}) {
+  const [choosing, setChoosing] = useState(false);
+  const paid = state.payments.filter((p) => p.on);
   return (
     <>
-      {state.payments.length > 0 && (
-        <fieldset>
-          <legend className="mb-1 font-medium">{ask}</legend>
+      <p>
+        {paid.length ? <>Paid: {paid.map((p) => p.cost.description).join(", ")}, <b className="tabular-nums">{formatRwfPrice(state.paid)}</b>. </> : `${waiting} `}
+        {state.payments.length > 0 && !choosing && <button type="button" className="font-medium underline underline-offset-4" onClick={() => setChoosing(true)}>{paid.length ? "Not right?" : "Already paid?"}</button>}
+      </p>
+      {choosing && (
+        <fieldset className="rounded-lg border bg-background px-3 py-2">
+          <legend className="sr-only">Choose the {what}</legend>
+          <p className="font-medium">Tick only the {what}. Leave other expenses empty.</p>
           {state.payments.map(({ cost, on }) => (
-            <label key={cost.id} className="flex min-h-9 items-center gap-2">
-              <input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={on} onChange={(e) => onChange({ paid: { ...settings?.paid, [cost.id]: e.target.checked } })} />
+            <label key={cost.id} className="flex min-h-10 items-center gap-2">
+              <input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={on} onChange={(e) => onPaid({ [cost.id]: e.target.checked })} />
               <span className="min-w-0 flex-1">{cost.description}</span><span className="tabular-nums text-muted-foreground">{n(Number(cost.amount))}</span>
             </label>
           ))}
+          <Button size="sm" variant="outline" className="my-1" onClick={() => setChoosing(false)}>Done</Button>
         </fieldset>
       )}
       {state.paid > 0 && (
         <div className="flex flex-wrap gap-2">
-          <ChipButton on={state.usesPaid} onClick={() => onChange({ calculated: false })}>Use the {n(state.paid)} paid</ChipButton>
-          <ChipButton on={!state.usesPaid} onClick={() => onChange({ calculated: true })}>{known}</ChipButton>
+          <ChipButton on={state.usesPaid} onClick={() => onCalculated(false)}>Use the {n(state.paid)} paid</ChipButton>
+          <ChipButton on={!state.usesPaid} onClick={() => onCalculated(true)}>{known}</ChipButton>
         </div>
       )}
     </>

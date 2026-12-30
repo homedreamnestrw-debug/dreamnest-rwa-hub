@@ -65,6 +65,8 @@ export interface CostingSettings {
   calculated?: boolean;
   groups?: TaxGroup[];
   lines?: Record<string, LineSettings>;
+  /** Expenses that are the payment to customs, by id, where the name does not say it right. */
+  customs?: Record<string, boolean>;
   /** How an expense is shared, by its id. */
   fees?: Record<string, ShareBy>;
 }
@@ -129,10 +131,13 @@ export function guessShare(c: Pick<ShipmentCost, "shipment_part" | "description"
   return FEE.test(name) ? "value" : "volume";
 }
 /** Taxes are only paid after landing, and a fee agreed with the agent is no payment to customs. */
-export const canBeTaxes = (c: Pick<ShipmentCost, "id" | "shipment_part">) => c.shipment_part === "landed" && c.id !== CLEARING;
+const isCustomsPayment = (s: CostingSettings, c: Pick<ShipmentCost, "id" | "shipment_part" | "description">) =>
+  c.shipment_part === "landed" && c.id !== CLEARING && (s.customs?.[c.id] ?? guessShare(c) === "taxes");
 export const shareOf = (s: CostingSettings, c: Pick<ShipmentCost, "id" | "shipment_part" | "description">): ShareBy => {
+  if (isCustomsPayment(s, c)) return "taxes";
   const share = s.fees?.[c.id] ?? guessShare(c);
-  return share === "taxes" && !canBeTaxes(c) ? "value" : share;
+  // "taxes" was once a choice beside volume and value. It is only said among the taxes now.
+  return share === "taxes" ? (FEE.test(c.description ?? "") || TAXES.test(c.description ?? "") ? "value" : "volume") : share;
 };
 
 /** The ids of the costs that are known but not paid yet, among the expenses. */
@@ -231,7 +236,7 @@ export interface Costing {
   cargo: { cbm: number | null; rate: number | null; usd: number | null; amount: number | null } & KnownState | null;
   /** Null without a known fee. */
   clearing: KnownState | null;
-  taxes: { calculated: number; paid: number; usesPaid: boolean; lines: TaxLine[]; /** Goods and expenses at source. */ value: number; source: number; rates: TaxRates; withholding: Withholding };
+  taxes: KnownState & { calculated: number; lines: TaxLine[]; /** Goods and expenses at source. */ value: number; source: number; rates: TaxRates; withholding: Withholding };
   /** CBM of all pieces when they were typed one by one, or the sum of the %. */
   volume: { by: "cbm" | "percent"; sum: number; complete: boolean; needed: boolean };
   notes: string[];
@@ -257,8 +262,8 @@ export function landedCosts(input: {
   const volume = sum(typed, (v) => v ?? 0);
 
   // What is known before it is paid: its payment takes its place.
-  const known = (k: KnownCost, rows: typeof fees, isPayment: typeof isCargoPayment): KnownState => {
-    const payments = rows.filter((f) => f.share !== "taxes").map(({ cost }) => ({ cost, on: isPayment(s, cost) }));
+  const known = (k: Pick<KnownCost, "calculated">, rows: typeof fees, isPayment: (s: CostingSettings, c: ShipmentCost) => boolean): KnownState => {
+    const payments = rows.map(({ cost }) => ({ cost, on: isPayment(s, cost) }));
     const paid = sum(payments.filter((p) => p.on), (p) => Number(p.cost.amount));
     return { payments, paid, usesPaid: paid > 0 && !k.calculated };
   };
@@ -272,7 +277,7 @@ export function landedCosts(input: {
     const rate = s.cargo.rate ?? (Number(input.shipment.usd_rate) || null);
     const usd = cbm && Math.round(cbm * s.cargo.price * 100) / 100;
     const amount = usd && rate ? Math.round(usd * rate) : null;
-    cargo = { cbm, rate, usd, amount, ...known(s.cargo, fees, isCargoPayment) };
+    cargo = { cbm, rate, usd, amount, ...known(s.cargo, fees.filter((f) => f.share !== "taxes"), isCargoPayment) };
     cargoIds = idsOf(cargo);
     const mine = cargoIds, { paid } = cargo;
     if (cargo.usesPaid) {
@@ -290,7 +295,7 @@ export function landedCosts(input: {
   let clearing: Costing["clearing"] = null;
   if (s.clearing?.fee) {
     // An expense that pays the cargo cannot pay the agent too.
-    clearing = known(s.clearing, recorded.filter((f) => f.cost.shipment_part === "landed" && !cargoIds.has(f.cost.id)), isClearingPayment);
+    clearing = known(s.clearing, recorded.filter((f) => f.share !== "taxes" && f.cost.shipment_part === "landed" && !cargoIds.has(f.cost.id)), isClearingPayment);
     if (!clearing.usesPaid) {
       const mine = idsOf(clearing);
       const cost = { id: CLEARING, shipment_part: "landed", amount: Math.round(s.clearing.fee), currency: "RWF", foreign_amount: null, description: "Clearing agent, agreed fee" } as ShipmentCost;
@@ -341,8 +346,8 @@ export function landedCosts(input: {
     ...(withholding === "none" ? [] : [percentOf("withholding", "Withholding tax", rates.withholding)]),
   ];
   const calculated = sum(taxLines, (l) => l.amount);
-  const paid = sum(fees.filter((f) => f.share === "taxes"), (f) => Number(f.cost.amount));
-  const usesPaid = paid > 0 && !s.calculated;
+  const customs = known(s, recorded.filter((f) => f.cost.shipment_part === "landed"), isCustomsPayment);
+  const { paid, usesPaid } = customs;
   const paidPart = usesPaid && calculated > 0 ? paid / calculated : 1;
   if (usesPaid && calculated > 0) {
     duty = duty.map((x) => (x * paid) / calculated);
@@ -425,7 +430,7 @@ export function landedCosts(input: {
       goods, fees: sum(ownFees, (f) => Number(f.cost.amount)), duty: all(duty), levies: all(levies), vat: all(vat), withholding: all(held),
       all: goods + sum(ownFees, (f) => Number(f.cost.amount)) + all(duty) + all(levies) + all(vat) + (withholding === "cost" ? all(held) : 0),
     },
-    taxes: { calculated, paid, usesPaid, lines: taxLines, value, source: value - goods, rates, withholding }, volume: { by, sum: volume, complete, needed },
+    taxes: { ...customs, calculated, lines: taxLines, value, source: value - goods, rates, withholding }, volume: { by, sum: volume, complete, needed },
   };
 }
 
