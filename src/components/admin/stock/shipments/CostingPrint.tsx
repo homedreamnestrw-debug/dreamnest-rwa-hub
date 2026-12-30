@@ -11,7 +11,7 @@ const STYLE = `@page { size: A4 landscape; margin: 12mm; }
   html, body { background: #fff !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; }
   [data-print-paper] tr { break-inside: avoid; }
 }`;
-const HEADS = ["Product", "Pieces", "Bought at", "Fees", "Duty", "Import VAT", "Landed cost", "Price now", "New price", "You keep"];
+const HEADS = ["Product", "Pieces", "Bought at", "Fees", "Duty, levies", "Import VAT", "Landed cost", "Price now", "New price", "You keep"];
 
 export const printCosting = (number: string) => printPaper(`${number} costs and prices`);
 
@@ -21,7 +21,7 @@ export function CostingPrint({ shipment, costing: c }: { shipment: Shipment; cos
     <div data-print-paper="" aria-hidden="true" className="hidden text-[12px] text-black print:block">
       <style>{STYLE}</style>
       <h1 className="text-lg font-semibold">{shipment.shipment_number}: cost and price of each product</h1>
-      <p className="mb-3">RWF for one piece. {c.groups.map((g) => `${g.name}: tax ${g.duty ?? "?"}%, margin ${g.margin ?? "?"}%`).join(". ")}. VAT {VAT}%.{c.problems.length > 0 && " Estimate, not complete yet."}</p>
+      <p className="mb-3">RWF for one piece. {c.groups.map((g) => `${g.name}: duty ${g.duty ?? "?"}%, margin ${g.margin ?? "?"}%`).join(". ")}. VAT {VAT}%.{c.problems.length > 0 && " Estimate, not complete yet."}</p>
       <table className="w-full border-collapse tabular-nums">
         <thead><tr>{HEADS.map((h) => <th key={h} className="border-b border-black py-1 text-right first:text-left">{h}</th>)}</tr></thead>
         <tbody>
@@ -33,6 +33,17 @@ export function CostingPrint({ shipment, costing: c }: { shipment: Shipment; cos
           ))}
         </tbody>
       </table>
-      <p className="mt-3">Goods {n(c.totals.goods)}, transport and fees {n(c.totals.fees)}, duty {n(c.totals.duty)}, import VAT {n(c.totals.vat)}. Whole shipment: Rwf {n(c.totals.all)}.</p>
+      <p className="mt-3">Goods {n(c.totals.goods)}, transport and fees {n(c.totals.fees)}, import duty {n(c.totals.duty)}, levies and processing {n(c.totals.levies)}, import VAT {n(c.totals.vat)}{c.taxes.withholding === "cost" && `, withholding tax ${n(c.totals.withholding)}`}. Whole shipment: Rwf {n(c.totals.all)}.</p>
+      <table className="mt-4 w-1/2 border-collapse tabular-nums">
+        <thead><tr>{["Customs, calculated", "Counted on", "Rate", "RWF"].map((h) => <th key={h} className="border-b border-black py-1 text-right first:text-left">{h}</th>)}</tr></thead>
+        <tbody>
+          {c.taxes.lines.map((t) => (
+            <tr key={t.key}>{[t.label, t.key === "processing" ? "1" : n(t.base), t.key === "processing" ? n(t.rate ?? 0) : `${t.rate ?? "?"}%`, n(t.amount)].map((x, i) => <td key={i} className="border-b border-neutral-300 py-1 text-right first:text-left">{x}</td>)}</tr>
+          ))}
+          <tr><td colSpan={3} className="py-1 font-semibold">To pay at customs</td><td className="py-1 text-right font-semibold">{n(c.taxes.calculated)}</td></tr>
+        </tbody>
+      </table>
+      {c.taxes.usesPaid && <p className="mt-2">The products carry the {n(c.taxes.paid)} that was paid.</p>}
+      {c.totals.withholding > 0 && c.taxes.withholding === "apart" && <p className="mt-2">Withholding tax is not in the product cost, because it can be deducted from income tax.</p>}
     </div>, document.body);
 }

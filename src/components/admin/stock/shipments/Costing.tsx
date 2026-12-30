@@ -7,7 +7,7 @@ import { ProductThumb } from "@/components/ui/product-thumb";
 import { toast } from "@/hooks/use-toast";
 import {
   approveCosts, changedSince, groupOf, landedCosts, ROUND_TO, saveCosting, shareTheRest, useCosting, useKeepSettings, useRefreshCosts, VAT,
-  type CostingData, type CostingSettings, type CostLine, type LineSettings, type ShareBy, type TaxGroup,
+  type CostingData, type CostingSettings, type CostLine, type LineSettings, type ShareBy, type TaxGroup, type TaxRates, type Withholding,
 } from "@/lib/landedCost";
 import { formatRwfPrice } from "@/lib/money";
 import { isOpen, type SupplierOrder } from "@/lib/purchasing";
@@ -74,7 +74,9 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
   const c = landedCosts({ shipment, orders, costs, settings, shop: data.shop, categories: data.categories, earlier: data.earlier, approved: data.approved });
   // The groups that follow from the categories are written down with the first change to one of them.
   const groups: TaxGroup[] = c.groups.map(({ tax: _, ...g }) => g);
-  const group = (id: string, part: Partial<TaxGroup>) => change({ groups: groups.map((g) => (g.id === id ? { ...g, ...part } : g)) });
+  const group = (id: string, part: Partial<TaxGroup>) => change({ groups: groups.map((g) => (g.id === id ? { ...g, ...part } : g)), ...("duty" in part && { rates: c.taxes.rates }) });
+  const rate = (key: keyof TaxRates) => (settings.rates && key in settings.rates ? settings.rates[key] ?? null : c.taxes.rates[key]);
+  const setRate = (key: keyof TaxRates, value: number | null) => change({ rates: { ...c.taxes.rates, ...settings.rates, [key]: value } });
   const addGroup = () => change({ groups: [...groups, { id: crypto.randomUUID(), name: `Group ${groups.length + 1}`, duty: null, margin: groups[0]?.margin ?? null }] });
 
   if (!c.lines.length) return <p className={`${CARD} text-sm text-muted-foreground`}>Add the supplier orders to this shipment first. Their products appear here.</p>;
@@ -96,6 +98,8 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
     const moving = c.lines.filter((l) => l.price !== l.priceNow).length;
     if (!window.confirm(`Give ${c.lines.length} ${c.lines.length === 1 ? "product its" : "products their"} new cost${moving ? `, and change ${moving} ${moving === 1 ? "price" : "prices"} in the shop` : ""}?${live.length ? ` ${several(live.length, "new product")} will be for sale.` : ""}`)) return;
     setApproving(true);
+    // What was approved keeps its own rates when they change for a later shipment.
+    change({ groups, rates: { ...c.taxes.rates, ...settings.rates }, withholding: c.taxes.withholding });
     let error = await flush();
     if (!error) error = await approveCosts(shipment.id, c.lines);
     if (error) toast({ title: "Nothing was changed", description: error, variant: "destructive" });
@@ -117,15 +121,16 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
         <section aria-label="Tax groups" className={`${CARD} space-y-3`}>
           <div>
             <h3 className="font-semibold">Tax groups and margins</h3>
-            <p className="text-sm text-muted-foreground">Tax is the duty and levies together, as declared. Import VAT of {VAT}% is added by itself. Margin is your share of the price before VAT.</p>
+            <p className="text-sm text-muted-foreground">The import duty follows the HS code of the goods: look it up on <a className="font-medium text-foreground underline underline-offset-4" href="https://rwandatrade.rw/Tariffs?l=en" target="_blank" rel="noreferrer">rwandatrade.rw</a>. The other taxes are added below. Margin is your share of the price before VAT.</p>
           </div>
           <ul className="space-y-3">
             {c.groups.map((g) => {
               const used = c.lines.some((l) => l.group.id === g.id);
               return (
-                <li key={g.id} className="grid grid-cols-[1fr_5rem_5rem_1.75rem] items-end gap-2 text-sm">
-                  <label className="min-w-0"><span className="mb-1 block text-xs text-muted-foreground">Group</span><Input aria-label="Name of the group" className="h-11" maxLength={60} value={g.name} onChange={(e) => group(g.id, { name: e.target.value })} /></label>
-                  <label><span className="mb-1 block text-xs text-muted-foreground">Tax %</span><DecimalBox label={`Tax % ${g.name}`} className="w-full px-1" placeholder="?" value={g.duty} onChange={(duty) => group(g.id, { duty: duty !== null && duty > 300 ? 300 : duty })} /></label>
+                <li key={g.id} className="grid grid-cols-[1fr_4.75rem_4.75rem_1.25rem] items-end gap-2 text-sm sm:grid-cols-[1fr_7rem_4.75rem_4.75rem_1.25rem]">
+                  <label className="col-span-full min-w-0 sm:col-span-1"><span className="mb-1 block text-xs text-muted-foreground">Group</span><Input aria-label="Name of the group" className="h-11" maxLength={60} value={g.name} onChange={(e) => group(g.id, { name: e.target.value })} /></label>
+                  <label className="min-w-0"><span className="mb-1 block text-xs text-muted-foreground">HS code</span><Input aria-label={`HS code ${g.name}`} className="h-11 px-2" maxLength={20} inputMode="decimal" placeholder="Optional" value={g.hs ?? ""} onChange={(e) => group(g.id, { hs: e.target.value })} /></label>
+                  <label><span className="mb-1 block text-xs text-muted-foreground">Duty %</span><DecimalBox label={`Duty % ${g.name}`} className="w-full px-1" placeholder="?" value={g.duty} onChange={(duty) => group(g.id, { duty: duty !== null && duty > 300 ? 300 : duty })} /></label>
                   <label><span className="mb-1 block text-xs text-muted-foreground">Margin %</span><DecimalBox label={`Margin % ${g.name}`} className="w-full px-1" placeholder="?" value={g.margin} onChange={(margin) => group(g.id, { margin })} /></label>
                   {!used ? <button type="button" className="mb-3 text-muted-foreground hover:text-destructive" aria-label={`Remove ${g.name}`} onClick={() => change({ groups: groups.filter((x) => x.id !== g.id) })}><X className="h-4 w-4" /></button> : <span />}
                 </li>
@@ -133,10 +138,6 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
             })}
           </ul>
           <Button size="sm" variant="outline" onClick={addGroup}><Plus className="mr-1.5 h-4 w-4" /> Add a group</Button>
-          <label className="flex items-start gap-2 border-t pt-3 text-sm">
-            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={settings.vatInCost !== false} onChange={(e) => change({ vatInCost: e.target.checked })} />
-            <span>Import VAT is part of the cost <span className="block text-muted-foreground">Take the tick off if you claim it back from RRA.</span></span>
-          </label>
         </section>
 
         <section aria-label="How expenses are shared" className={`${CARD} space-y-3`}>
@@ -156,6 +157,47 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
               ))}
             </ul>
           ) : <p className="text-sm text-muted-foreground">No expenses yet. Add the cargo, clearing and transport under Follow.</p>}
+          <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 border-t pt-3 text-sm tabular-nums [&>dd]:text-right">
+            <dt>Goods, as paid</dt><dd>{n(c.totals.goods)}</dd>
+            <dt>Transport and fees</dt><dd>{n(c.totals.fees)}</dd>
+            <dt>Import duty</dt><dd>{n(c.totals.duty)}</dd>
+            <dt>Levies and processing</dt><dd>{n(c.totals.levies)}</dd>
+            <dt>Import VAT{settings.vatInCost === false && ", claimed back"}</dt><dd>{n(c.totals.vat)}</dd>
+            {c.taxes.withholding === "cost" && <><dt>Withholding tax</dt><dd>{n(c.totals.withholding)}</dd></>}
+            <dt className="font-semibold">Whole shipment</dt><dd className="font-semibold">{formatRwfPrice(c.totals.all)}</dd>
+          </dl>
+        </section>
+      </div>
+
+      <section aria-label="Import taxes" className={`${CARD} space-y-4`}>
+        <div>
+          <h3 className="font-semibold">Import taxes</h3>
+          <p className="text-sm text-muted-foreground">Customs value {n(c.taxes.value)}: goods {n(c.totals.goods)} and expenses at source {n(c.taxes.source)}. Change a rate if your declaration has another one.</p>
+        </div>
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-3 text-sm">
+          <label><span className="mb-1 block text-xs text-muted-foreground">Weight of the shipment, kg</span><DecimalBox label="Weight in kg" placeholder="?" value={settings.weight ?? null} onChange={(weight) => change({ weight })} /></label>
+          <label><span className="mb-1 block text-xs text-muted-foreground">Handling fee, RWF for one kg</span><DecimalBox label="Handling fee" value={rate("handling")} onChange={(v) => setRate("handling", v)} /></label>
+          <p className="basis-full text-xs text-muted-foreground">Customs adds the handling fee to the value before the VAT. It is not a tax of its own.</p>
+        </div>
+        <div role="table" aria-label="Taxes to pay at customs" className="text-sm tabular-nums">
+          <div role="row" className="grid grid-cols-[minmax(0,1fr)_6rem_5.5rem] gap-3 pb-2 text-right text-xs text-muted-foreground sm:grid-cols-[minmax(0,1fr)_8rem_8rem_8rem]">
+            {["Tax", "Counted on", "Rate", "RWF"].map((h) => <span role="columnheader" key={h} className={h === "Tax" ? "text-left" : h === "Counted on" ? "hidden sm:block" : ""}>{h}</span>)}
+          </div>
+          {c.taxes.lines.map((t) => (
+            <div role="row" key={t.key} className="grid min-h-14 grid-cols-[minmax(0,1fr)_6rem_5.5rem] items-center gap-3 border-t py-1.5 text-right sm:grid-cols-[minmax(0,1fr)_8rem_8rem_8rem]">
+              <span role="cell" className="text-left"><span className="block font-medium leading-snug">{t.label}</span><span className="block text-xs text-muted-foreground sm:hidden">{t.key === "processing" ? "One declaration" : `on ${n(t.base)}`}</span></span>
+              <span role="cell" className="hidden sm:block">{t.key === "processing" ? "One declaration" : n(t.base)}</span>
+              <span role="cell" className="flex items-center justify-end gap-1.5">
+                {t.key in c.taxes.rates
+                  ? <DecimalBox label={`Rate ${t.label}`} className="h-10 w-[4.5rem] px-1" value={rate(t.key as keyof TaxRates)} onChange={(v) => setRate(t.key as keyof TaxRates, v)} />
+                  : <span className="font-semibold">{t.rate ?? "?"}</span>}
+                <span className="w-7 text-left text-xs text-muted-foreground">{t.key === "processing" ? "RWF" : "%"}</span>
+              </span>
+              <span role="cell">{n(t.amount)}</span>
+            </div>
+          ))}
+          <div role="row" className="flex justify-between gap-3 border-t pt-3 font-semibold"><span role="cell">To pay at customs</span><span role="cell">{formatRwfPrice(c.taxes.calculated)}</span></div>
+        </div>
           {c.taxes.paid > 0 && (
             <div className="space-y-2 rounded-lg bg-muted px-3 py-2.5 text-sm">
               <p>Customs taxes: calculated {formatRwfPrice(c.taxes.calculated)}, paid {formatRwfPrice(c.taxes.paid)}.</p>
@@ -165,15 +207,21 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
               </div>
             </div>
           )}
-          <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 border-t pt-3 text-sm tabular-nums [&>dd]:text-right">
-            <dt>Goods, as paid</dt><dd>{n(c.totals.goods)}</dd>
-            <dt>Transport and fees</dt><dd>{n(c.totals.fees)}</dd>
-            <dt>Duty and levies</dt><dd>{n(c.totals.duty)}</dd>
-            <dt>Import VAT{settings.vatInCost === false && ", claimed back"}</dt><dd>{n(c.totals.vat)}</dd>
-            <dt className="font-semibold">Whole shipment</dt><dd className="font-semibold">{formatRwfPrice(c.totals.all)}</dd>
-          </dl>
-        </section>
-      </div>
+        <div className="grid gap-4 border-t pt-4 text-sm md:grid-cols-2">
+          <label className="space-y-1.5"><span className="block font-medium">Withholding tax</span>
+            <select className={`${SELECT} w-full`} aria-label="Withholding tax" value={c.taxes.withholding} onChange={(e) => change({ withholding: e.target.value as Withholding })}>
+              <option value="apart">Paid, not in the product cost</option>
+              <option value="cost">Paid, and part of the product cost</option>
+              <option value="none">Not paid, I have a Quitus Fiscal</option>
+            </select>
+            <span className="block text-muted-foreground">You can deduct it from your income tax, so it normally stays out of the cost.</span>
+          </label>
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={settings.vatInCost !== false} onChange={(e) => change({ vatInCost: e.target.checked })} />
+            <span>Import VAT is part of the cost <span className="block text-muted-foreground">Take the tick off if you claim it back from RRA.</span></span>
+          </label>
+        </div>
+      </section>
 
       <section aria-label="Volume and group of each product" className={`${CARD} space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -223,7 +271,7 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
         {c.problems.length > 0 && <div className="rounded-lg bg-amber-100 px-3 py-2.5 text-sm text-amber-950"><p className="font-medium">These numbers are an estimate until you:</p><ul className="list-disc pl-5">{c.problems.map((p) => <li key={p}>{p}</li>)}</ul></div>}
         <div role="table" aria-label="Costs and prices" className="text-sm tabular-nums">
           <div role="row" className="hidden grid-cols-[minmax(0,1fr)_repeat(6,4.6rem)_8.5rem_4.6rem] gap-2 pb-2 text-right text-xs text-muted-foreground xl:grid">
-            {["Product", "Bought at", "Fees", "Duty", "Import VAT", "Landed cost", "Price now", "New price", "You keep"].map((h) => <span role="columnheader" key={h} className="first:text-left">{h}</span>)}
+            {["Product", "Bought at", "Fees", "Duty, levies", "Import VAT", "Landed cost", "Price now", "New price", "You keep"].map((h) => <span role="columnheader" key={h} className="first:text-left">{h}</span>)}
           </div>
           {c.lines.map((l) => (
             <div role="row" key={l.key} className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t py-3 xl:grid-cols-[minmax(0,1fr)_repeat(6,4.6rem)_8.5rem_4.6rem] xl:items-center xl:gap-2 xl:text-right">
@@ -233,7 +281,7 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
               </span>
               <Cell label="Bought at">{n(l.each.goods)}</Cell>
               <Cell label="Fees">{n(l.each.fees)}</Cell>
-              <Cell label="Duty">{n(l.each.duty)}</Cell>
+              <Cell label="Duty and levies">{n(l.each.duty)}</Cell>
               <Cell label="Import VAT">{n(l.each.vat)}</Cell>
               <Cell label="Landed cost"><b>{n(l.landed)}</b></Cell>
               <Cell label="Price now">{l.priceNow ? n(l.priceNow) : "None"}</Cell>

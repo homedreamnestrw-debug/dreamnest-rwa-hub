@@ -11,7 +11,9 @@ import { CURRENCIES, currencyName, rateOf, supplierBalance, type Shipment, type 
  * - Goods count at what was really paid for them: the RWF sent to the supplier or a contact, fees included,
  *   and the shipment's rate for the part that is not paid yet.
  * - Transport is shared by volume, clearing fees by the value of the goods. Each expense can be changed.
- * - Customs value = goods + expenses at source. Duty and levies are a % of it, import VAT is 18% of the value with duty.
+ * - Customs value (CIF) = goods + expenses at source. Each tax is worked out like the calculator of rwandatrade.rw: import duty
+ *   by group, the levies as a % of the value, and VAT on the value with the duty and a handling fee by weight.
+ * - The 5% withholding tax can be deducted from income tax, so it is shown but stays out of the cost unless the person says otherwise.
  * - Taxes that were paid replace the calculated ones; each product keeps its part.
  * - The margin is a share of the price before VAT. VAT comes on top, and the price goes up to the next 500.
  */
@@ -20,7 +22,16 @@ export const ROUND_TO = 500;
 export const START_MARGIN = 40;
 
 export type ShareBy = "volume" | "value" | "taxes";
-export interface TaxGroup { id: string; name: string; duty: number | null; margin: number | null }
+/** duty is only the import duty, by the HS code of the goods. The levies are the same for all goods. */
+export interface TaxGroup { id: string; name: string; duty: number | null; margin: number | null; hs?: string }
+/** In %, except handling (RWF for one kg, only counted in the VAT) and processing (RWF for one declaration). */
+export interface TaxRates { infrastructure: number; africanUnion: number; inspection: number; plastic: number; withholding: number; handling: number; processing: number }
+// Rates of RRA and rwandatrade.rw in December 2026. The plastic levy (0.2%) is only for goods packed in plastic that customs lists.
+export const START_RATES: TaxRates = { infrastructure: 1.5, africanUnion: 0.2, inspection: 0.2, plastic: 0, withholding: 5, handling: 10, processing: 3000 };
+/** Without a tax clearance certificate (Quitus Fiscal) it is paid. "apart" keeps it out of the cost. */
+export type Withholding = "apart" | "cost" | "none";
+/** One line of the customs bill. */
+export interface TaxLine { key: string; label: string; base: number; rate: number | null; amount: number }
 export interface LineSettings { group?: string; cbm?: number | null; percent?: number | null; /** Typed or chosen. Empty follows the suggestion. */ price?: number | null }
 /** Saved with the shipment while it is filled in. */
 export interface CostingSettings {
@@ -28,6 +39,10 @@ export interface CostingSettings {
   by?: "cbm" | "percent";
   /** Import VAT is part of the cost, because it is not claimed back. */
   vatInCost?: boolean;
+  rates?: Partial<Record<keyof TaxRates, number | null>>;
+  withholding?: Withholding;
+  /** Of the whole shipment, in kg. */
+  weight?: number | null;
   /** Use the calculated taxes although a payment is recorded, for example while only a part is paid. */
   calculated?: boolean;
   groups?: TaxGroup[];
@@ -111,6 +126,11 @@ export function groupsFor(s: CostingSettings, items: Pick<CostItem, "key">[], sh
   });
   return groups;
 }
+/** The rates of this shipment. What was used last is the start of the next one. */
+export function ratesFor(s: CostingSettings, earlier: CostingSettings[] = []): TaxRates {
+  const set = { ...START_RATES, ...earlier.find((e) => e.rates)?.rates, ...s.rates };
+  return Object.fromEntries(Object.entries(set).map(([k, v]) => [k, v ?? 0])) as unknown as TaxRates;
+}
 export function groupOf(s: CostingSettings, key: string, shop: Record<string, ShopItem>): string {
   const chosen = s.lines?.[key]?.group;
   // A group that was removed gives its products back to their category.
@@ -140,7 +160,7 @@ export const averageCost = (oldPieces: number, oldCost: number, pieces: number, 
 
 export interface CostLine extends CostItem {
   group: TaxGroup; percentOfVolume: number | null;
-  /** For one piece, in whole RWF. */
+  /** For one piece, in whole RWF. Duty holds the levies too. */
   each: { goods: number; fees: number; duty: number; vat: number };
   landed: number; oldPieces: number; oldCost: number; average: number;
   priceNow: number; suggested: number;
@@ -153,8 +173,9 @@ export interface CostLine extends CostItem {
 export interface Costing {
   lines: CostLine[]; groups: (TaxGroup & { tax: number })[];
   fees: { cost: ShipmentCost; share: ShareBy }[];
-  totals: { goods: number; fees: number; duty: number; vat: number; all: number };
-  taxes: { calculated: number; paid: number; usesPaid: boolean };
+  /** withholding is what is paid, also when it is not in the cost (all). */
+  totals: { goods: number; fees: number; duty: number; levies: number; vat: number; withholding: number; all: number };
+  taxes: { calculated: number; paid: number; usesPaid: boolean; lines: TaxLine[]; /** Goods and expenses at source. */ value: number; source: number; rates: TaxRates; withholding: Withholding };
   /** CBM of all pieces when they were typed one by one, or the sum of the %. */
   volume: { by: "cbm" | "percent"; sum: number; complete: boolean; needed: boolean };
   notes: string[];
@@ -196,19 +217,47 @@ export function landedCosts(input: {
   const ownFees = fees.filter((f) => f.share !== "taxes");
   const base = items.map((i, n) => i.goods + shared(ownFees.filter((f) => f.cost.shipment_part === "source"), n));
   let duty = base.map((b, n) => (b * (group[n].duty ?? 0)) / 100);
-  let vat = base.map((b, n) => ((b + duty[n]) * VAT) / 100);
-  const calculated = sum(duty, (x) => x) + sum(vat, (x) => x);
+  const all = (list: number[]) => sum(list, (x) => x);
+  const value = all(base);
+  const part = base.map((b) => (value ? b / value : 0));
+  const rates = ratesFor(s, input.earlier);
+  const withholding = s.withholding ?? input.earlier?.find((e) => e.withholding)?.withholding ?? "apart";
+  const handling = rates.handling * (s.weight ?? 0);
+  let vat = base.map((b, n) => ((b + duty[n] + handling * part[n]) * VAT) / 100);
+  const percentOf = (key: string, label: string, rate: number, of = value): TaxLine => ({ key, label, base: of, rate, amount: (of * rate) / 100 });
+  const levyLines = [
+    percentOf("infrastructure", "Infrastructure levy", rates.infrastructure),
+    percentOf("africanUnion", "African Union levy", rates.africanUnion),
+    // The calculator takes it on the value without 1% insurance.
+    percentOf("inspection", "Quality inspection", rates.inspection, value / 1.01),
+    percentOf("plastic", "Plastic packaging levy", rates.plastic),
+    { key: "processing", label: "Processing fee", base: 1, rate: rates.processing, amount: value ? rates.processing : 0 },
+  ];
+  let levies = part.map((p) => p * sum(levyLines, (l) => l.amount));
+  let held = base.map((b) => (withholding === "none" ? 0 : (b * rates.withholding) / 100));
+  const taxLines: TaxLine[] = [
+    ...used.map((g) => ({ key: `duty-${g.id}`, label: `Import duty, ${g.name}`, base: sum(base.filter((_, n) => group[n] === g), (x) => x), rate: g.duty, amount: sum(duty.filter((_, n) => group[n] === g), (x) => x) })),
+    { key: "vat", label: "Import VAT", base: value + all(duty) + handling, rate: VAT, amount: all(vat) },
+    ...levyLines,
+    ...(withholding === "none" ? [] : [percentOf("withholding", "Withholding tax", rates.withholding)]),
+  ];
+  const calculated = sum(taxLines, (l) => l.amount);
   const paid = sum(fees.filter((f) => f.share === "taxes"), (f) => Number(f.cost.amount));
   const usesPaid = paid > 0 && !s.calculated;
   if (usesPaid && calculated > 0) {
     duty = duty.map((x) => (x * paid) / calculated);
     vat = vat.map((x) => (x * paid) / calculated);
+    levies = levies.map((x) => (x * paid) / calculated);
+    held = held.map((x) => (x * paid) / calculated);
   }
   const noDuty = used.filter((g) => g.duty === null);
-  if (noDuty.length) problems.push(`Write the tax % of ${noDuty.map((g) => g.name).join(" and ")}`);
+  if (noDuty.length) problems.push(`Write the import duty % of ${noDuty.map((g) => g.name).join(" and ")}`);
   const noMargin = used.filter((g) => g.margin === null || g.margin >= 95);
   if (noMargin.length) problems.push(`Check the margin of ${noMargin.map((g) => g.name).join(" and ")}`);
   if (s.vatInCost === false) vat = vat.map(() => 0);
+
+  // Before the taxes had their own lines, the % of a group held the levies too.
+  if (!s.rates && s.groups?.some((g) => g.duty !== null)) notes.push("The % of a tax group is now only the import duty. The levies are added on their own lines, so type the duty again without them.");
 
   // What was paid in a currency that no order uses cannot give the goods their rate.
   supplierBalance(input.orders, costs).filter((b) => !b.ordered && b.paid).forEach((b) =>
@@ -221,7 +270,7 @@ export function landedCosts(input: {
   const lines = items.map((i, n): CostLine => {
     const each = {
       goods: Math.round(i.goods / i.quantity), fees: Math.round(shared(ownFees, n) / i.quantity),
-      duty: Math.round(duty[n] / i.quantity), vat: Math.round(vat[n] / i.quantity),
+      duty: Math.round((duty[n] + levies[n] + (withholding === "cost" ? held[n] : 0)) / i.quantity), vat: Math.round(vat[n] / i.quantity),
     };
     const landed = each.goods + each.fees + each.duty + each.vat;
     const now = shop[i.key];
@@ -241,8 +290,11 @@ export function landedCosts(input: {
   if (unpriced) problems.push(`${unpriced === 1 ? "1 product has" : `${unpriced} products have`} no buying price or rate`);
   return {
     lines, notes, problems, fees, groups: groups.map((g) => ({ ...g, tax: sum(duty.map((d, n) => (group[n] === g ? d : 0)), (x) => x) })),
-    totals: { goods, fees: sum(ownFees, (f) => Number(f.cost.amount)), duty: sum(duty, (x) => x), vat: sum(vat, (x) => x), all: goods + sum(ownFees, (f) => Number(f.cost.amount)) + sum(duty, (x) => x) + sum(vat, (x) => x) },
-    taxes: { calculated, paid, usesPaid }, volume: { by, sum: volume, complete, needed },
+    totals: {
+      goods, fees: sum(ownFees, (f) => Number(f.cost.amount)), duty: all(duty), levies: all(levies), vat: all(vat), withholding: all(held),
+      all: goods + sum(ownFees, (f) => Number(f.cost.amount)) + all(duty) + all(levies) + all(vat) + (withholding === "cost" ? all(held) : 0),
+    },
+    taxes: { calculated, paid, usesPaid, lines: taxLines, value, source: value - goods, rates, withholding }, volume: { by, sum: volume, complete, needed },
   };
 }
 

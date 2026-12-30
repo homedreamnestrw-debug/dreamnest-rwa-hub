@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { averageCost, changedSince, guessShare, landedCosts, paidRate, priceFor, shareTheRest, type Approved, type CostingSettings } from "./landedCost";
+import { averageCost, changedSince, guessShare, landedCosts, paidRate, priceFor, ratesFor, shareTheRest, START_RATES, type Approved, type CostingSettings } from "./landedCost";
 import type { SupplierOrder } from "./purchasing";
 import type { ShipmentCost } from "./shipments";
 
@@ -9,8 +9,10 @@ const order = (items: ReturnType<typeof item>[], extra = {}) => ({ id: "o", stat
 const cost = (id: string, shipment_part: string, amount: number, extra = {}) => ({ id, shipment_part, description: id, amount, currency: "RWF", foreign_amount: null, ...extra }) as unknown as ShipmentCost;
 const shop = { sheets: { price: 96_000, cost: 47_500, stock: 6, categoryId: "bed" }, box: { price: 90_000, cost: 0, stock: 0, categoryId: "home" } };
 const groups = [{ id: "bed", name: "Bedding", duty: 35, margin: 40 }, { id: "home", name: "Home items", duty: 25, margin: 35 }];
+// The older checks are about sharing, so they leave the levies out.
+const NO_LEVIES = { infrastructure: 0, africanUnion: 0, inspection: 0, plastic: 0, withholding: 0, handling: 0, processing: 0 };
 const run = (settings: CostingSettings, costs: ShipmentCost[] = [], orders = [order([item("sheets", 10, 100), item("box", 10, 50)])], approved?: Approved[]) =>
-  landedCosts({ shipment: { usd_rate: 1450, cny_rate: 200, cbm: 3 }, orders, costs, settings: { groups, ...settings }, shop, categories: { bed: "Bedding", home: "Home items" }, approved });
+  landedCosts({ shipment: { usd_rate: 1450, cny_rate: 200, cbm: 3 }, orders, costs, settings: { groups, rates: NO_LEVIES, ...settings }, shop, categories: { bed: "Bedding", home: "Home items" }, approved });
 
 describe("landed cost", () => {
   it("shares transport by volume and clearing by value, and taxes the goods with the expenses at source", () => {
@@ -49,11 +51,40 @@ describe("landed cost", () => {
     expect(run({ vatInCost: false }).totals.vat).toBe(0);
     expect((["Clearing agent", "Transport to the shop", "Customs taxes", "RRA import VAT"]).map((description) => guessShare({ shipment_part: "landed", description }))).toEqual(["value", "volume", "taxes", "taxes"]);
   });
+  // Printed bed linen, HS 6302.29.00, from China: the example of the calculator of rwandatrade.rw.
+  const bedding = [{ id: "bed", name: "Bedding", duty: 25, margin: 40 }];
+  const example = (settings: CostingSettings, costs: ShipmentCost[] = []) => run(
+    { groups: bedding, weight: 100, rates: { ...START_RATES, processing: 500 }, ...settings },
+    [cost("Cargo freight", "source", 100_000), ...costs], [order([item("sheets", 10, null, { unit_cost: 5000 })], { currency: "RWF" })]);
+  it("works out each tax like the calculator of Rwanda Trade", () => {
+    const c = example({});
+    expect(c.taxes.value).toBe(150_000);
+    expect(c.taxes.lines.map((l) => [l.key, Math.round(l.base), l.rate, Math.round(l.amount)])).toEqual([
+      ["duty-bed", 150_000, 25, 37_500], ["vat", 188_500, 18, 33_930], ["infrastructure", 150_000, 1.5, 2_250], ["africanUnion", 150_000, 0.2, 300],
+      ["inspection", 148_515, 0.2, 297], ["plastic", 150_000, 0, 0], ["processing", 1, 500, 500], ["withholding", 150_000, 5, 7_500],
+    ]);
+    expect(Math.round(c.taxes.calculated)).toBe(82_277);
+  });
+  it("keeps the withholding tax out of the cost unless the person wants it in", () => {
+    const all = (s: CostingSettings, costs?: ShipmentCost[]) => Math.round(example(s, costs).totals.all);
+    expect([all({}), all({ withholding: "cost" }), all({ withholding: "none" })]).toEqual([224_777, 232_277, 224_777]);
+    expect([example({}), example({ withholding: "none" })].map((c) => Math.round(c.taxes.calculated))).toEqual([82_277, 74_777]);
+    // Twice the calculation was paid, withholding tax included.
+    const c = example({}, [cost("Customs taxes", "landed", 164_554)]);
+    expect(c.totals.withholding).toBeCloseTo(15_000, -1);
+    expect(c.lines[0].landed * 10).toBeCloseTo(150_000 + 149_554, -2);
+  });
+  it("starts with the rates used last, and says when an older % held the levies", () => {
+    expect(ratesFor({}, [{}, { rates: { processing: 500 } }])).toEqual({ ...START_RATES, processing: 500 });
+    expect(ratesFor({ rates: { inspection: null } }).inspection).toBe(0);
+    expect(run({ rates: undefined }).notes[0]).toMatch(/only the import duty/);
+    expect(run({}).notes).toEqual([]);
+  });
   it("counts what arrived once an order is closed, and says what is missing from the setup", () => {
     const closed = order([item("sheets", 10, 100, { received_quantity: 8 }), item("box", 10, 50)], { status: "received" });
     const c = run({ groups: [{ id: "bed", name: "Bedding", duty: null, margin: 40 }] }, [], [closed]);
     expect(c.lines.map((l) => [l.key, l.quantity])).toEqual([["sheets", 8]]);
-    expect(c.problems).toEqual(["Write the tax % of Bedding"]);
+    expect(c.problems).toEqual(["Write the import duty % of Bedding"]);
     expect(c.notes[0]).toMatch(/^12 ordered pieces did not come/);
   });
   it("puts the margin on the price before VAT and rounds up", () => {
