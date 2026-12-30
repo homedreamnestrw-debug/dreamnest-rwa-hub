@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
-import { hasArrivals, itemName, type SupplierOrder } from "@/lib/purchasing";
+import { hasArrivals, itemName, supplierOf, type SupplierOrder } from "@/lib/purchasing";
 import { canShip, formatMoney, lastRate, orderAmount, rateOf, saveShipment, useRefreshShipments, type Shipment } from "@/lib/shipments";
 import { DecimalBox } from "../DecimalBox";
 
@@ -59,7 +59,7 @@ export function ShipmentForm({ shipment = null, shipments, orders, onClose }: {
                       <Checkbox className="mt-0.5" checked={chosen.has(o.id)} disabled={mine.includes(o) && hasArrivals(o)}
                         onCheckedChange={(on) => setChosen((old) => { const next = new Set(old); if (on) next.add(o.id); else next.delete(o.id); return next; })} />
                       <span className="min-w-0 flex-1">
-                        <span className="block font-medium">{o.suppliers?.name} <span className="font-normal text-muted-foreground">{o.po_number}</span></span>
+                        <span className="block font-medium">{supplierOf(o)} <span className="font-normal text-muted-foreground">{o.po_number}</span></span>
                         <span className="block truncate text-xs text-muted-foreground">{o.purchase_order_items.map((i) => `${i.quantity} ${itemName(i)}`).join(", ")}</span>
                       </span>
                       <span className="whitespace-nowrap tabular-nums">{formatMoney(orderAmount(o), o.currency ?? "RWF")}</span>

@@ -34,6 +34,8 @@ export interface Purchasing {
 export const isOpen = (o: Pick<SupplierOrder, "status">) => o.status === "draft" || o.status === "sent";
 export const missing = (i: Pick<OrderItem, "quantity" | "received_quantity">) => Math.max(0, i.quantity - i.received_quantity);
 export const hasArrivals = (o: Pick<SupplierOrder, "purchase_order_items">) => o.purchase_order_items.some((i) => i.received_quantity > 0);
+/** Goods from an uploaded list may come from a supplier nobody wrote down. */
+export const supplierOf = (o: Pick<SupplierOrder, "suppliers">) => o.suppliers?.name ?? "No supplier yet";
 export const itemName = (i: Pick<OrderItem, "products" | "product_variants">) =>
   [i.products?.name ?? "Deleted product", i.product_variants?.variant_name].filter(Boolean).join(", ");
 
@@ -146,7 +148,7 @@ async function call<T>(name: string, args: Record<string, unknown>): Promise<Ans
 }
 
 export interface OrderDraft {
-  id?: string; supplierId: string; vat: boolean; expected: string | null; notes: string | null;
+  id?: string; supplierId: string | null; vat: boolean; expected: string | null; notes: string | null;
   /** `unit_price` for an order in USD or RMB, `unit_cost` for one in RWF. */
   items: { product_id: string; variant_id: string | null; quantity: number; unit_cost?: number; unit_price?: number; supplier_name?: string }[];
   /** Only for an order that is not in RWF. */

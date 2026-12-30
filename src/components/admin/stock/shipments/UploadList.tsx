@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Download, FileUp, ImagePlus, Loader2, Plus, X } from "lucide-react";
-import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ProductThumb } from "@/components/ui/product-thumb";
@@ -10,7 +9,7 @@ import type { Purchasing } from "@/lib/purchasing";
 import { addFile, CURRENCIES, currencyName, formatMoney, formatRate, lastRate, MAX_FILE, rateOf, type Currency, type Shipment } from "@/lib/shipments";
 import { buildStockGroups, filterGroups, type StockLine } from "@/lib/stock";
 import {
-  askReader, isOurList, lineForPhoto, lineProblems, optionName, readTable, saveList, shareVolume, tableText, toListLine, uploadPhotos, type ListLine, type Photo, type ReadList,
+  askReader, findSupplier, isOurList, lineForPhoto, lineProblems, optionName, ordersOf, readTable, saveList, shareVolume, tableText, toListLine, uploadPhotos, type ListLine, type Photo, type ReadList,
 } from "@/lib/supplierList";
 import { emptyList, pdfPages, photoPage, readSheet, type Sheet } from "@/lib/supplierListFiles";
 import { visibleImages } from "@/lib/utils";
@@ -29,8 +28,8 @@ const MAX_TEXT = 30_000;
 export function UploadList({ shipment, shipments, data, categories, onBack, onSaved }: {
   shipment: Shipment; shipments: Shipment[]; data: Purchasing; categories: Category[]; onBack: () => void; onSaved: () => Promise<unknown>;
 }) {
-  const inShipment = data.orders.find((o) => o.shipment_id === shipment.id);
-  const [supplier, setSupplier] = useState(inShipment?.supplier_id ?? "");
+  /** For every line that has none of its own. */
+  const [supplier, setSupplier] = useState("");
   const [currency, setCurrency] = useState<Currency>("CNY");
   const chosenCurrency = useRef(false);
   /** What the lists on the screen say. One order has one currency. */
@@ -147,7 +146,9 @@ export function UploadList({ shipment, shipments, data, categories, onBack, onSa
   const wrong = lines.filter((l) => problems.get(l.id)!.length);
   const fresh = lines.filter((l) => !l.match && !l.maybe);
   const total = lines.reduce((s, l) => s + (l.quantity ?? 0) * (l.price ?? 0), 0);
-  const stop = !lines.length ? "Choose a list first" : !supplier ? "Choose the supplier" : currency !== "RWF" && !rate ? "Write the exchange rate"
+  const complete = lines.map((l) => ({ ...l, supplier: l.supplier.trim() || supplier.trim() }));
+  const orders = ordersOf(complete, data.suppliers);
+  const stop = !lines.length ? "Choose a list first" : currency !== "RWF" && !rate ? "Write the exchange rate"
     : wrong.length ? `${wrong.length} ${wrong.length === 1 ? "line needs" : "lines need"} you` : lines.length > 300 ? "Add at most 300 products at a time" : null;
 
   const save = async () => {
@@ -155,7 +156,7 @@ export function UploadList({ shipment, shipments, data, categories, onBack, onSa
     let sent = 0;
     setBusy(photos.length ? `Sending photo 1 of ${photos.length}` : "Saving");
     let error = await uploadPhotos(photos, () => { sent++; setBusy(sent < photos.length ? `Sending photo ${sent + 1} of ${photos.length}` : "Saving"); }).catch((e: Error) => e.message);
-    if (!error) error = await saveList({ shipmentId: shipment.id, supplierId: supplier, currency, rate, lines, stock: stockLines });
+    if (!error) error = await saveList({ shipmentId: shipment.id, currency, rate, lines: complete, stock: stockLines });
     if (error) { setBusy(null); return void toast({ title: "Nothing was added", description: error, variant: "destructive" }); }
     // The list itself stays with the papers of the shipment.
     let lost = 0;
@@ -201,11 +202,10 @@ export function UploadList({ shipment, shipments, data, categories, onBack, onSa
           </div>
         </div>
         <div className="flex flex-wrap items-end gap-x-6 gap-y-4 border-t pt-4 text-sm">
-          <label className="w-full space-y-1.5 sm:w-64"><span className="block font-medium">Supplier</span>
-            {data.suppliers.length
-              ? <select aria-label="Supplier" className={SELECT} value={supplier} onChange={(e) => setSupplier(e.target.value)}><option value="">Choose the supplier</option>{data.suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-              : <Button asChild variant="outline" className="h-11 w-full"><Link to="/admin/suppliers">Add your first supplier</Link></Button>}
+          <label className="w-full space-y-1.5 sm:w-72"><span className="block font-medium">Supplier <span className="font-normal text-muted-foreground">if the list does not say it</span></span>
+            <Input aria-label="Supplier" list="list-suppliers" className="h-11" maxLength={200} placeholder="Can stay empty" value={supplier} onChange={(e) => setSupplier(e.target.value)} />
           </label>
+          <datalist id="list-suppliers">{data.suppliers.map((s) => <option key={s.id} value={s.name} />)}</datalist>
           <div className="space-y-1.5"><p className="font-medium">Prices in</p>
             <div className="flex flex-wrap items-center gap-2">
               {CURRENCIES.map((c) => <ChipButton key={c} on={c === currency} onClick={() => { chosenCurrency.current = true; setCurrency(c); setTypedRate(undefined); }}>{currencyName(c)}</ChipButton>)}
@@ -255,14 +255,20 @@ export function UploadList({ shipment, shipments, data, categories, onBack, onSa
           </div>
           <ul className="divide-y">
             {lines.filter((l) => !onlyWrong || problems.get(l.id)!.length).map((l) => (
-              <LineCard key={l.id} line={l} stock={stockLines} groups={stock} categories={categories} currency={currency} problems={problems.get(l.id)!} busy={!!busy}
+              <LineCard key={l.id} line={l} supplier={supplier} known={!!findSupplier(l.supplier, data.suppliers)} stock={stockLines} groups={stock} categories={categories} currency={currency} problems={problems.get(l.id)!} busy={!!busy}
                 onChange={(part) => change(l.id, part)} onPhotos={(files) => addPhotos(l.id, files.map(toPhoto))}
                 onRemove={() => { l.photos.forEach((p) => URL.revokeObjectURL(p.preview)); setLines((old) => old.filter((x) => x.id !== l.id)); if (lines.length === 1) { setPapers([]); readCurrency.current = null; } }} />
             ))}
           </ul>
           {onlyWrong && !wrong.length && <p className="py-4 text-center text-sm text-muted-foreground">Everything is filled in.</p>}
-          <Button variant="outline" size="sm" disabled={!!busy} onClick={() => { setOnlyWrong(false); setLines((old) => [...old, { id: crypto.randomUUID(), code: "", supplierName: "", name: "", size: "", color: "", quantity: null, price: null, cbm: null, cbmTotal: null, category: "", match: null, maybe: null, photos: [] }]); }}><Plus className="mr-1.5 h-4 w-4" /> Add a line</Button>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+          <Button variant="outline" size="sm" disabled={!!busy} onClick={() => { setOnlyWrong(false); setLines((old) => [...old, { id: crypto.randomUUID(), supplier: "", code: "", supplierName: "", name: "", size: "", color: "", quantity: null, price: null, cbm: null, cbmTotal: null, category: "", match: null, maybe: null, photos: [] }]); }}><Plus className="mr-1.5 h-4 w-4" /> Add a line</Button>
+          <div className="border-t pt-4 text-sm">
+            <p className="font-medium">{orders.length === 1 ? "This becomes 1 supplier order" : `This becomes ${orders.length} supplier orders`}</p>
+            <ul aria-label="Supplier orders" className="mt-1 space-y-0.5 text-muted-foreground">
+              {orders.map((o) => <li key={o.name ?? ""}><span className="text-foreground">{o.name ?? "Without a supplier"}</span>, {o.lines} {o.lines === 1 ? "line" : "lines"}{o.isNew && <span className="text-emerald-800">, new supplier, added when you save</span>}{!o.name && ", you can choose it later in the order"}</li>)}
+            </ul>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm"><b className="tabular-nums">{formatMoney(total, currency)}</b> <span className="text-muted-foreground">for {lines.reduce((s, l) => s + (l.quantity ?? 0), 0).toLocaleString("en-US")} pieces, {fresh.length} new {fresh.length === 1 ? "product" : "products or sizes"}</span></p>
             <Button className="h-11 w-full sm:w-auto" disabled={!!busy || !!stop} onClick={save}>{busy ?? stop ?? `Add ${lines.length} to the shipment`}</Button>
           </div>
@@ -272,8 +278,8 @@ export function UploadList({ shipment, shipments, data, categories, onBack, onSa
   );
 }
 
-function LineCard({ line: l, stock, groups, categories, currency, problems, busy, onChange, onPhotos, onRemove }: {
-  line: ListLine; stock: StockLine[]; groups: ReturnType<typeof buildStockGroups>; categories: Category[]; currency: Currency; problems: string[]; busy: boolean;
+function LineCard({ line: l, supplier, known: knownSupplier, stock, groups, categories, currency, problems, busy, onChange, onPhotos, onRemove }: {
+  line: ListLine; supplier: string; known: boolean; stock: StockLine[]; groups: ReturnType<typeof buildStockGroups>; categories: Category[]; currency: Currency; problems: string[]; busy: boolean;
   onChange: (part: Partial<ListLine>) => void; onPhotos: (files: File[]) => void; onRemove: () => void;
 }) {
   const [search, setSearch] = useState<string | null>(null);
@@ -322,7 +328,10 @@ function LineCard({ line: l, stock, groups, categories, currency, problems, busy
         </div>
         <button type="button" className="p-1 text-muted-foreground hover:text-destructive" aria-label={`Remove ${label}`} disabled={busy} onClick={onRemove}><X className="h-4 w-4" /></button>
       </div>
-      <div className="grid grid-cols-6 gap-2 lg:grid-cols-[2fr_1fr_1fr_1fr_1.4fr_6rem_6rem_6rem]">
+      <div className="grid grid-cols-6 gap-2 lg:grid-cols-[1.4fr_1.6fr_1fr_1fr_1fr_1.3fr_5rem_5.5rem_5.5rem]">
+        <label className="col-span-6 lg:col-span-1"><span className="mb-1 block text-xs text-muted-foreground">Supplier{l.supplier.trim() && !knownSupplier ? ", new" : ""}</span>
+          <Input aria-label={`Supplier ${label}`} list="list-suppliers" className="h-10" maxLength={200} placeholder={supplier.trim() || "Not known"} value={l.supplier} onChange={(e) => onChange({ supplier: e.target.value })} />
+        </label>
         {field("supplierName", "Name on the invoice", 200, "col-span-4 lg:col-span-1")}
         {field("code", "Code", 80, "col-span-2 lg:col-span-1")}
         {!known ? <>

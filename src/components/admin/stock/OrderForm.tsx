@@ -73,12 +73,12 @@ export function OrderForm({ order, data, refresh, onClose }: {
   const each = (r: Row) => (foreign ? r.price ?? 0 : r.cost);
   const subtotal = rows.reduce((s, r) => s + r.quantity * each(r), 0);
   const total = subtotal * (vat ? 1.18 : 1);
-  const ready = !!supplier && rows.length > 0 && rows.every((r) => r.quantity > 0 && !noOption(r) && (!foreign || r.price !== null)) && (!foreign || !!rate);
+  const ready = (!!supplier || (!!order && !order.supplier_id)) && rows.length > 0 && rows.every((r) => r.quantity > 0 && !noOption(r) && (!foreign || r.price !== null)) && (!foreign || !!rate);
 
   const save = async () => {
     setSaving(true);
     const { data: id, error } = await saveOrder({
-      id: order?.id, supplierId: supplier, vat, expected: expected || null, notes: notes || null,
+      id: order?.id, supplierId: supplier || null, vat, expected: expected || null, notes: notes || null,
       items: rows.map((r) => ({ product_id: r.productId, variant_id: r.optionId, quantity: r.quantity, ...(foreign ? { unit_price: r.price ?? 0 } : { unit_cost: r.cost }), ...(r.supplierName.trim() && { supplier_name: r.supplierName }) })),
       foreign: foreign && rate ? { currency, rate } : null,
     });

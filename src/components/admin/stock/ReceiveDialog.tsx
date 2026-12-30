@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { ProductThumb } from "@/components/ui/product-thumb";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
-import { itemName, missing, receiveDelivery, type OrderItem, type Purchasing, type SupplierOrder } from "@/lib/purchasing";
+import { itemName, missing, receiveDelivery, supplierOf, type OrderItem, type Purchasing, type SupplierOrder } from "@/lib/purchasing";
 import { visibleImages } from "@/lib/utils";
 import { ChipButton } from "./ChipButton";
 import { NumberBox } from "./NumberBox";
@@ -62,7 +62,7 @@ export function ReceiveDialog({ order: current, data, refresh, onClose }: {
       <DialogContent className="max-h-[90dvh] max-w-lg grid-cols-1 overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Receive a delivery</DialogTitle>
-          <DialogDescription>{order.po_number}, {order.suppliers?.name}. Count the pieces and correct the numbers.</DialogDescription>
+          <DialogDescription>{order.po_number}, {supplierOf(order)}. Count the pieces and correct the numbers.</DialogDescription>
         </DialogHeader>
         <div>
           <div className="flex justify-end gap-3 pb-1 text-xs text-muted-foreground"><span className="w-16 text-right">{started ? "Missing" : "Ordered"}</span><span className="w-20 text-center">Arrived</span></div>
