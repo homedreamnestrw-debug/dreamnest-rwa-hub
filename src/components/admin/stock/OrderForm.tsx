@@ -10,14 +10,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
 import { formatRwfPrice } from "@/lib/money";
-import { costOf, isOpen, itemName, saveOrder, type Purchasing, type SupplierOrder } from "@/lib/purchasing";
+import { costOf, isChinese, isOpen, itemName, saveOrder, type Purchasing, type SupplierOrder } from "@/lib/purchasing";
 import { CURRENCIES, currencyName, formatMoney, lastRate, rateOf, useShipments } from "@/lib/shipments";
 import { buildStockGroups, filterGroups, type StockLine } from "@/lib/stock";
 import { ChipButton } from "./ChipButton";
 import { DecimalBox } from "./DecimalBox";
 import { NumberBox } from "./NumberBox";
 
-interface Row { key: string; productId: string; optionId: string | null; name: string; quantity: number; cost: number; price: number | null; supplierName: string }
+interface Row { key: string; productId: string; optionId: string | null; name: string; quantity: number; cost: number; price: number | null; supplierName: string; hideName: boolean }
 
 /** Makes a new order, or changes one that nothing has arrived for. */
 export function OrderForm({ order, data, refresh, onClose }: {
@@ -25,7 +25,7 @@ export function OrderForm({ order, data, refresh, onClose }: {
 }) {
   const [supplier, setSupplier] = useState(order?.supplier_id ?? "");
   const [rows, setRows] = useState<Row[]>(() => (order?.purchase_order_items ?? []).filter((i) => i.product_id).map((i) => ({
-    key: i.id, productId: i.product_id!, optionId: i.variant_id, name: itemName(i), quantity: i.quantity, cost: i.unit_cost, price: i.unit_price ?? null, supplierName: i.supplier_name ?? "",
+    key: i.id, productId: i.product_id!, optionId: i.variant_id, name: itemName(i), quantity: i.quantity, cost: i.unit_cost, price: i.unit_price ?? null, supplierName: i.supplier_name ?? "", hideName: isChinese(i.supplier_name),
   })));
   const [search, setSearch] = useState("");
   const [vat, setVat] = useState((order?.tax ?? 0) > 0);
@@ -66,7 +66,8 @@ export function OrderForm({ order, data, refresh, onClose }: {
   const noOption = (r: Row) => !r.optionId && withOptions.has(r.productId);
 
   const add = (l: StockLine) => {
-    setRows([...rows, { key: l.key, productId: l.product.id, optionId: l.option?.id ?? null, name: [l.product.name, l.option?.variant_name].filter(Boolean).join(", "), quantity: 1, cost: costOf(data, l), price: foreign ? lastPrice({ productId: l.product.id, optionId: l.option?.id ?? null }, currency) : null, supplierName: lastName(l.product.id, l.option?.id ?? null) }]);
+    const supplierName = lastName(l.product.id, l.option?.id ?? null);
+    setRows([...rows, { key: l.key, productId: l.product.id, optionId: l.option?.id ?? null, name: [l.product.name, l.option?.variant_name].filter(Boolean).join(", "), quantity: 1, cost: costOf(data, l), price: foreign ? lastPrice({ productId: l.product.id, optionId: l.option?.id ?? null }, currency) : null, supplierName, hideName: isChinese(supplierName) }]);
     setSearch("");
   };
   const change = (key: string, part: Partial<Row>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...part } : r)));
@@ -151,7 +152,7 @@ export function OrderForm({ order, data, refresh, onClose }: {
                       : <NumberBox label={`Cost ${r.name}`} max={1_000_000_000} className="w-28" value={r.cost} onChange={(cost) => change(r.key, { cost })} />}
                     <span className="ml-auto whitespace-nowrap tabular-nums">{formatMoney(r.quantity * each(r), currency)}</span>
                   </div>
-                  {shipments && <Input aria-label={`Supplier's name for ${r.name}`} className="h-9 text-sm" maxLength={300} placeholder="Name on the supplier's invoice, if different" value={r.supplierName} onChange={(e) => change(r.key, { supplierName: e.target.value })} />}
+                  {shipments && !r.hideName && <Input aria-label={`Supplier's name for ${r.name}`} className="h-9 text-sm" maxLength={300} placeholder="Name on the supplier's invoice, if different" value={r.supplierName} onChange={(e) => change(r.key, { supplierName: e.target.value })} />}
                 </li>
               ))}
             </ul>

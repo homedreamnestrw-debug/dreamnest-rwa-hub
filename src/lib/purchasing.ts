@@ -36,6 +36,8 @@ export const missing = (i: Pick<OrderItem, "quantity" | "received_quantity">) =>
 export const hasArrivals = (o: Pick<SupplierOrder, "purchase_order_items">) => o.purchase_order_items.some((i) => i.received_quantity > 0);
 /** Goods from an uploaded list may come from a supplier nobody wrote down. */
 export const supplierOf = (o: Pick<SupplierOrder, "suppliers">) => o.suppliers?.name ?? "No supplier yet";
+/** Chinese invoice names are kept, to know the product again and for the message to the supplier, but the shop does not want to see them. */
+export const isChinese = (name: string | null | undefined) => /\p{Script=Han}/u.test(name ?? "");
 export const itemName = (i: Pick<OrderItem, "products" | "product_variants">) =>
   [i.products?.name ?? "Deleted product", i.product_variants?.variant_name].filter(Boolean).join(", ");
 

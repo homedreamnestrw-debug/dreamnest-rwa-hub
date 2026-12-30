@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { ProductThumb } from "@/components/ui/product-thumb";
 import { toast } from "@/hooks/use-toast";
 import { formatRwfPrice } from "@/lib/money";
-import { hasArrivals, isOpen, itemName, missing, orderMessageUrl, orderStatus, setOrderStatus, supplierOf, whatsAppNumber, type Purchasing, type SupplierOrder } from "@/lib/purchasing";
+import { hasArrivals, isOpen, isChinese, itemName, missing, orderMessageUrl, orderStatus, setOrderStatus, supplierOf, whatsAppNumber, type Purchasing, type SupplierOrder } from "@/lib/purchasing";
 import { formatMoney, formatRate, currencyName, orderAmount } from "@/lib/shipments";
 import { visibleImages } from "@/lib/utils";
 import { OrderForm } from "./OrderForm";
@@ -48,7 +48,7 @@ export function OrderDialog({ order, data, refresh, onClose, startReceiving = fa
               <ProductThumb src={i.products && visibleImages(i.products)[0]} alt={i.products?.name ?? "?"} />
               <span className="min-w-0 flex-1">
                 <span className="block font-medium leading-snug">{itemName(i)}</span>
-                {i.supplier_name && <span className="block text-xs text-muted-foreground">Invoice: {i.supplier_name}</span>}
+                {i.supplier_name && !isChinese(i.supplier_name) && <span className="block text-xs text-muted-foreground">Invoice: {i.supplier_name}</span>}
                 <span className="block text-xs text-muted-foreground">
                   {i.quantity} × {foreign ? formatMoney(Number(i.unit_price), order.currency!) : formatRwfPrice(i.unit_cost)}
                   {arrived && ` · ${i.received_quantity} arrived`}{arrived && missing(i) > 0 && `, ${missing(i)} missing`}

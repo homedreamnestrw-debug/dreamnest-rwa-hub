@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { ProductThumb } from "@/components/ui/product-thumb";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
-import type { Purchasing } from "@/lib/purchasing";
+import { isChinese, type Purchasing } from "@/lib/purchasing";
 import { addFile, CURRENCIES, currencyName, formatMoney, formatRate, lastRate, MAX_FILE, rateOf, type Currency, type Shipment } from "@/lib/shipments";
 import { buildStockGroups, filterGroups, type StockLine } from "@/lib/stock";
 import {
@@ -61,6 +61,7 @@ export function UploadList({ shipment, shipments, data, categories, onBack, onSa
   const shipmentRate = rateOf(shipment, currency);
   const rate = shipmentRate ?? (typedRate !== undefined ? typedRate : lastRate(shipments, currency));
   const names = categories.map((c) => c.name);
+  const ask = (input: Parameters<typeof askReader>[0]) => askReader(input, names, data.suppliers.map((s) => s.name));
 
   const take = (list: ReadList, sheet?: Sheet) => {
     if (list.lines.length && list.currency) {
@@ -88,7 +89,7 @@ export function UploadList({ shipment, shipments, data, categories, onBack, onSa
       let read: ReadList | null = null;
       try {
         if (words.length > MAX_TEXT) throw new Error("Too long");
-        read = await askReader({ text: words }, names);
+        read = await ask({ text: words });
       } catch (e) {
         // The columns say enough to go on without the reader. Names stay as the supplier wrote them.
         if (!table) throw e;
@@ -101,7 +102,7 @@ export function UploadList({ shipment, shipments, data, categories, onBack, onSa
       try {
         for (const [i, page] of pdf.pages.entries()) {
           setBusy(`Reading page ${i + 1} of ${pdf.pages.length}`);
-          try { found += take(await askReader({ image: await page() }, names)); } catch (e) {
+          try { found += take(await ask({ image: await page() })); } catch (e) {
             throw found ? new Error(`Stopped at page ${i + 1}. ${(e as Error).message} The products before it are in the list.`) : e;
           }
         }
@@ -110,7 +111,7 @@ export function UploadList({ shipment, shipments, data, categories, onBack, onSa
       return found;
     }
     if (!file.type.startsWith("image/")) throw new Error("Choose an Excel, CSV, PDF or photo file.");
-    return take(await askReader({ image: await photoPage(file) }, names));
+    return take(await ask({ image: await photoPage(file) }));
   };
 
   const run = async (jobs: { name: string; paper?: File; job: () => Promise<number> }[]) => {
@@ -126,7 +127,7 @@ export function UploadList({ shipment, shipments, data, categories, onBack, onSa
     if (problems.length) toast({ title: problems.length === jobs.length ? "Nothing was read" : "Not everything was read", description: problems.join(" "), variant: "destructive" });
     return !problems.length;
   };
-  const readPasted = async () => { if (await run([{ name: "Text", job: async () => take(await askReader({ text: pasted }, names)) }])) setPasted(""); };
+  const readPasted = async () => { if (await run([{ name: "Text", job: async () => take(await ask({ text: pasted })) }])) setPasted(""); };
 
   const change = (id: string, part: Partial<ListLine>) => setLines((old) => old.map((l) => (l.id === id ? { ...l, ...part } : l)));
   const addPhotos = (id: string, photos: Photo[]) => setLines((old) => old.map((l) => (l.id === id ? { ...l, photos: [...l.photos, ...photos] } : l)));
@@ -284,6 +285,8 @@ function LineCard({ line: l, supplier, known: knownSupplier, stock, groups, cate
 }) {
   const [search, setSearch] = useState<string | null>(null);
   const known = stock.find((s) => s.key === l.match);
+  // A Chinese name is saved but not shown, unless it is all there is to go by.
+  const [hideInvoice] = useState(isChinese(l.supplierName) && (!!l.name.trim() || !!known));
   const maybe = stock.find((s) => s.key === l.maybe);
   const sizes = maybe ? stock.filter((s) => s.product.id === maybe.product.id) : [];
   const label = l.name || l.supplierName || l.code || "new line";
@@ -329,11 +332,11 @@ function LineCard({ line: l, supplier, known: knownSupplier, stock, groups, cate
         <button type="button" className="p-1 text-muted-foreground hover:text-destructive" aria-label={`Remove ${label}`} disabled={busy} onClick={onRemove}><X className="h-4 w-4" /></button>
       </div>
       <div className="grid grid-cols-6 gap-2 lg:grid-cols-[1.4fr_1.6fr_1fr_1fr_1fr_1.3fr_5rem_5.5rem_5.5rem]">
-        <label className="col-span-6 lg:col-span-1"><span className="mb-1 block text-xs text-muted-foreground">Supplier{l.supplier.trim() && !knownSupplier ? ", new" : ""}</span>
+        <label className={hideInvoice ? "col-span-6 lg:col-span-2" : "col-span-6 lg:col-span-1"}><span className="mb-1 block text-xs text-muted-foreground">Supplier{l.supplier.trim() && !knownSupplier ? ", new" : ""}</span>
           <Input aria-label={`Supplier ${label}`} list="list-suppliers" className="h-10" maxLength={200} placeholder={supplier.trim() || "Not known"} value={l.supplier} onChange={(e) => onChange({ supplier: e.target.value })} />
         </label>
-        {field("supplierName", "Name on the invoice", 200, "col-span-4 lg:col-span-1")}
-        {field("code", "Code", 80, "col-span-2 lg:col-span-1")}
+        {!hideInvoice && field("supplierName", "Name on the invoice", 200, "col-span-4 lg:col-span-1")}
+        {field("code", "Code", 80, hideInvoice ? "col-span-6 lg:col-span-1" : "col-span-2 lg:col-span-1")}
         {!known ? <>
           {field("size", "Size", 60, "col-span-3 lg:col-span-1")}
           {field("color", "Colour", 60, "col-span-3 lg:col-span-1")}

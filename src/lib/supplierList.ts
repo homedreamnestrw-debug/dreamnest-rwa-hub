@@ -138,9 +138,9 @@ export const isOurList = (cells: string[][]) => cells.slice(0, 20).some((row) =>
 export const tableText = (cells: string[][]) => cells.map((row, i) => (row.some((c) => c.trim()) ? `${i + 1}|${row.map((c) => c.replace(/\s+/g, " ").trim()).join("|").replace(/\|+$/, "")}` : "")).filter(Boolean).join("\n");
 
 export const NOT_READING = "The automatic reader for lists is not switched on yet. Until then, fill in our empty Excel list and choose it here.";
-/** Asks the AI to read one photo, one page or a text. */
-export async function askReader(input: { image: string } | { text: string }, categories: string[]): Promise<ReadList> {
-  const { data, error } = await supabase.functions.invoke("gemini-generate", { body: { mode: "supplier_list", categories, ...input } });
+/** Asks the AI to read one photo, one page or a text. It writes supplier names in English, and uses the names the shop has already. */
+export async function askReader(input: { image: string } | { text: string }, categories: string[], suppliers: string[]): Promise<ReadList> {
+  const { data, error } = await supabase.functions.invoke("gemini-generate", { body: { mode: "supplier_list", categories, suppliers, ...input } });
   if (error) {
     const answer = (error as { context?: Response }).context;
     const said = await answer?.json?.().catch(() => null) as { error?: string } | null;

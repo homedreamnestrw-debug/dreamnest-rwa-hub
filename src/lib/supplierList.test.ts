@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { SupplierOrder } from "@/lib/purchasing";
 import type { StockLine } from "@/lib/stock";
 import { checkList, COLUMNS, findProduct, ordersOf, invoiceName, isOurList, lineForPhoto, lineProblems, pieceVolume, readTable, tableText, toListLine, type ListLine } from "./supplierList";
+import { isChinese } from "./purchasing";
 import { csvCells } from "./supplierListFiles";
 
 const stockLine = (id: string, name: string, option: string | null = null, sku: string | null = null) =>
@@ -115,4 +116,8 @@ it("gives a photo to the product in its name", () => {
   expect(lineForPhoto("新款台灯.jpg", lines)).toBe("2");
   expect(lineForPhoto("IMG_2045.jpg", lines)).toBeNull();
   expect(lineForPhoto("bath towel.jpg", lines)).toBeNull();
+});
+
+it("knows Chinese names, which are kept out of sight", () => {
+  expect(["泡泡小丸子冬被", "A1 被", "Winter Duvet", null].map(isChinese)).toEqual([true, true, false, false]);
 });
