@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { adminProducts, adminVariants } from "@/lib/adminProducts";
-import type { SupplierOrder } from "@/lib/purchasing";
+import { supplierOf, type SupplierOrder } from "@/lib/purchasing";
 import { CURRENCIES, currencyName, rateOf, supplierBalance, type Shipment, type ShipmentCost } from "@/lib/shipments";
 
 /**
@@ -82,6 +82,9 @@ export function paidRate(ordered: number, paid: number, paidRwf: number, rate: n
   return paid >= ordered ? paidRwf / paid : (paidRwf + (ordered - paid) * rate) / ordered;
 }
 
+/** What did not come is not in the cost once the order is closed. */
+const piecesIn = (o: SupplierOrder, i: SupplierOrder["purchase_order_items"][number]) => (o.status === "received" ? i.received_quantity : i.quantity);
+
 /** Every product of the shipment once, with all its orders together. */
 export function costItems(shipment: Pick<Shipment, "usd_rate" | "cny_rate">, allOrders: SupplierOrder[], costs: ShipmentCost[]): CostItem[] {
   const orders = allOrders.filter((o) => o.status !== "cancelled");
@@ -95,8 +98,7 @@ export function costItems(shipment: Pick<Shipment, "usd_rate" | "cny_rate">, all
   const out = new Map<string, CostItem>();
   orders.forEach((o) => o.purchase_order_items.forEach((i) => {
     const key = i.variant_id ?? i.product_id;
-    // What did not come is not in the cost once the order is closed.
-    const quantity = o.status === "received" ? i.received_quantity : i.quantity;
+    const quantity = piecesIn(o, i);
     if (!key || !i.product_id || !quantity) return;
     const currency = o.currency ?? "RWF";
     const each = currency === "RWF" ? i.unit_cost : Number(i.unit_price ?? 0) * rates[currency];
@@ -171,14 +173,32 @@ export function shareTheRest(items: Pick<CostItem, "key" | "quantity">[], lines:
 }
 
 export const priceFor = (cost: number, margin: number) => Math.ceil(Math.round((cost / (1 - margin / 100)) * (1 + VAT / 100)) / ROUND_TO) * ROUND_TO;
+/** VAT that is inside a selling price. */
+export const vatInPrice = (price: number) => price - Math.round(price / (1 + VAT / 100));
+/** Whole numbers that add up to the total, as near to the parts as possible. */
+export function wholeParts(total: number, parts: number[]): number[] {
+  const out = parts.map(Math.floor);
+  const byRest = parts.map((x, i) => ({ i, rest: x - Math.floor(x) })).sort((a, b) => b.rest - a.rest);
+  const left = total - out.reduce((s, x) => s + x, 0);
+  for (let k = 0; k < Math.abs(left) && byRest.length; k++) out[(left > 0 ? byRest : [...byRest].reverse())[k % byRest.length].i] += Math.sign(left);
+  return out;
+}
 /** Old and new stock together. A piece without a known cost does not pull the average down. */
 export const averageCost = (oldPieces: number, oldCost: number, pieces: number, cost: number) =>
   Math.round(oldPieces > 0 && oldCost > 0 ? (oldPieces * oldCost + pieces * cost) / (oldPieces + pieces) : cost);
 
+/** One expense or tax in the cost of one piece, in whole RWF. The parts of a kind add up to its amount in `each`. */
+export interface CostPart { key: string; kind: "fees" | "duty" | "vat" | "apart"; label: string; rate: number | null; amount: number }
 export interface CostLine extends CostItem {
   group: TaxGroup; percentOfVolume: number | null;
+  /** CBM of all pieces, null while it is not known. */
+  cbm: number | null;
+  /** All pieces, in RWF: their part of the expenses that are shared by volume. Null while the volumes are not complete. */
+  transport: number | null;
   /** For one piece, in whole RWF. Duty holds the levies too. */
   each: { goods: number; fees: number; duty: number; vat: number };
+  /** Every expense and tax. "apart" is paid but not in the cost. */
+  parts: CostPart[];
   landed: number; oldPieces: number; oldCost: number; average: number;
   priceNow: number; suggested: number;
   price: number;
@@ -190,6 +210,8 @@ export interface CostLine extends CostItem {
 export interface Costing {
   lines: CostLine[]; groups: (TaxGroup & { tax: number })[];
   fees: { cost: ShipmentCost; share: ShareBy }[];
+  /** The volume and transport of each supplier's goods. */
+  suppliers: { name: string; pieces: number; cbm: number | null; transport: number | null }[];
   /** withholding is what is paid, also when it is not in the cost (all). */
   totals: { goods: number; fees: number; duty: number; levies: number; vat: number; withholding: number; all: number };
   /** Null without a price for one CBM. The amount is null while the CBM or the rate is not known. payments are the expenses that can be the cargo payment. */
@@ -289,6 +311,7 @@ export function landedCosts(input: {
   const calculated = sum(taxLines, (l) => l.amount);
   const paid = sum(fees.filter((f) => f.share === "taxes"), (f) => Number(f.cost.amount));
   const usesPaid = paid > 0 && !s.calculated;
+  const paidPart = usesPaid && calculated > 0 ? paid / calculated : 1;
   if (usesPaid && calculated > 0) {
     duty = duty.map((x) => (x * paid) / calculated);
     vat = vat.map((x) => (x * paid) / calculated);
@@ -299,6 +322,7 @@ export function landedCosts(input: {
   if (noDuty.length) problems.push(`Write the import duty % of ${noDuty.map((g) => g.name).join(" and ")}`);
   const noMargin = used.filter((g) => g.margin === null || g.margin >= 95);
   if (noMargin.length) problems.push(`Check the margin of ${noMargin.map((g) => g.name).join(" and ")}`);
+  const vatPaid = vat;
   if (s.vatInCost === false) vat = vat.map(() => 0);
 
   // Before the taxes had their own lines, the % of a group held the levies too.
@@ -312,11 +336,28 @@ export function landedCosts(input: {
   if (by === "cbm" && complete && input.shipment.cbm && Math.abs(volume - Number(input.shipment.cbm)) > 0.02)
     notes.push(`The pieces add up to ${Math.round(volume * 1000) / 1000} CBM and the shipment is ${Number(input.shipment.cbm)} CBM. Transport is shared in proportion.`);
 
+  const volumeFees = sum(ownFees.filter((f) => f.share === "volume"), (f) => Number(f.cost.amount));
   const lines = items.map((i, n): CostLine => {
     const each = {
       goods: Math.round(i.goods / i.quantity), fees: Math.round(shared(ownFees, n) / i.quantity),
       duty: Math.round((duty[n] + levies[n] + (withholding === "cost" ? held[n] : 0)) / i.quantity), vat: Math.round(vat[n] / i.quantity),
     };
+    const whole = (total: number, parts: Omit<CostPart, "amount">[], amounts: number[]): CostPart[] => {
+      const amount = wholeParts(total, amounts.map((x) => x / i.quantity));
+      return parts.map((x, k) => ({ ...x, amount: amount[k] }));
+    };
+    const taxed = levyLines.filter((l) => l.amount);
+    const heldPart = { key: "withholding", label: "Withholding tax", rate: rates.withholding };
+    const parts: CostPart[] = [
+      ...whole(each.fees, ownFees.map((f) => ({ key: f.cost.id, kind: "fees", label: f.cost.description ?? "Expense", rate: null })), ownFees.map((f) => shared([f], n))),
+      ...whole(each.duty, [
+        { key: "duty", kind: "duty", label: "Import duty", rate: group[n].duty },
+        ...taxed.map((l) => ({ key: l.key, kind: "duty" as const, label: l.label, rate: l.key === "processing" ? null : l.rate })),
+        ...(withholding === "cost" ? [{ ...heldPart, kind: "duty" as const }] : []),
+      ], [duty[n], ...taxed.map((l) => l.amount * part[n] * paidPart), ...(withholding === "cost" ? [held[n]] : [])]),
+      { key: "vat", kind: s.vatInCost === false ? "apart" : "vat", label: "Import VAT", rate: VAT, amount: Math.round(vatPaid[n] / i.quantity) },
+      ...(withholding === "apart" ? [{ ...heldPart, kind: "apart" as const, amount: Math.round(held[n] / i.quantity) }] : []),
+    ];
     const landed = each.goods + each.fees + each.duty + each.vat;
     const now = shop[i.key];
     const before = input.approved?.find((a) => a.item_id === i.key);
@@ -327,14 +368,27 @@ export function landedCosts(input: {
     const chosen = s.lines?.[i.key]?.price ?? null;
     const price = chosen ?? suggested;
     return {
-      ...i, group: group[n], percentOfVolume: complete ? byVolume[n] * 100 : null, each, landed, oldPieces, oldCost, average: averageCost(oldPieces, oldCost, i.quantity, landed),
-      priceNow, suggested, price, review: chosen === null && price < priceNow, keep: Math.round(price / (1 + VAT / 100)) - landed,
+      ...i, group: group[n], percentOfVolume: complete ? byVolume[n] * 100 : null,
+      cbm: typed[n] === null ? null : by === "cbm" ? typed[n] : input.shipment.cbm ? (Number(input.shipment.cbm) * typed[n]!) / 100 : null, parts,
+      transport: complete || items.length === 1 ? volumeFees * (complete ? byVolume[n] : 1) : null, each, landed, oldPieces, oldCost, average: averageCost(oldPieces, oldCost, i.quantity, landed),
+      priceNow, suggested, price, review: chosen === null && price < priceNow, keep: price - vatInPrice(price) - landed,
     };
   });
+  // A product that two suppliers sent is divided by its pieces.
+  const suppliers = new Map<string, Costing["suppliers"][number]>();
+  input.orders.filter((o) => o.status !== "cancelled").forEach((o) => o.purchase_order_items.forEach((i) => {
+    const line = lines.find((l) => l.key === (i.variant_id ?? i.product_id));
+    const pieces = piecesIn(o, i);
+    if (!line || !pieces) return;
+    const name = supplierOf(o);
+    const row = suppliers.get(name) ?? { name, pieces: 0, cbm: 0, transport: 0 };
+    const add = (total: number | null, all: number | null) => (total === null || all === null ? null : total + (all * pieces) / line.quantity);
+    suppliers.set(name, { name, pieces: row.pieces + pieces, cbm: add(row.cbm, line.cbm), transport: add(row.transport, line.transport) });
+  }));
   const unpriced = lines.filter((l) => !l.each.goods).length;
   if (unpriced) problems.push(`${unpriced === 1 ? "1 product has" : `${unpriced} products have`} no buying price or rate`);
   return {
-    lines, notes, problems, fees, cargo, groups: groups.map((g) => ({ ...g, tax: sum(duty.map((d, n) => (group[n] === g ? d : 0)), (x) => x) })),
+    lines, notes, problems, fees, cargo, suppliers: [...suppliers.values()], groups: groups.map((g) => ({ ...g, tax: sum(duty.map((d, n) => (group[n] === g ? d : 0)), (x) => x) })),
     totals: {
       goods, fees: sum(ownFees, (f) => Number(f.cost.amount)), duty: all(duty), levies: all(levies), vat: all(vat), withholding: all(held),
       all: goods + sum(ownFees, (f) => Number(f.cost.amount)) + all(duty) + all(levies) + all(vat) + (withholding === "cost" ? all(held) : 0),

@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { ProductThumb } from "@/components/ui/product-thumb";
 import { toast } from "@/hooks/use-toast";
 import {
-  approveCosts, changedSince, groupOf, landedCosts, ROUND_TO, saveCosting, shareTheRest, useCosting, useKeepSettings, useRefreshCosts, VAT,
+  approveCosts, changedSince, groupOf, landedCosts, ROUND_TO, saveCosting, shareTheRest, useCosting, useKeepSettings, useRefreshCosts, VAT, vatInPrice,
   type CargoPrice, type CostingData, type CostingSettings, type CostLine, type LineSettings, type ShareBy, type TaxGroup, type TaxRates, type Withholding,
 } from "@/lib/landedCost";
 import { formatRwfPrice } from "@/lib/money";
@@ -22,6 +22,7 @@ import { CostingPrint, printCosting } from "./CostingPrint";
 
 const n = (x: number) => Math.round(x).toLocaleString("en-US");
 const n2 = (x: number) => x.toLocaleString("en-US", { maximumFractionDigits: 2 });
+const cbm = (x: number) => `${Math.round(x * 1000) / 1000} CBM`;
 const fullName = (l: Pick<CostLine, "name" | "option">) => [l.name, l.option].filter(Boolean).join(", ");
 const SHARES: { key: ShareBy; label: string }[] = [{ key: "volume", label: "Volume" }, { key: "value", label: "Value" }, { key: "taxes", label: "Customs taxes" }];
 const SELECT = "h-10 rounded-md border border-input bg-background px-2 text-sm";
@@ -42,6 +43,7 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
   const pending = useNewProducts(shipment.id);
   const [settings, setSettings] = useState<CostingSettings>(data.settings);
   const [saved, setSaved] = useState<"yes" | "waiting" | "failed">("yes");
+  const [detailed, setDetailed] = useState(false);
   const [approving, setApproving] = useState(false);
 
   // Saves by itself a moment after the last change, and when the page is left.
@@ -83,6 +85,8 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
   // The price asked last is offered, not filled in: it changes with the season.
   const lastPrice = data.earlier.find((e) => e.cargo?.price)?.cargo?.price;
   const cargo = (part: Partial<CargoPrice>) => change({ cargo: { ...settings.cargo, ...part } });
+  const byVolume = c.fees.filter((f) => f.share === "volume");
+  const transport = byVolume.reduce((s, f) => s + Number(f.cost.amount), 0);
   const addGroup = () => change({ groups: [...groups, { id: crypto.randomUUID(), name: `Group ${groups.length + 1}`, duty: null, margin: groups[0]?.margin ?? null }] });
 
   if (!c.lines.length) return <p className={`${CARD} text-sm text-muted-foreground`}>Add the supplier orders to this shipment first. Their products appear here.</p>;
@@ -287,7 +291,8 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
         <ul className="divide-y">
           {c.lines.map((l) => (
             <li key={l.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 text-sm">
-              <span className="min-w-0 flex-1 basis-52"><span className="block font-medium leading-snug">{fullName(l)}</span><span className="text-muted-foreground">{n(l.quantity)} pieces{percent && shipment.cbm && settings.lines?.[l.key]?.percent ? `, ${Math.round(Number(shipment.cbm) * settings.lines[l.key].percent! * 10) / 1000} CBM` : ""}</span></span>
+              <span className="min-w-0 flex-1 basis-52"><span className="block font-medium leading-snug">{fullName(l)}</span><span className="text-muted-foreground">{n(l.quantity)} pieces{l.cbm ? `, ${cbm(l.cbm)}` : ""}</span></span>
+              {transport > 0 && <span className="basis-full tabular-nums sm:basis-32 sm:text-right"><span className="text-muted-foreground sm:block sm:text-xs">Transport </span><b className="font-semibold">{l.transport === null ? "?" : formatRwfPrice(Math.round(l.transport))}</b></span>}
               <span className="flex items-center gap-1.5">
                 {percent
                   ? <DecimalBox key="percent" label={`Volume % ${fullName(l)}`} className="w-20" placeholder="?" value={settings.lines?.[l.key]?.percent ?? null} onChange={(v) => line(l.key, { percent: v })} />
@@ -307,6 +312,21 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
             <Button size="sm" variant="outline" onClick={() => change({ lines: shareTheRest(c.lines, settings.lines ?? {}) })}>Share the rest by pieces</Button>
           )}
         </div>
+        <div className="space-y-2 rounded-lg bg-muted px-3 py-3 text-sm">
+          <h4 className="font-semibold">Transport of each supplier</h4>
+          <table className="w-full tabular-nums [&_td]:py-1.5 [&_td]:align-top [&_th]:pb-1 [&_th]:text-xs [&_th]:font-normal [&_th]:text-muted-foreground [&_:is(td,th)]:pl-3 [&_:is(td,th)]:text-right [&_:is(td,th):first-child]:pl-0 [&_:is(td,th):first-child]:text-left">
+            <thead><tr>{["Supplier", "Pieces", "CBM", "Transport, RWF"].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
+            <tbody>
+              {c.suppliers.map((x) => (
+                <tr key={x.name} className="border-t"><td className="font-medium">{x.name}</td><td>{n(x.pieces)}</td><td>{x.cbm === null ? "?" : Math.round(x.cbm * 1000) / 1000}</td><td>{!transport || x.transport === null ? "?" : n(x.transport)}</td></tr>
+              ))}
+              {c.suppliers.length > 1 && (
+                <tr className="border-t font-semibold"><td>Together</td><td>{n(c.suppliers.reduce((s, x) => s + x.pieces, 0))}</td><td>{c.suppliers.some((x) => x.cbm === null) ? "?" : Math.round(c.suppliers.reduce((s, x) => s + x.cbm!, 0) * 1000) / 1000}</td><td>{transport ? n(transport) : "?"}</td></tr>
+              )}
+            </tbody>
+          </table>
+          <p className="text-muted-foreground">{transport ? `All expenses shared by volume: ${byVolume.map((f) => f.cost.description).join("; ")}.` : "Type the cargo price for 1 CBM above, and the transport appears here."}</p>
+        </div>
       </section>
 
       <section aria-label="Cost and price of each product" className={`${CARD} space-y-3`}>
@@ -315,7 +335,11 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
             <h3 className="font-semibold">Cost and price of each product</h3>
             <p className="text-sm text-muted-foreground">RWF for one piece. Change a margin above, or type your own price.</p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => printCosting(shipment.shipment_number)}><Printer className="mr-1.5 h-4 w-4" /> Print</Button>
+          <div className="flex flex-wrap gap-2">
+            <ChipButton on={!detailed} onClick={() => setDetailed(false)}>Short</ChipButton>
+            <ChipButton on={detailed} onClick={() => setDetailed(true)}>Every tax and fee</ChipButton>
+            <Button variant="outline" size="sm" onClick={() => printCosting(shipment.shipment_number)}><Printer className="mr-1.5 h-4 w-4" /> Print</Button>
+          </div>
         </div>
         {c.problems.length > 0 && <div className="rounded-lg bg-amber-100 px-3 py-2.5 text-sm text-amber-950"><p className="font-medium">These numbers are an estimate until you:</p><ul className="list-disc pl-5">{c.problems.map((p) => <li key={p}>{p}</li>)}</ul></div>}
         <div role="table" aria-label="Costs and prices" className="text-sm tabular-nums">
@@ -351,6 +375,7 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
                   ) : l.price !== l.suggested && <button type="button" className="text-xs font-medium underline underline-offset-4" onClick={() => line(l.key, { price: null })}>Back to the suggested {n(l.suggested)}</button>}
                 </div>
               )}
+              {detailed && <Details line={l} paid={c.taxes.usesPaid} />}
             </div>
           ))}
         </div>
@@ -369,11 +394,50 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
           </Button>
         </div>
       </section>
-      <CostingPrint shipment={shipment} costing={c} />
+      <CostingPrint shipment={shipment} costing={c} detailed={detailed} />
     </div>
   );
 }
 
 function Cell({ label, children }: { label: string; children: ReactNode }) {
   return <span role="cell" className="flex justify-between gap-2 xl:block"><span className="text-muted-foreground xl:sr-only">{label}</span><span>{children}</span></span>;
+}
+
+/** Every tax and fee of one product, and what is left of its price. */
+function Details({ line: l, paid }: { line: CostLine; paid: boolean }) {
+  const vat = vatInPrice(l.price);
+  const before = l.price - vat;
+  const row = (key: string, label: string, amount: number, style = "") => (
+    <tr key={key} className={style}><td>{label}</td><td>{n(amount)}</td><td>{n(amount * l.quantity)}</td></tr>
+  );
+  const named = (x: CostLine["parts"][number]) => row(x.key, x.rate === null || (paid && x.kind !== "fees") ? x.label : `${x.label} ${x.rate}%`, x.amount);
+  const apart = l.parts.filter((x) => x.kind === "apart");
+  const TABLE = "w-full tabular-nums [&_td]:py-1 [&_td]:align-top [&_th]:pb-1 [&_th]:text-xs [&_th]:font-normal [&_th]:text-muted-foreground [&_:is(td,th)]:pl-3 [&_:is(td,th)]:text-right [&_:is(td,th):first-child]:pl-0 [&_:is(td,th):first-child]:text-left";
+  const head = (title: string) => <thead><tr>{[title, "One piece", `All ${n(l.quantity)}`].map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>;
+  const SUM = "border-t font-semibold";
+  return (
+    <div role="cell" aria-label={`Details ${fullName(l)}`} className="col-span-2 grid items-start gap-x-8 gap-y-4 rounded-lg bg-muted px-3 py-3 text-left md:grid-cols-2 xl:col-span-9">
+      <table className={TABLE}>
+        {head("What it costs")}
+        <tbody>
+          {row("goods", "Bought at", l.each.goods)}
+          {l.parts.filter((x) => x.kind !== "apart").map(named)}
+          {row("landed", "Landed cost", l.landed, SUM)}
+        </tbody>
+      </table>
+      <div className="space-y-4">
+        <table className={TABLE}>
+          {head("What is left of the price")}
+          <tbody>
+            {row("price", "New price", l.price)}
+            {row("vat", `VAT ${VAT}% in the price`, -vat)}
+            {row("before", "Price before VAT", before, SUM)}
+            {row("cost", "Landed cost", -l.landed)}
+            {row("keep", `You keep${before > 0 ? `, ${Math.round((l.keep / before) * 1000) / 10}%` : ""}`, l.keep, SUM)}
+          </tbody>
+        </table>
+        {apart.length > 0 && <table className={TABLE}>{head("Also paid, not in the cost")}<tbody>{apart.map(named)}</tbody></table>}
+      </div>
+    </div>
+  );
 }

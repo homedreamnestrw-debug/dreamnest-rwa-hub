@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { averageCost, changedSince, guessShare, landedCosts, paidRate, priceFor, ratesFor, shareTheRest, START_RATES, type Approved, type CostingSettings } from "./landedCost";
+import { averageCost, changedSince, guessShare, landedCosts, paidRate, priceFor, ratesFor, shareTheRest, START_RATES, wholeParts, type Approved, type CostingSettings } from "./landedCost";
 import type { SupplierOrder } from "./purchasing";
 import type { ShipmentCost } from "./shipments";
 
@@ -68,6 +68,32 @@ describe("landed cost", () => {
     expect(run({ lines }, paid).cargo).toBeNull();
     const none = landedCosts({ shipment: { usd_rate: null, cny_rate: 200, cbm: null }, orders: [order([item("sheets", 10, 100)])], costs: [], settings: { groups, cargo }, shop, categories: {} });
     expect(none.problems).toEqual(["Write the CBM of the shipment, for the cargo price", "Write the rate of the dollar, for the cargo price"]);
+  });
+  it("lists every tax and fee of a product, and they add up", () => {
+    const costs = [cost("Cargo freight", "source", 31_111), cost("Clearing agent", "landed", 7_777), cost("Customs taxes", "landed", 99_999)];
+    const settings: CostingSettings = { lines: { sheets: { cbm: 0.1 }, box: { cbm: 0.2 } }, rates: START_RATES, weight: 50 };
+    [{}, { calculated: true }, { withholding: "cost" as const }, { vatInCost: false }].forEach((more) => {
+      const c = run({ ...settings, ...more }, costs);
+      c.lines.forEach((l) => expect(l.each.goods + l.parts.filter((x) => x.kind !== "apart").reduce((s, x) => s + x.amount, 0)).toBe(l.landed));
+    });
+    const [box] = run({ ...settings, calculated: true }, costs).lines;
+    expect(box.parts.map((x) => [x.label, x.rate, x.kind])).toEqual([
+      ["Cargo freight", null, "fees"], ["Clearing agent", null, "fees"], ["Import duty", 25, "duty"], ["Infrastructure levy", 1.5, "duty"], ["African Union levy", 0.2, "duty"],
+      ["Quality inspection", 0.2, "duty"], ["Processing fee", null, "duty"], ["Import VAT", 18, "vat"], ["Withholding tax", 5, "apart"]]);
+    expect(wholeParts(10, [3.4, 3.3, 3.3])).toEqual([4, 3, 3]);
+    expect(wholeParts(9, [3.4, 3.3, 3.3])).toEqual([3, 3, 3]);
+  });
+  it("gives each product and supplier its CBM and transport", () => {
+    const orders = [
+      order([item("sheets", 10, 100), item("box", 6, 50)], { suppliers: { name: "Yongfa" } }), order([item("box", 4, 50)], { id: "o2", suppliers: { name: "Fiskarna" } }),
+      order([item("box", 90, 50)], { id: "o3", status: "cancelled", suppliers: { name: "Gone" } }),
+    ];
+    const costs = [cost("Cargo freight", "source", 30_000), cost("Clearing agent", "landed", 9_000)];
+    const c = run({ lines: { sheets: { cbm: 0.1 }, box: { cbm: 0.2 } } }, costs, orders);
+    expect(c.lines.map((l) => [l.key, l.cbm, l.transport])).toEqual([["box", 2, 20_000], ["sheets", 1, 10_000]]);
+    expect(c.suppliers.map((x) => [x.name, x.pieces, +x.cbm!.toFixed(3), Math.round(x.transport!)])).toEqual([["Yongfa", 16, 2.2, 22_000], ["Fiskarna", 4, 0.8, 8_000]]);
+    expect(run({ by: "percent", lines: { sheets: { percent: 25 }, box: { percent: 75 } } }, costs, orders).lines.map((l) => l.cbm)).toEqual([2.25, 0.75]);
+    expect(run({ lines: { sheets: { cbm: 0.1 } } }, costs, orders).suppliers.map((x) => x.transport)).toEqual([null, null]);
   });
   // Printed bed linen, HS 6302.29.00, from China: the example of the calculator of rwandatrade.rw.
   const bedding = [{ id: "bed", name: "Bedding", duty: 25, margin: 40 }];
