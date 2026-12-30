@@ -1,0 +1,269 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { format } from "date-fns";
+import { Plus, Printer, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ProductThumb } from "@/components/ui/product-thumb";
+import { toast } from "@/hooks/use-toast";
+import {
+  approveCosts, changedSince, groupOf, landedCosts, ROUND_TO, saveCosting, shareTheRest, useCosting, useKeepSettings, useRefreshCosts, VAT,
+  type CostingData, type CostingSettings, type CostLine, type LineSettings, type ShareBy, type TaxGroup,
+} from "@/lib/landedCost";
+import { formatRwfPrice } from "@/lib/money";
+import { isOpen, type SupplierOrder } from "@/lib/purchasing";
+import type { Shipment, ShipmentCost } from "@/lib/shipments";
+import { visibleImages } from "@/lib/utils";
+import { ChipButton } from "../ChipButton";
+import { DecimalBox } from "../DecimalBox";
+import { LoadState } from "../LoadState";
+import { CostingPrint, printCosting } from "./CostingPrint";
+
+const n = (x: number) => Math.round(x).toLocaleString("en-US");
+const fullName = (l: Pick<CostLine, "name" | "option">) => [l.name, l.option].filter(Boolean).join(", ");
+const SHARES: { key: ShareBy; label: string }[] = [{ key: "volume", label: "Volume" }, { key: "value", label: "Value" }, { key: "taxes", label: "Customs taxes" }];
+const SELECT = "h-10 rounded-md border border-input bg-background px-2 text-sm";
+const CARD = "rounded-lg border bg-card p-4";
+
+interface Props { shipment: Shipment; orders: SupplierOrder[]; costs: ShipmentCost[]; onChangeShipment: () => void }
+
+/** What each product of a shipment cost to get here, and its new price. */
+export function Costing(props: Props) {
+  const query = useCosting(props.shipment.id, props.orders.flatMap((o) => o.purchase_order_items.flatMap((i) => i.product_id ?? [])));
+  if (!query.data) return <LoadState loading={query.isLoading} problem={query.problem} retry={() => { void query.refetch(); }} />;
+  return <CostingForm key={props.shipment.id} {...props} data={query.data} reload={query.refetch} />;
+}
+
+function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }: Props & { data: CostingData; reload: () => Promise<unknown> }) {
+  const refresh = useRefreshCosts();
+  const keep = useKeepSettings(shipment.id);
+  const [settings, setSettings] = useState<CostingSettings>(data.settings);
+  const [saved, setSaved] = useState<"yes" | "waiting" | "failed">("yes");
+  const [approving, setApproving] = useState(false);
+
+  // Saves by itself a moment after the last change, and when the page is left.
+  const waiting = useRef<{ value: CostingSettings; timer: number } | null>(null);
+  const flush = useCallback(async (): Promise<string | null> => {
+    const next = waiting.current;
+    if (!next) return null;
+    window.clearTimeout(next.timer);
+    waiting.current = null;
+    // Coming back to this page shows what was typed, also while it is still being saved.
+    keep(next.value);
+    const error = await saveCosting(shipment.id, next.value);
+    if (error) toast({ title: "Your changes were not saved", description: error, variant: "destructive" });
+    // Something typed meanwhile is still waiting for its own turn.
+    if (!waiting.current) setSaved(error ? "failed" : "yes");
+    return error;
+  }, [shipment.id, keep]);
+  useEffect(() => {
+    const leaving = (e: BeforeUnloadEvent) => { if (waiting.current) { void flush(); e.preventDefault(); } };
+    window.addEventListener("beforeunload", leaving);
+    return () => { window.removeEventListener("beforeunload", leaving); void flush(); };
+  }, [flush]);
+  const change = (part: Partial<CostingSettings>) => {
+    const value = { ...settings, ...part };
+    setSettings(value);
+    setSaved("waiting");
+    if (waiting.current) window.clearTimeout(waiting.current.timer);
+    waiting.current = { value, timer: window.setTimeout(() => { void flush(); }, 700) };
+  };
+  const line = (key: string, part: Partial<LineSettings>) => change({ lines: { ...settings.lines, [key]: { ...settings.lines?.[key], ...part } } });
+
+  const c = landedCosts({ shipment, orders, costs, settings, shop: data.shop, categories: data.categories, earlier: data.earlier, approved: data.approved });
+  // The groups that follow from the categories are written down with the first change to one of them.
+  const groups: TaxGroup[] = c.groups.map(({ tax: _, ...g }) => g);
+  const group = (id: string, part: Partial<TaxGroup>) => change({ groups: groups.map((g) => (g.id === id ? { ...g, ...part } : g)) });
+  const addGroup = () => change({ groups: [...groups, { id: crypto.randomUUID(), name: `Group ${groups.length + 1}`, duty: null, margin: groups[0]?.margin ?? null }] });
+
+  if (!c.lines.length) return <p className={`${CARD} text-sm text-muted-foreground`}>Add the supplier orders to this shipment first. Their products appear here.</p>;
+
+  const open = orders.some(isOpen);
+  const review = c.lines.filter((l) => l.review);
+  const approved = data.approved.length > 0;
+  const changed = approved && changedSince(c, data.approved);
+  const percent = c.volume.by === "percent";
+  const stop = c.problems[0] ?? (open ? "Receive the orders first" : review.length ? `Decide ${review.length === 1 ? "1 lower price" : `${review.length} lower prices`}` : null);
+  const approvedOn = approved && format(new Date(data.approved[0].approved_at), "d MMM yyyy");
+
+  const approve = async () => {
+    const moving = c.lines.filter((l) => l.price !== l.priceNow).length;
+    if (!window.confirm(`Give ${c.lines.length} ${c.lines.length === 1 ? "product its" : "products their"} new cost${moving ? `, and change ${moving} ${moving === 1 ? "price" : "prices"} in the shop` : ""}?`)) return;
+    setApproving(true);
+    let error = await flush();
+    if (!error) error = await approveCosts(shipment.id, c.lines);
+    if (error) toast({ title: "Nothing was changed", description: error, variant: "destructive" });
+    else toast({ title: "Costs and prices are approved", description: "The products have them now. Past sales keep the cost they had." });
+    await reload();
+    setApproving(false);
+    if (!error) await refresh();
+  };
+
+  return (
+    <div className="space-y-4">
+      {approved && (
+        <p role="status" className={`rounded-lg px-4 py-3 text-sm ${changed ? "bg-amber-100 text-amber-950" : "bg-emerald-100 text-emerald-950"}`}>
+          {changed ? `Something changed after you approved on ${approvedOn}. Approve again to correct the costs and prices.` : `Approved on ${approvedOn}. The products have these costs and prices.`}
+        </p>
+      )}
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <section aria-label="Tax groups" className={`${CARD} space-y-3`}>
+          <div>
+            <h3 className="font-semibold">Tax groups and margins</h3>
+            <p className="text-sm text-muted-foreground">Tax is the duty and levies together, as declared. Import VAT of {VAT}% is added by itself. Margin is your share of the price before VAT.</p>
+          </div>
+          <ul className="space-y-3">
+            {c.groups.map((g) => {
+              const used = c.lines.some((l) => l.group.id === g.id);
+              return (
+                <li key={g.id} className="grid grid-cols-[1fr_5rem_5rem_1.75rem] items-end gap-2 text-sm">
+                  <label className="min-w-0"><span className="mb-1 block text-xs text-muted-foreground">Group</span><Input aria-label="Name of the group" className="h-11" maxLength={60} value={g.name} onChange={(e) => group(g.id, { name: e.target.value })} /></label>
+                  <label><span className="mb-1 block text-xs text-muted-foreground">Tax %</span><DecimalBox label={`Tax % ${g.name}`} className="w-full px-1" placeholder="?" value={g.duty} onChange={(duty) => group(g.id, { duty: duty !== null && duty > 300 ? 300 : duty })} /></label>
+                  <label><span className="mb-1 block text-xs text-muted-foreground">Margin %</span><DecimalBox label={`Margin % ${g.name}`} className="w-full px-1" placeholder="?" value={g.margin} onChange={(margin) => group(g.id, { margin })} /></label>
+                  {!used ? <button type="button" className="mb-3 text-muted-foreground hover:text-destructive" aria-label={`Remove ${g.name}`} onClick={() => change({ groups: groups.filter((x) => x.id !== g.id) })}><X className="h-4 w-4" /></button> : <span />}
+                </li>
+              );
+            })}
+          </ul>
+          <Button size="sm" variant="outline" onClick={addGroup}><Plus className="mr-1.5 h-4 w-4" /> Add a group</Button>
+          <label className="flex items-start gap-2 border-t pt-3 text-sm">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-primary" checked={settings.vatInCost !== false} onChange={(e) => change({ vatInCost: e.target.checked })} />
+            <span>Import VAT is part of the cost <span className="block text-muted-foreground">Take the tick off if you claim it back from RRA.</span></span>
+          </label>
+        </section>
+
+        <section aria-label="How expenses are shared" className={`${CARD} space-y-3`}>
+          <div>
+            <h3 className="font-semibold">Who carries which expense</h3>
+            <p className="text-sm text-muted-foreground">By volume, bulky goods carry more. By value, expensive goods carry more.</p>
+          </div>
+          {c.fees.length ? (
+            <ul className="divide-y text-sm">
+              {c.fees.map(({ cost, share }) => (
+                <li key={cost.id} className="flex items-center gap-3 py-2">
+                  <span className="min-w-0 flex-1"><span className="block font-medium leading-snug">{cost.description}</span><span className="tabular-nums text-muted-foreground">{formatRwfPrice(cost.amount)}</span></span>
+                  <select className={SELECT} aria-label={`Share ${cost.description}`} value={share} onChange={(e) => change({ fees: { ...settings.fees, [cost.id]: e.target.value as ShareBy } })}>
+                    {SHARES.filter((s) => s.key !== "taxes" || cost.shipment_part === "landed").map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                  </select>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="text-sm text-muted-foreground">No expenses yet. Add the cargo, clearing and transport under Follow.</p>}
+          {c.taxes.paid > 0 && (
+            <div className="space-y-2 rounded-lg bg-muted px-3 py-2.5 text-sm">
+              <p>Customs taxes: calculated {formatRwfPrice(c.taxes.calculated)}, paid {formatRwfPrice(c.taxes.paid)}.</p>
+              <div className="flex flex-wrap gap-2">
+                <ChipButton on={c.taxes.usesPaid} onClick={() => change({ calculated: false })}>Use what was paid</ChipButton>
+                <ChipButton on={!c.taxes.usesPaid} onClick={() => change({ calculated: true })}>Use the calculation</ChipButton>
+              </div>
+            </div>
+          )}
+          <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 border-t pt-3 text-sm tabular-nums [&>dd]:text-right">
+            <dt>Goods, as paid</dt><dd>{n(c.totals.goods)}</dd>
+            <dt>Transport and fees</dt><dd>{n(c.totals.fees)}</dd>
+            <dt>Duty and levies</dt><dd>{n(c.totals.duty)}</dd>
+            <dt>Import VAT{settings.vatInCost === false && ", claimed back"}</dt><dd>{n(c.totals.vat)}</dd>
+            <dt className="font-semibold">Whole shipment</dt><dd className="font-semibold">{formatRwfPrice(c.totals.all)}</dd>
+          </dl>
+        </section>
+      </div>
+
+      <section aria-label="Volume and group of each product" className={`${CARD} space-y-3`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="font-semibold">Volume and group of each product</h3>
+          <div className="flex flex-wrap gap-2">
+            <ChipButton on={!percent} onClick={() => change({ by: "cbm" })}>I know the CBM of each</ChipButton>
+            <ChipButton on={percent} onClick={() => change({ by: "percent" })}>Only the whole shipment</ChipButton>
+          </div>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {percent ? <>Give each product its part of the {shipment.cbm ? `${Number(shipment.cbm)} CBM` : "whole volume"}, in %. </> : "Write the CBM of one piece. "}
+          {percent && !shipment.cbm && <button type="button" className="font-medium text-foreground underline underline-offset-4" onClick={onChangeShipment}>Write the CBM of the shipment</button>}
+        </p>
+        <ul className="divide-y">
+          {c.lines.map((l) => (
+            <li key={l.key} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 text-sm">
+              <span className="min-w-0 flex-1 basis-52"><span className="block font-medium leading-snug">{fullName(l)}</span><span className="text-muted-foreground">{n(l.quantity)} pieces{percent && shipment.cbm && settings.lines?.[l.key]?.percent ? `, ${Math.round(Number(shipment.cbm) * settings.lines[l.key].percent! * 10) / 1000} CBM` : ""}</span></span>
+              <span className="flex items-center gap-1.5">
+                {percent
+                  ? <DecimalBox key="percent" label={`Volume % ${fullName(l)}`} className="w-20" placeholder="?" value={settings.lines?.[l.key]?.percent ?? null} onChange={(v) => line(l.key, { percent: v })} />
+                  : <DecimalBox key="cbm" label={`CBM ${fullName(l)}`} className="w-24" placeholder="?" value={settings.lines?.[l.key]?.cbm ?? null} onChange={(v) => line(l.key, { cbm: v })} />}
+                <span className="text-muted-foreground">{percent ? "%" : "CBM"}</span>
+              </span>
+              <select className={`${SELECT} min-w-0 flex-1 basis-32 sm:flex-none`} aria-label={`Group ${fullName(l)}`} value={groupOf({ ...settings, groups }, l.key, data.shop)}
+                onChange={(e) => change({ groups, lines: { ...settings.lines, [l.key]: { ...settings.lines?.[l.key], group: e.target.value } } })}>
+                {c.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+              </select>
+            </li>
+          ))}
+        </ul>
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="tabular-nums">Together {Math.round(c.volume.sum * 1000) / 1000}{percent ? "%" : ` CBM${shipment.cbm ? ` of ${Number(shipment.cbm)}` : ""}`}</span>
+          {percent && c.volume.sum < 99.95 && c.lines.some((l) => settings.lines?.[l.key]?.percent == null) && (
+            <Button size="sm" variant="outline" onClick={() => change({ lines: shareTheRest(c.lines, settings.lines ?? {}) })}>Share the rest by pieces</Button>
+          )}
+        </div>
+      </section>
+
+      <section aria-label="Cost and price of each product" className={`${CARD} space-y-3`}>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="font-semibold">Cost and price of each product</h3>
+            <p className="text-sm text-muted-foreground">RWF for one piece. Change a margin above, or type your own price.</p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => printCosting(shipment.shipment_number)}><Printer className="mr-1.5 h-4 w-4" /> Print</Button>
+        </div>
+        {c.problems.length > 0 && <div className="rounded-lg bg-amber-100 px-3 py-2.5 text-sm text-amber-950"><p className="font-medium">These numbers are an estimate until you:</p><ul className="list-disc pl-5">{c.problems.map((p) => <li key={p}>{p}</li>)}</ul></div>}
+        <div role="table" aria-label="Costs and prices" className="text-sm tabular-nums">
+          <div role="row" className="hidden grid-cols-[minmax(0,1fr)_repeat(6,4.6rem)_8.5rem_4.6rem] gap-2 pb-2 text-right text-xs text-muted-foreground xl:grid">
+            {["Product", "Bought at", "Fees", "Duty", "Import VAT", "Landed cost", "Price now", "New price", "You keep"].map((h) => <span role="columnheader" key={h} className="first:text-left">{h}</span>)}
+          </div>
+          {c.lines.map((l) => (
+            <div role="row" key={l.key} className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t py-3 xl:grid-cols-[minmax(0,1fr)_repeat(6,4.6rem)_8.5rem_4.6rem] xl:items-center xl:gap-2 xl:text-right">
+              <span role="cell" className="col-span-2 flex items-center gap-3 text-left xl:col-span-1">
+                <ProductThumb src={visibleImages(l)[0]} alt={l.name} />
+                <span className="min-w-0"><span className="block font-medium leading-snug">{l.name}</span><span className="block text-xs text-muted-foreground">{[l.option, `${n(l.quantity)} pieces`].filter(Boolean).join(", ")}</span></span>
+              </span>
+              <Cell label="Bought at">{n(l.each.goods)}</Cell>
+              <Cell label="Fees">{n(l.each.fees)}</Cell>
+              <Cell label="Duty">{n(l.each.duty)}</Cell>
+              <Cell label="Import VAT">{n(l.each.vat)}</Cell>
+              <Cell label="Landed cost"><b>{n(l.landed)}</b></Cell>
+              <Cell label="Price now">{l.priceNow ? n(l.priceNow) : "None"}</Cell>
+              <span role="cell" className="col-span-2 flex items-center justify-between gap-2 xl:col-span-1 xl:justify-end">
+                <span className="text-muted-foreground xl:sr-only">New price</span>
+                <DecimalBox label={`New price ${fullName(l)}`} className={`w-32 ${l.review ? "border-amber-600" : ""}`} value={l.price} onChange={(price) => line(l.key, { price: price ? Math.round(price) : null })} />
+              </span>
+              <Cell label="You keep"><span className={l.keep < 0 ? "font-semibold text-destructive" : ""}>{n(l.keep)}</span></Cell>
+              {(l.review || l.price !== l.suggested || (l.oldPieces > 0 && l.oldCost > 0)) && (
+                <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 xl:col-span-9">
+                  {l.oldPieces > 0 && l.oldCost > 0 && <span className="mr-auto text-xs text-muted-foreground">New average cost {n(l.average)}, with the {n(l.oldPieces)} you had at {n(l.oldCost)}</span>}
+                  {l.review ? (
+                    <>
+                      <span className="rounded-md bg-amber-100 px-2 py-1 text-xs font-medium text-amber-950">Lower than now, review</span>
+                      <Button size="sm" variant="outline" onClick={() => line(l.key, { price: l.priceNow })}>Keep {n(l.priceNow)}</Button>
+                      <Button size="sm" variant="outline" onClick={() => line(l.key, { price: l.suggested })}>Use {n(l.suggested)}</Button>
+                    </>
+                  ) : l.price !== l.suggested && <button type="button" className="text-xs font-medium underline underline-offset-4" onClick={() => line(l.key, { price: null })}>Back to the suggested {n(l.suggested)}</button>}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">Suggested prices include {VAT}% VAT and go up to the next {ROUND_TO}. "You keep" is what is left after VAT and the landed cost.</p>
+        {c.notes.map((x) => <p key={x} className="rounded-lg bg-muted px-3 py-2.5 text-sm">{x}</p>)}
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <span aria-live="polite" className="text-sm text-muted-foreground">{saved === "yes" ? "" : saved === "waiting" ? "Saving..." : <button type="button" className="text-destructive underline" onClick={() => change({})}>Not saved, try again</button>}</span>
+          <Button className="h-11 w-full sm:w-auto" disabled={approving || !!stop || (approved && !changed)} onClick={approve}>
+            {approving ? "Approving..." : approved && !changed ? "Approved" : stop ?? (approved ? "Approve again" : "Approve costs and prices")}
+          </Button>
+        </div>
+      </section>
+      <CostingPrint shipment={shipment} costing={c} />
+    </div>
+  );
+}
+
+function Cell({ label, children }: { label: string; children: ReactNode }) {
+  return <span role="cell" className="flex justify-between gap-2 xl:block"><span className="text-muted-foreground xl:sr-only">{label}</span><span>{children}</span></span>;
+}

@@ -121,6 +121,12 @@ describe("sales", () => {
     expect(s).toMatchObject({ productCosts: 110_000, missingCosts: 1, grossProfit: 190_000, expenses: 15_000, stockPayments: 800_000, netProfit: 175_000, itemCount: 3 });
   });
 
+  it("keeps the cost a sale had when the cost price changes later", () => {
+    const item = { order_id: "o", product_id: "set", variant_id: null, quantity: 2, total: 100_000 };
+    const s = summary({ orders: [order("o", { total: 200_000 })], items: [{ ...item, unit_cost: 30_000 }, { ...item, unit_cost: null }] }, null, () => 45_000);
+    expect(s.productCosts).toBe(150_000);
+  });
+
   it("filters by branch", () => {
     const d = {
       orders: [order("a"), order("b", { location_id: "second", total: 40_000 })],

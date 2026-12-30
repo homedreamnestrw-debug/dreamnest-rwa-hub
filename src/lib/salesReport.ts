@@ -23,7 +23,11 @@ export interface SaleOrder {
   tax_amount: number;
   location_id: string | null;
 }
-export interface SaleItem { order_id: string; product_id: string | null; variant_id: string | null; quantity: number; total: number }
+export interface SaleItem {
+  order_id: string; product_id: string | null; variant_id: string | null; quantity: number; total: number;
+  /** What a piece cost when it was sold. Kept once a shipment changes the cost price; empty means the cost price of today. */
+  unit_cost?: number | null;
+}
 export interface OrderPayment { order_id: string; amount: number; payment_method: string; created_at: string }
 export interface VoucherUse { order_id: string; amount_used: number }
 export interface EGiftCard { amount: number; payment_method: string; created_at: string; payment_approved_at: string | null; /** The branch that sold it at the POS. */ sold_location_id?: string | null }
@@ -176,7 +180,7 @@ export function summarizeSales(data: SalesData, period: Period, costOf: CostLook
 
   const missing = new Set<string>();
   const productCosts = sum(items, (i) => {
-    const cost = costOf(i);
+    const cost = i.unit_cost ?? costOf(i);
     if (cost === null) missing.add(i.variant_id ?? i.product_id ?? "deleted product");
     return (cost ?? 0) * i.quantity;
   });

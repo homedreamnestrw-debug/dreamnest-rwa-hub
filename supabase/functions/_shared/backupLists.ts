@@ -13,6 +13,7 @@ export const BACKUP_GROUPS: { id: string; label: string; lists: BackupList[] }[]
   { id: 'sales', label: 'Orders and payments', lists: [
     { table: 'orders', title: 'Orders' },
     { table: 'order_items', title: 'Order items' },
+    { table: 'order_item_costs', title: 'Cost of sold items', key: 'order_item_id' },
     { table: 'order_events', title: 'Order history' },
     { table: 'order_returns', title: 'Returns' },
     { table: 'order_return_items', title: 'Returned items' },
@@ -64,6 +65,8 @@ export const BACKUP_GROUPS: { id: string; label: string; lists: BackupList[] }[]
     { table: 'shipments', title: 'Shipments' },
     { table: 'shipment_steps', title: 'Shipment statuses' },
     { table: 'shipment_files', title: 'Shipment papers' },
+    { table: 'shipment_costing', title: 'Shipment cost settings', key: 'shipment_id' },
+    { table: 'shipment_costs', title: 'Landed costs', key: 'shipment_id,item_id' },
   ] },
   { id: 'money', label: 'Expenses and goals', lists: [
     { table: 'expenses', title: 'Expenses' },

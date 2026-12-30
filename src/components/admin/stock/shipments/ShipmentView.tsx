@@ -15,7 +15,9 @@ import {
 import { cn } from "@/lib/utils";
 import { LoadState } from "../LoadState";
 import { OrderDialog } from "../OrderDialog";
+import { ChipButton } from "../ChipButton";
 import { CostDialog } from "./CostDialog";
+import { Costing } from "./Costing";
 import { ShipmentFiles } from "./ShipmentFiles";
 import { ShipmentForm } from "./ShipmentForm";
 import { StepDialog } from "./StepDialog";
@@ -34,6 +36,7 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
   const [changing, setChanging] = useState(false);
   const [order, setOrder] = useState<{ id: string; receive?: boolean } | null>(null);
   const [money, setMoney] = useState<{ cost: ShipmentCost | null; part: ShipmentPart } | null>(null);
+  const [pricing, setPricing] = useState(false);
   const [payees, setPayees] = useState<string[]>([]);
   useEffect(() => { if (isAdmin) loadPayees().then(setPayees).catch(() => undefined); }, [isAdmin]);
 
@@ -98,7 +101,17 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
         </ol>
       </section>
 
-      <div className="grid items-start gap-4 lg:grid-cols-[1.35fr_1fr]">
+      {isAdmin && (
+        <div role="group" aria-label="What to see" className="flex gap-2">
+          <ChipButton on={!pricing} onClick={() => setPricing(false)}>Follow</ChipButton>
+          <ChipButton on={pricing} onClick={() => setPricing(true)}>Cost and price</ChipButton>
+        </div>
+      )}
+      {pricing && (costs.data
+        ? <Costing shipment={shipment} orders={orders} costs={costs.data} onChangeShipment={() => setChanging(true)} />
+        : <LoadState loading={costs.isLoading} problem="The payments could not be loaded." retry={() => { void costs.refetch(); }} />)}
+
+      {!pricing && <div className="grid items-start gap-4 lg:grid-cols-[1.35fr_1fr]">
         <div className="space-y-4">
           <section aria-label="Supplier orders" className="rounded-lg border bg-card p-4">
             <h3 className="mb-1 font-semibold">Supplier orders</h3>
@@ -185,7 +198,7 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
             <Button variant="ghost" size="sm" className="text-destructive" onClick={remove}>Delete this shipment</Button>
           )}
         </div>
-      </div>
+      </div>}
 
       {step && <StepDialog shipment={shipment} step={step} onClose={() => setStep(null)} />}
       {changing && <ShipmentForm shipment={shipment} shipments={data!} orders={purchasing.data.orders} onClose={() => setChanging(false)} />}
