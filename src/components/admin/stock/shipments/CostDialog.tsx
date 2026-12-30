@@ -15,13 +15,13 @@ import { ChipButton } from "../ChipButton";
 import { DecimalBox } from "../DecimalBox";
 
 /** A payment to the supplier or an expense of the shipment. */
-export function CostDialog({ shipment, cost, part: startPart, payees, onClose }: {
-  shipment: Shipment; cost: ShipmentCost | null; part: ShipmentPart; payees: string[]; onClose: () => void;
+export function CostDialog({ shipment, cost, part: startPart, what: startWhat, payees, onClose }: {
+  shipment: Shipment; cost: ShipmentCost | null; part: ShipmentPart; /** Filled in for a new one. */ what?: string; payees: string[]; onClose: () => void;
 }) {
   const refresh = useRefreshShipments();
   const today = kigaliToday();
   const [part, setPart] = useState<ShipmentPart>(cost?.shipment_part ?? startPart);
-  const [what, setWhat] = useState(cost?.description ?? "");
+  const [what, setWhat] = useState(cost?.description ?? startWhat ?? "");
   const [currency, setCurrency] = useState<Currency>(cost?.currency ?? (startPart === "landed" ? "RWF" : startPart === "supplier" ? "CNY" : "USD"));
   const [foreignAmount, setForeignAmount] = useState<number | null>(cost?.foreign_amount ?? null);
   const [rwf, setRwf] = useState<number | null>(cost && (cost.currency === "RWF" || cost.own_rate) ? cost.amount : null);

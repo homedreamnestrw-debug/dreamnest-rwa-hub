@@ -39,7 +39,7 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
   const [step, setStep] = useState<StepKey | null>(null);
   const [changing, setChanging] = useState(false);
   const [order, setOrder] = useState<{ id: string; receive?: boolean } | null>(null);
-  const [money, setMoney] = useState<{ cost: ShipmentCost | null; part: ShipmentPart } | null>(null);
+  const [money, setMoney] = useState<{ cost: ShipmentCost | null; part: ShipmentPart; what?: string } | null>(null);
   const [pricing, setPricing] = useState(false);
   const [adding, setAdding] = useState<"list" | "hand" | null>(null);
   const cache = useQueryClient();
@@ -119,7 +119,7 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
         </div>
       )}
       {pricing && (costs.data
-        ? <Costing shipment={shipment} orders={orders} costs={costs.data} onChangeShipment={() => setChanging(true)} />
+        ? <Costing shipment={shipment} orders={orders} costs={costs.data} onChangeShipment={() => setChanging(true)} onRecord={(part, what) => setMoney({ cost: null, part, what })} />
         : <LoadState loading={costs.isLoading} problem="The payments could not be loaded." retry={() => { void costs.refetch(); }} />)}
 
       {!pricing && <div className="grid items-start gap-4 lg:grid-cols-[1.35fr_1fr]">
@@ -221,7 +221,7 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
 
       {step && <StepDialog shipment={shipment} step={step} onClose={() => setStep(null)} />}
       {changing && <ShipmentForm shipment={shipment} shipments={data!} orders={purchasing.data.orders} onClose={() => setChanging(false)} />}
-      {money && <CostDialog shipment={shipment} cost={money.cost} part={money.part} payees={payees} onClose={() => setMoney(null)} />}
+      {money && <CostDialog shipment={shipment} cost={money.cost} part={money.part} what={money.what} payees={payees} onClose={() => setMoney(null)} />}
       {opened && <OrderDialog key={opened.id} order={opened} startReceiving={order?.receive} data={purchasing.data} refresh={allRefresh} onClose={() => setOrder(null)} />}
     </div>
   );
