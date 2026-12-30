@@ -14,7 +14,9 @@ export interface ReadLine {
   code: string | null; supplierName: string | null; name: string | null; size: string | null; color: string | null;
   quantity: number | null; price: number | null;
   /** Of one piece. */
-  cbm: number | null; category: string | null;
+  cbm: number | null;
+  /** Of all pieces, when their number is not known yet: a cargo receipt only counts packages. */
+  cbmTotal: number | null; category: string | null;
 }
 export interface ReadList { currency: Currency | null; lines: ReadLine[] }
 
@@ -22,6 +24,8 @@ export interface Photo { id: string; file: File; preview: string; /** Address af
 /** A line on the screen, before it is saved. */
 export interface ListLine {
   id: string; code: string; supplierName: string; name: string; size: string; color: string; quantity: number | null; price: number | null; cbm: number | null;
+  /** Of the whole line: gives the CBM of one once the pieces are typed. */
+  cbmTotal: number | null;
   category: string;
   /** Product or option the shop has already, by stock line. Null is a new product. */
   match: string | null;
@@ -41,6 +45,13 @@ const count = (v: unknown) => { const n = number(v, 100_000); return n !== null 
 /** Six decimals are a cubic centimetre. */
 const volume = (n: number | null) => (n !== null && n > 0 && n <= 20 ? Math.round(n * 1e6) / 1e6 || null : null);
 
+/** Volume of the whole line. */
+function totalVolume(raw: Record<string, unknown>): number | null {
+  const cartons = count(raw.cartons), carton = number(raw.cbm_carton, 100);
+  return number(raw.cbm_total, 1000) ?? (cartons && carton ? cartons * carton : null);
+}
+export const shareVolume = (total: number | null, quantity: number | null) => (total && quantity ? volume(total / quantity) : null);
+
 /** Volume of one piece, from what a packing list gives: of the piece, the carton or the whole line. */
 export function pieceVolume(raw: Record<string, unknown>, quantity: number | null): number | null {
   const one = number(raw.cbm_piece, 20);
@@ -50,8 +61,7 @@ export function pieceVolume(raw: Record<string, unknown>, quantity: number | nul
   const sides = Array.isArray(raw.carton_size_cm) ? raw.carton_size_cm.map((x) => number(x, 1000)) : [];
   const carton = number(raw.cbm_carton, 100) ?? (sides.length === 3 && sides.every(Boolean) ? sides.reduce<number>((a, b) => a * b!, 1) / 1e6 : null);
   if (carton && inCarton) return volume(carton / inCarton);
-  const all = number(raw.cbm_total, 1000);
-  return all && quantity ? volume(all / quantity) : null;
+  return shareVolume(totalVolume(raw), quantity);
 }
 
 /** Keeps only what can be right in the answer of the AI. The person checks the rest. */
@@ -64,10 +74,10 @@ export function checkList(raw: unknown): ReadList {
     lines: items.flatMap((x): ReadLine[] => {
       if (!x || typeof x !== "object") return [];
       const i = x as Record<string, unknown>;
-      const quantity = count(i.quantity);
+      const quantity = count(i.quantity), cbm = pieceVolume(i, quantity);
       const line = {
         row: count(i.row), code: text(i.code, 80), supplierName: text(i.supplier_name), name: text(i.name), size: text(i.size, 60), color: text(i.color, 60),
-        quantity, price: number(i.unit_price, 1e8), cbm: pieceVolume(i, quantity), category: text(i.category, 80),
+        quantity, price: number(i.unit_price, 1e8), cbm, cbmTotal: cbm ? null : totalVolume(i), category: text(i.category, 80),
       };
       return line.name || line.supplierName || line.code ? [line] : [];
     }),
@@ -85,6 +95,7 @@ export const COLUMNS = [
   { key: "quantity", title: "Pieces", like: /^(pieces|quantity|qty|pcs|数量|总数量|件数)( ?\(.*\))?$/i },
   { key: "price", title: "Price of one", like: /^(price( of one)?|unit price|单价|价格)( ?[(（].*[)）])?$/i },
   { key: "cbm", title: "CBM of one", like: /^(cbm of one( piece)?|单件体积)$/i },
+  { key: "cbmTotal", title: "CBM in total", like: /^(cbm in total|total cbm|总体积|总方数)$/i },
 ] as const;
 type Column = (typeof COLUMNS)[number]["key"];
 
@@ -96,12 +107,13 @@ export function readTable(cells: string[][]): ReadList | null {
   const head = cells[at].join(" ");
   const lines = cells.slice(at + 1).flatMap((row, i): ReadLine[] => {
     const cell = (k: Column) => (col[k] === undefined ? null : text(row[col[k]!]));
+    const quantity = count(cell("quantity")), cbm = volume(number(cell("cbm"), 20)), total = number(cell("cbmTotal"), 1000);
     const line = {
       row: at + i + 2, name: cell("name"), supplierName: cell("supplierName"), code: cell("code"), size: cell("size"), color: cell("color"), category: cell("category"),
-      quantity: count(cell("quantity")), price: number(cell("price"), 1e8), cbm: volume(number(cell("cbm"), 20)),
+      quantity, price: number(cell("price"), 1e8), cbm: cbm ?? shareVolume(total, quantity), cbmTotal: cbm || quantity ? null : total,
     };
     const name = line.name ?? line.supplierName;
-    return name && !/^(sub)?total|^(合计|总计|小计)/i.test(name) && (line.quantity || line.price || line.code) ? [line] : [];
+    return name && !/^(sub)?total|^(合计|总计|小计)/i.test(name) && (line.quantity || line.price || line.code || isOurList([cells[at]])) ? [line] : [];
   });
   return lines.length ? { currency: /rmb|cny|¥|￥|元/i.test(head) ? "CNY" : /usd|\$/i.test(head) ? "USD" : null, lines: lines.slice(0, 300) } : null;
 }
@@ -113,8 +125,8 @@ function findColumns(row: string[]): Partial<Record<Column, number>> {
   });
   return out;
 }
-/** Our own empty list: nothing in it needs the AI. */
-export const isOurList = (cells: string[][]) => cells.slice(0, 20).some((row) => COLUMNS.every((c) => row.some((x) => x.trim() === c.title)));
+/** Our own empty list: nothing in it needs the AI. The first lists had no total CBM. */
+export const isOurList = (cells: string[][]) => cells.slice(0, 20).some((row) => COLUMNS.every((c) => c.key === "cbmTotal" || row.some((x) => x.trim() === c.title)));
 
 /** "12|品名|数量": the AI gives the numbers back, so pictures find their line. */
 export const tableText = (cells: string[][]) => cells.map((row, i) => (row.some((c) => c.trim()) ? `${i + 1}|${row.map((c) => c.replace(/\s+/g, " ").trim()).join("|").replace(/\|+$/, "")}` : "")).filter(Boolean).join("\n");
@@ -183,7 +195,7 @@ export function findProduct(l: Pick<ListLine, "code" | "supplierName" | "name" |
 export function toListLine(r: ReadLine, stock: StockLine[], orders: SupplierOrder[], categories: { id: string; name: string }[], photos: Photo[] = []): ListLine {
   const line = {
     code: r.code ?? "", supplierName: r.supplierName ?? "", name: r.name ?? "", size: r.size ?? "", color: r.color ?? "",
-    quantity: r.quantity, price: r.price, cbm: r.cbm,
+    quantity: r.quantity, price: r.price, cbm: r.cbm, cbmTotal: r.cbmTotal,
   };
   return {
     ...line, id: crypto.randomUUID(), photos, ...findProduct(line, stock, orders),
