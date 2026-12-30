@@ -9,7 +9,7 @@ const stockLine = (id: string, name: string, option: string | null = null, sku: 
 const stock = [stockLine("t", "Tencel Sheet Set", "Queen / Beige"), stockLine("t", "Tencel Sheet Set", "King / Beige"), stockLine("b", "Bath Towel", null, "DN-BAT-001")];
 const order = (product_id: string, supplier_name: string) => ({ purchase_order_items: [{ product_id, variant_id: null, supplier_name }] }) as unknown as SupplierOrder;
 const line = (part: Partial<ListLine> = {}): ListLine =>
-  ({ id: Math.random().toString(), code: "", supplierName: "", name: "Cloud Quilt", size: "", color: "", quantity: 2, price: 10, cbm: null, category: "c", match: null, maybe: null, photos: [], ...part });
+  ({ id: Math.random().toString(), code: "", supplierName: "", name: "Cloud Quilt", size: "", color: "", quantity: 2, price: 10, cbm: null, cbmTotal: null, category: "c", match: null, maybe: null, photos: [], ...part });
 
 describe("what the AI read", () => {
   it("keeps only what can be right", () => {
@@ -23,6 +23,8 @@ describe("what the AI read", () => {
     expect(checkList(null)).toEqual({ currency: null, lines: [] });
     expect(checkList({ currency: "EUR", items: "no" })).toEqual({ currency: null, lines: [] });
   });
+  it("keeps the volume of a cargo receipt until the pieces are known", () =>
+    expect(checkList({ items: [{ name: "Pillow", quantity: null, cartons: 1, cbm_total: 0.95 }] }).lines[0]).toMatchObject({ quantity: null, cbm: null, cbmTotal: 0.95 }));
   it("works out the volume of one piece", () => {
     expect(pieceVolume({ cbm_carton: 0.12, pieces_per_carton: 6 }, 60)).toBe(0.02);
     expect(pieceVolume({ carton_size_cm: [60, 40, 50], pieces_per_carton: 10 }, 60)).toBe(0.012);
@@ -37,12 +39,18 @@ describe("a sheet", () => {
   it("is read by its column names, English or Chinese", () => {
     const list = readTable([["Shanghai Textile"], ["货号", "品名", "规格", "数量", "单价(元)"], ["A1", "云朵被", "200*230", "40", "85"], ["", "", "", "", ""], ["", "合计", "", "40", "3400"]])!;
     expect(list.currency).toBe("CNY");
-    expect(list.lines).toEqual([{ row: 3, code: "A1", supplierName: "云朵被", name: null, size: "200*230", color: null, category: null, quantity: 40, price: 85, cbm: null }]);
+    expect(list.lines).toEqual([{ row: 3, code: "A1", supplierName: "云朵被", name: null, size: "200*230", color: null, category: null, quantity: 40, price: 85, cbm: null, cbmTotal: null }]);
     expect(readTable([["Hello"], ["a", "b"]])).toBeNull();
   });
   it("knows our own list", () => {
     expect(isOurList([COLUMNS.map((c) => c.title)])).toBe(true);
     expect(isOurList([["品名", "数量"]])).toBe(false);
+  });
+  it("keeps every named line of our own list, and shares the total volume", () => {
+    const row = (part: Record<string, string>) => COLUMNS.map((c) => part[c.key] ?? "");
+    const list = readTable([COLUMNS.map((c) => c.title), row({ name: "Duvet", cbmTotal: "0.95" }), row({ name: "Pillow", quantity: "50", cbmTotal: "0.95" })])!;
+    expect(list.lines.map((l) => [l.name, l.cbm, l.cbmTotal])).toEqual([["Duvet", null, 0.95], ["Pillow", 0.019, null]]);
+    expect(isOurList([COLUMNS.map((c) => c.title).slice(0, -1)])).toBe(true);
   });
   it("keeps the row numbers in the text for the AI", () => expect(tableText([["a", ""], ["", ""], ["b", "2"]])).toBe("1|a\n3|b|2"));
   it("reads CSV", () => expect(csvCells('a;"b;""c"""\r\n1;2')).toEqual([["a", 'b;"c"'], ["1", "2"]]));
@@ -67,7 +75,7 @@ describe("products the shop has", () => {
 });
 
 it("fills a line with the category the AI chose", () => {
-  const read = { row: 1, code: null, supplierName: "台灯", name: "Table Lamp", size: null, color: null, quantity: 1, price: 2, cbm: null, category: "home decor" };
+  const read = { row: 1, code: null, supplierName: "台灯", name: "Table Lamp", size: null, color: null, quantity: 1, price: 2, cbm: null, cbmTotal: null, category: "home decor" };
   expect(toListLine(read, stock, [], [{ id: "h", name: "Home Decor" }])).toMatchObject({ name: "Table Lamp", category: "h", match: null, size: "" });
 });
 it("keeps the code with the invoice name once", () => {

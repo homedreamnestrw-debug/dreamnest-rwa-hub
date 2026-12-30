@@ -10,7 +10,7 @@ import type { Purchasing } from "@/lib/purchasing";
 import { addFile, CURRENCIES, currencyName, formatMoney, formatRate, lastRate, MAX_FILE, rateOf, type Currency, type Shipment } from "@/lib/shipments";
 import { buildStockGroups, filterGroups, type StockLine } from "@/lib/stock";
 import {
-  askReader, isOurList, lineForPhoto, lineProblems, optionName, readTable, saveList, tableText, toListLine, uploadPhotos, type ListLine, type Photo, type ReadList,
+  askReader, isOurList, lineForPhoto, lineProblems, optionName, readTable, saveList, shareVolume, tableText, toListLine, uploadPhotos, type ListLine, type Photo, type ReadList,
 } from "@/lib/supplierList";
 import { emptyList, pdfPages, photoPage, readSheet, type Sheet } from "@/lib/supplierListFiles";
 import { visibleImages } from "@/lib/utils";
@@ -33,6 +33,8 @@ export function UploadList({ shipment, shipments, data, categories, onBack, onSa
   const [supplier, setSupplier] = useState(inShipment?.supplier_id ?? "");
   const [currency, setCurrency] = useState<Currency>("CNY");
   const chosenCurrency = useRef(false);
+  /** What the lists on the screen say. One order has one currency. */
+  const readCurrency = useRef<Currency | null>(null);
   const [typedRate, setTypedRate] = useState<number | null | undefined>();
   const [pasted, setPasted] = useState("");
   const [lines, setLines] = useState<ListLine[]>([]);
@@ -62,7 +64,11 @@ export function UploadList({ shipment, shipments, data, categories, onBack, onSa
   const names = categories.map((c) => c.name);
 
   const take = (list: ReadList, sheet?: Sheet) => {
-    if (list.currency && !chosenCurrency.current) setCurrency(list.currency);
+    if (list.lines.length && list.currency) {
+      if (readCurrency.current && readCurrency.current !== list.currency) throw new Error(`Its prices are in ${currencyName(list.currency)} and the products here are in ${currencyName(readCurrency.current)}. Add these first, then upload it as its own order.`);
+      readCurrency.current = list.currency;
+      if (!chosenCurrency.current) setCurrency(list.currency);
+    }
     setLines((old) => [...old, ...list.lines.map((r) =>
       toListLine(r, stockLines, data.orders, categories, sheet?.pictures.filter((p) => r.row !== null && p.row === r.row).map((p) => toPhoto(p.file))))]);
     return list.lines.length;
@@ -80,15 +86,15 @@ export function UploadList({ shipment, shipments, data, categories, onBack, onSa
       }
       const words = tableText(sheet.cells);
       if (words.length > MAX_TEXT && !table) throw new Error("This list is too long to read at once. Split it in two files.");
+      let read: ReadList | null = null;
       try {
         if (words.length > MAX_TEXT) throw new Error("Too long");
-        const read = await askReader({ text: words }, names);
-        if (read.lines.length || !table) return take(read, sheet);
+        read = await askReader({ text: words }, names);
       } catch (e) {
         // The columns say enough to go on without the reader. Names stay as the supplier wrote them.
         if (!table) throw e;
       }
-      return take(table, sheet);
+      return take(read?.lines.length || !table ? read! : table, sheet);
     }
     if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
       const pdf = await pdfPages(file).catch(() => { throw new Error("This PDF could not be opened."); });
@@ -251,11 +257,11 @@ export function UploadList({ shipment, shipments, data, categories, onBack, onSa
             {lines.filter((l) => !onlyWrong || problems.get(l.id)!.length).map((l) => (
               <LineCard key={l.id} line={l} stock={stockLines} groups={stock} categories={categories} currency={currency} problems={problems.get(l.id)!} busy={!!busy}
                 onChange={(part) => change(l.id, part)} onPhotos={(files) => addPhotos(l.id, files.map(toPhoto))}
-                onRemove={() => { l.photos.forEach((p) => URL.revokeObjectURL(p.preview)); setLines((old) => old.filter((x) => x.id !== l.id)); if (lines.length === 1) setPapers([]); }} />
+                onRemove={() => { l.photos.forEach((p) => URL.revokeObjectURL(p.preview)); setLines((old) => old.filter((x) => x.id !== l.id)); if (lines.length === 1) { setPapers([]); readCurrency.current = null; } }} />
             ))}
           </ul>
           {onlyWrong && !wrong.length && <p className="py-4 text-center text-sm text-muted-foreground">Everything is filled in.</p>}
-          <Button variant="outline" size="sm" disabled={!!busy} onClick={() => { setOnlyWrong(false); setLines((old) => [...old, { id: crypto.randomUUID(), code: "", supplierName: "", name: "", size: "", color: "", quantity: null, price: null, cbm: null, category: "", match: null, maybe: null, photos: [] }]); }}><Plus className="mr-1.5 h-4 w-4" /> Add a line</Button>
+          <Button variant="outline" size="sm" disabled={!!busy} onClick={() => { setOnlyWrong(false); setLines((old) => [...old, { id: crypto.randomUUID(), code: "", supplierName: "", name: "", size: "", color: "", quantity: null, price: null, cbm: null, cbmTotal: null, category: "", match: null, maybe: null, photos: [] }]); }}><Plus className="mr-1.5 h-4 w-4" /> Add a line</Button>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
             <p className="text-sm"><b className="tabular-nums">{formatMoney(total, currency)}</b> <span className="text-muted-foreground">for {lines.reduce((s, l) => s + (l.quantity ?? 0), 0).toLocaleString("en-US")} pieces, {fresh.length} new {fresh.length === 1 ? "product" : "products or sizes"}</span></p>
             <Button className="h-11 w-full sm:w-auto" disabled={!!busy || !!stop} onClick={save}>{busy ?? stop ?? `Add ${lines.length} to the shipment`}</Button>
@@ -328,10 +334,11 @@ function LineCard({ line: l, stock, groups, categories, currency, problems, busy
             </select>
           </label>
         </> : <span className="hidden lg:col-span-3 lg:block" />}
-        <label className="col-span-2 lg:col-span-1"><span className="mb-1 block text-xs text-muted-foreground">Pieces</span><NumberBox className="h-10 w-full" label={`Pieces ${label}`} value={l.quantity ?? 0} onChange={(n) => onChange({ quantity: n || null })} /></label>
+        <label className="col-span-2 lg:col-span-1"><span className="mb-1 block text-xs text-muted-foreground">Pieces</span><NumberBox className="h-10 w-full" label={`Pieces ${label}`} value={l.quantity ?? 0} onChange={(n) => onChange({ quantity: n || null, ...(l.cbmTotal && { cbm: shareVolume(l.cbmTotal, n) }) })} /></label>
         <label className="col-span-2 lg:col-span-1"><span className="mb-1 block text-xs text-muted-foreground">{currencyName(currency)} for one</span><DecimalBox className="h-10 w-full" placeholder="?" label={`Price ${label}`} value={l.price} onChange={(price) => onChange({ price })} /></label>
-        <label className="col-span-2 lg:col-span-1"><span className="mb-1 block text-xs text-muted-foreground">CBM of one</span><DecimalBox className="h-10 w-full" placeholder="?" label={`CBM ${label}`} value={l.cbm} onChange={(cbm) => onChange({ cbm })} /></label>
+        <label className="col-span-2 lg:col-span-1"><span className="mb-1 block text-xs text-muted-foreground">CBM of one</span><DecimalBox className="h-10 w-full" placeholder="?" label={`CBM ${label}`} value={l.cbm} onChange={(cbm) => onChange({ cbm, cbmTotal: null })} /></label>
       </div>
+      {l.cbmTotal && !l.quantity && <p className="text-muted-foreground">{l.cbmTotal} CBM together. Write the pieces and the CBM of one is worked out.</p>}
       {problems.length > 0 && <p className="font-medium text-destructive">{problems.join(". ")}</p>}
     </li>
   );

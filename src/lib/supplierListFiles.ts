@@ -97,7 +97,7 @@ export async function emptyList(categories: string[]): Promise<Blob> {
   const sheet = book.addWorksheet("Products");
   sheet.addRow(COLUMNS.map((c) => c.title));
   sheet.getRow(1).font = { bold: true };
-  sheet.columns.forEach((c, i) => { c.width = [28, 32, 14, 16, 14, 20, 10, 14, 14][i]; });
+  sheet.columns.forEach((c, i) => { c.width = [28, 32, 14, 16, 14, 20, 10, 14, 14, 14][i]; });
   if (categories.length) {
     const names = book.addWorksheet("Categories");
     categories.forEach((c) => names.addRow([c]));
