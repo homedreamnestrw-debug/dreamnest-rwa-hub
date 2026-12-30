@@ -7,7 +7,7 @@ import { ProductThumb } from "@/components/ui/product-thumb";
 import { toast } from "@/hooks/use-toast";
 import {
   approveCosts, changedSince, groupOf, landedCosts, ROUND_TO, saveCosting, shareTheRest, useCosting, useKeepSettings, useRefreshCosts, VAT,
-  type CostingData, type CostingSettings, type CostLine, type LineSettings, type ShareBy, type TaxGroup, type TaxRates, type Withholding,
+  type CargoPrice, type CostingData, type CostingSettings, type CostLine, type LineSettings, type ShareBy, type TaxGroup, type TaxRates, type Withholding,
 } from "@/lib/landedCost";
 import { formatRwfPrice } from "@/lib/money";
 import { isOpen, type SupplierOrder } from "@/lib/purchasing";
@@ -21,6 +21,7 @@ import { LoadState } from "../LoadState";
 import { CostingPrint, printCosting } from "./CostingPrint";
 
 const n = (x: number) => Math.round(x).toLocaleString("en-US");
+const n2 = (x: number) => x.toLocaleString("en-US", { maximumFractionDigits: 2 });
 const fullName = (l: Pick<CostLine, "name" | "option">) => [l.name, l.option].filter(Boolean).join(", ");
 const SHARES: { key: ShareBy; label: string }[] = [{ key: "volume", label: "Volume" }, { key: "value", label: "Value" }, { key: "taxes", label: "Customs taxes" }];
 const SELECT = "h-10 rounded-md border border-input bg-background px-2 text-sm";
@@ -79,6 +80,9 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
   const rate = (key: keyof TaxRates) => (settings.rates && key in settings.rates ? settings.rates[key] ?? null : c.taxes.rates[key]);
   const setRate = (key: keyof TaxRates, value: number | null) => change({ rates: { ...c.taxes.rates, ...settings.rates, [key]: value } });
   const sorted = sortByGoods(c.lines, groups, settings.lines ?? {});
+  // The price asked last is offered, not filled in: it changes with the season.
+  const lastPrice = data.earlier.find((e) => e.cargo?.price)?.cargo?.price;
+  const cargo = (part: Partial<CargoPrice>) => change({ cargo: { ...settings.cargo, ...part } });
   const addGroup = () => change({ groups: [...groups, { id: crypto.randomUUID(), name: `Group ${groups.length + 1}`, duty: null, margin: groups[0]?.margin ?? null }] });
 
   if (!c.lines.length) return <p className={`${CARD} text-sm text-muted-foreground`}>Add the supplier orders to this shipment first. Their products appear here.</p>;
@@ -158,6 +162,38 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
             <h3 className="font-semibold">Who carries which expense</h3>
             <p className="text-sm text-muted-foreground">By volume, bulky goods carry more. By value, expensive goods carry more.</p>
           </div>
+          <div role="group" aria-label="Cargo price" className="space-y-3 rounded-lg bg-muted px-3 py-3 text-sm">
+            <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+              <label><span className="mb-1 block text-xs text-muted-foreground">Cargo price for 1 CBM, USD</span><DecimalBox label="Cargo price for 1 CBM" className="bg-background" placeholder="?" value={settings.cargo?.price ?? null} onChange={(price) => cargo({ price })} /></label>
+              <label><span className="mb-1 block text-xs text-muted-foreground">RWF for 1 USD</span><DecimalBox label="RWF for 1 USD" className="bg-background" placeholder="?" value={settings.cargo?.rate ?? shipment.usd_rate} onChange={(v) => cargo({ rate: v })} /></label>
+              {lastPrice && !settings.cargo?.price && <Button size="sm" variant="outline" className="mb-1 bg-background" onClick={() => cargo({ price: lastPrice })}>Last time {lastPrice}</Button>}
+            </div>
+            {!c.cargo ? <p className="text-muted-foreground">Type the price of the cargo company and the transport is worked out from the CBM, before you pay it.</p> : (
+              <>
+                <p className="tabular-nums">
+                  {c.cargo.cbm ? `${c.cargo.cbm} CBM` : <button type="button" className="font-medium underline underline-offset-4" onClick={onChangeShipment}>Write the CBM of the shipment</button>}
+                  {c.cargo.usd && ` at USD ${n2(settings.cargo!.price!)} is USD ${n2(c.cargo.usd)}`}{c.cargo.amount && <>, <b>{formatRwfPrice(c.cargo.amount)}</b></>}.
+                </p>
+                {c.cargo.payments.length > 0 && (
+                  <fieldset>
+                    <legend className="mb-1 font-medium">Which expense is the cargo payment?</legend>
+                    {c.cargo.payments.map(({ cost, on }) => (
+                      <label key={cost.id} className="flex min-h-9 items-center gap-2">
+                        <input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={on} onChange={(e) => cargo({ paid: { ...settings.cargo?.paid, [cost.id]: e.target.checked } })} />
+                        <span className="min-w-0 flex-1">{cost.description}</span><span className="tabular-nums text-muted-foreground">{n(Number(cost.amount))}</span>
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
+                {c.cargo.paid > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    <ChipButton on={c.cargo.usesPaid} onClick={() => cargo({ calculated: false })}>Use the {n(c.cargo.paid)} paid</ChipButton>
+                    <ChipButton on={!c.cargo.usesPaid} onClick={() => cargo({ calculated: true })}>Use the price for 1 CBM</ChipButton>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
           {c.fees.length ? (
             <ul className="divide-y text-sm">
               {c.fees.map(({ cost, share }) => (
@@ -169,7 +205,7 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm text-muted-foreground">No expenses yet. Add the cargo, clearing and transport under Follow.</p>}
+          ) : <p className="text-sm text-muted-foreground">No expenses yet. Add the clearing and transport under Follow.</p>}
           <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 border-t pt-3 text-sm tabular-nums [&>dd]:text-right">
             <dt>Goods, as paid</dt><dd>{n(c.totals.goods)}</dd>
             <dt>Transport and fees</dt><dd>{n(c.totals.fees)}</dd>
@@ -185,7 +221,7 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
       <section aria-label="Import taxes" className={`${CARD} space-y-4`}>
         <div>
           <h3 className="font-semibold">Import taxes</h3>
-          <p className="text-sm text-muted-foreground">Customs value {n(c.taxes.value)}: goods {n(c.totals.goods)} and expenses at source {n(c.taxes.source)}. Change a rate if your declaration has another one.</p>
+          <p className="text-sm text-muted-foreground">Customs value {n(c.taxes.value)}: goods {n(c.totals.goods)} and cargo and expenses at source {n(c.taxes.source)}. Change a rate if your declaration has another one.</p>
         </div>
         <div className="flex flex-wrap items-end gap-x-6 gap-y-3 text-sm">
           <label><span className="mb-1 block text-xs text-muted-foreground">Weight of the shipment, kg</span><DecimalBox label="Weight in kg" placeholder="?" value={settings.weight ?? null} onChange={(weight) => change({ weight })} /></label>

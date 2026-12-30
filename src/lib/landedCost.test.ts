@@ -51,6 +51,24 @@ describe("landed cost", () => {
     expect(run({ vatInCost: false }).totals.vat).toBe(0);
     expect((["Clearing agent", "Transport to the shop", "Customs taxes", "RRA import VAT"]).map((description) => guessShare({ shipment_part: "landed", description }))).toEqual(["value", "volume", "taxes", "taxes"]);
   });
+  it("works out the cargo from the price for one CBM until it is paid, never both", () => {
+    const lines = { sheets: { cbm: 0.1 }, box: { cbm: 0.2 } };
+    const cargo = { price: 350 };
+    const c = run({ lines, cargo });
+    // 3 CBM at USD 350 is USD 1,050, at 1,450.
+    expect(c.cargo).toMatchObject({ cbm: 3, usd: 1050, amount: 1_522_500, usesPaid: false });
+    expect([c.totals.fees, c.taxes.source, c.problems.length]).toEqual([1_522_500, 1_522_500, 0]);
+    expect(run({ lines, cargo: { price: 350, rate: 1400 } }).totals.fees).toBe(1_470_000);
+    // Paid after landing, it still belongs to the customs value. The road to the cargo is another expense.
+    const paid = [cost("Cargo freight", "landed", 1_500_000), cost("Transport to the cargo", "source", 40_000)];
+    const p = run({ lines, cargo }, paid);
+    expect([p.totals.fees, Math.round(p.taxes.source), p.fees.length]).toEqual([1_540_000, 1_540_000, 2]);
+    expect(run({ lines, cargo: { ...cargo, calculated: true } }, paid).totals.fees).toBe(1_562_500);
+    expect(run({ lines, cargo: { ...cargo, paid: { "Cargo freight": false } } }, paid).totals.fees).toBe(3_062_500);
+    expect(run({ lines }, paid).cargo).toBeNull();
+    const none = landedCosts({ shipment: { usd_rate: null, cny_rate: 200, cbm: null }, orders: [order([item("sheets", 10, 100)])], costs: [], settings: { groups, cargo }, shop, categories: {} });
+    expect(none.problems).toEqual(["Write the CBM of the shipment, for the cargo price", "Write the rate of the dollar, for the cargo price"]);
+  });
   // Printed bed linen, HS 6302.29.00, from China: the example of the calculator of rwandatrade.rw.
   const bedding = [{ id: "bed", name: "Bedding", duty: 25, margin: 40 }];
   const example = (settings: CostingSettings, costs: ShipmentCost[] = []) => run(

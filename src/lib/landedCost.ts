@@ -11,6 +11,7 @@ import { CURRENCIES, currencyName, rateOf, supplierBalance, type Shipment, type 
  * - Goods count at what was really paid for them: the RWF sent to the supplier or a contact, fees included,
  *   and the shipment's rate for the part that is not paid yet.
  * - Transport is shared by volume, clearing fees by the value of the goods. Each expense can be changed.
+ * - The cargo price for one CBM gives the freight until the real payment is recorded. Only one of the two counts.
  * - Customs value (CIF) = goods + expenses at source. Each tax is worked out like the calculator of rwandatrade.rw: import duty
  *   by group, the levies as a % of the value, and VAT on the value with the duty and a handling fee by weight.
  * - The 5% withholding tax can be deducted from income tax, so it is shown but stays out of the cost unless the person says otherwise.
@@ -32,6 +33,16 @@ export const START_RATES: TaxRates = { infrastructure: 1.5, africanUnion: 0.2, i
 export type Withholding = "apart" | "cost" | "none";
 /** One line of the customs bill. */
 export interface TaxLine { key: string; label: string; base: number; rate: number | null; amount: number }
+/** What the cargo company asks in USD for one CBM. */
+export interface CargoPrice {
+  price?: number | null;
+  /** RWF for 1 USD. Empty follows the shipment. */
+  rate?: number | null;
+  /** Expenses that are the payment to the cargo company, by id, where the name does not say it right. */
+  paid?: Record<string, boolean>;
+  /** Use the price for one CBM although a payment is recorded, for example while only a part is paid. */
+  calculated?: boolean;
+}
 export interface LineSettings { group?: string; cbm?: number | null; percent?: number | null; /** Typed or chosen. Empty follows the suggestion. */ price?: number | null }
 /** Saved with the shipment while it is filled in. */
 export interface CostingSettings {
@@ -43,6 +54,7 @@ export interface CostingSettings {
   withholding?: Withholding;
   /** Of the whole shipment, in kg. */
   weight?: number | null;
+  cargo?: CargoPrice;
   /** Use the calculated taxes although a payment is recorded, for example while only a part is paid. */
   calculated?: boolean;
   groups?: TaxGroup[];
@@ -114,6 +126,11 @@ export const shareOf = (s: CostingSettings, c: Pick<ShipmentCost, "id" | "shipme
   return share === "taxes" && c.shipment_part !== "landed" ? "value" : share;
 };
 
+/** The id of the freight that follows from the price for one CBM, among the expenses. */
+export const CARGO = "cargo";
+export const isCargoPayment = (s: CostingSettings, c: Pick<ShipmentCost, "id" | "description">) =>
+  s.cargo?.paid?.[c.id] ?? (/freight|cargo|shipping/i.test(c.description ?? "") && !/to (the )?cargo|agent/i.test(c.description ?? ""));
+
 /** The groups in use: those saved, and one for each category that has none yet, with the % used last under that name. */
 export function groupsFor(s: CostingSettings, items: Pick<CostItem, "key">[], shop: Record<string, ShopItem>, categories: Record<string, string>, earlier: CostingSettings[] = []): TaxGroup[] {
   const groups = [...(s.groups ?? [])];
@@ -175,6 +192,8 @@ export interface Costing {
   fees: { cost: ShipmentCost; share: ShareBy }[];
   /** withholding is what is paid, also when it is not in the cost (all). */
   totals: { goods: number; fees: number; duty: number; levies: number; vat: number; withholding: number; all: number };
+  /** Null without a price for one CBM. The amount is null while the CBM or the rate is not known. payments are the expenses that can be the cargo payment. */
+  cargo: { cbm: number | null; rate: number | null; usd: number | null; amount: number | null; paid: number; usesPaid: boolean; payments: { cost: ShipmentCost; on: boolean }[] } | null;
   taxes: { calculated: number; paid: number; usesPaid: boolean; lines: TaxLine[]; /** Goods and expenses at source. */ value: number; source: number; rates: TaxRates; withholding: Withholding };
   /** CBM of all pieces when they were typed one by one, or the sum of the %. */
   volume: { by: "cbm" | "percent"; sum: number; complete: boolean; needed: boolean };
@@ -190,7 +209,7 @@ export function landedCosts(input: {
   const { settings: s, costs, shop } = input;
   const items = costItems(input.shipment, input.orders, costs);
   const groups = groupsFor(s, items, shop, input.categories, input.earlier);
-  const fees = costs.filter((c) => c.shipment_part !== "supplier").map((cost) => ({ cost, share: shareOf(s, cost) }));
+  let fees = costs.filter((c) => c.shipment_part !== "supplier").map((cost) => ({ cost, share: shareOf(s, cost) }));
   const problems: string[] = [];
   const notes: string[] = [];
   const sum = <T,>(rows: T[], value: (r: T) => number) => rows.reduce((t, r) => t + value(r), 0);
@@ -199,6 +218,32 @@ export function landedCosts(input: {
   const by = s.by ?? "cbm";
   const typed = items.map((i) => { const l = s.lines?.[i.key]; return by === "percent" ? l?.percent ?? null : l?.cbm ? l.cbm * i.quantity : null; });
   const volume = sum(typed, (v) => v ?? 0);
+
+  // Cargo
+  let cargo: Costing["cargo"] = null;
+  if (s.cargo?.price) {
+    const each = typed.every((v) => v !== null) && by === "cbm" ? volume : 0;
+    const cbm = Number(input.shipment.cbm) || Math.round(each * 1000) / 1000 || null;
+    const rate = s.cargo.rate ?? (Number(input.shipment.usd_rate) || null);
+    const usd = cbm && Math.round(cbm * s.cargo.price * 100) / 100;
+    const amount = usd && rate ? Math.round(usd * rate) : null;
+    const payments = fees.filter((f) => f.share !== "taxes").map(({ cost }) => ({ cost, on: isCargoPayment(s, cost) }));
+    const mine = new Set(payments.filter((p) => p.on).map((p) => p.cost.id));
+    const paid = sum(payments.filter((p) => p.on), (p) => Number(p.cost.amount));
+    const usesPaid = paid > 0 && !s.cargo.calculated;
+    cargo = { cbm, rate, usd, amount, paid, usesPaid, payments };
+    if (usesPaid) {
+      // Freight belongs to the customs value, also when it is paid after landing.
+      fees = fees.map((f) => (mine.has(f.cost.id) ? { ...f, cost: { ...f.cost, shipment_part: "source" } } : f));
+    } else {
+      if (!cbm) problems.push("Write the CBM of the shipment, for the cargo price");
+      if (!rate) problems.push("Write the rate of the dollar, for the cargo price");
+      const cost = { id: CARGO, shipment_part: "source", amount: amount ?? 0, currency: "USD", foreign_amount: usd,
+        description: `Cargo, ${cbm ?? "?"} CBM at USD ${s.cargo.price.toLocaleString("en-US")}` } as ShipmentCost;
+      fees = [{ cost, share: shareOf(s, cost) }, ...fees.filter((f) => !mine.has(f.cost.id))];
+      if (amount) notes.push(paid > 0 ? "The cargo is counted by its price for one CBM, not by what was paid." : "The cargo is still an estimate. When you pay it, record the payment under Follow and it takes the place of the estimate.");
+    }
+  }
   const needed = fees.some((f) => f.share === "volume") && items.length > 1;
   const complete = by === "percent" ? Math.abs(volume - 100) < 0.05 && typed.every((v) => v !== null) : typed.every((v) => v !== null);
   if (needed && !complete) {
@@ -289,7 +334,7 @@ export function landedCosts(input: {
   const unpriced = lines.filter((l) => !l.each.goods).length;
   if (unpriced) problems.push(`${unpriced === 1 ? "1 product has" : `${unpriced} products have`} no buying price or rate`);
   return {
-    lines, notes, problems, fees, groups: groups.map((g) => ({ ...g, tax: sum(duty.map((d, n) => (group[n] === g ? d : 0)), (x) => x) })),
+    lines, notes, problems, fees, cargo, groups: groups.map((g) => ({ ...g, tax: sum(duty.map((d, n) => (group[n] === g ? d : 0)), (x) => x) })),
     totals: {
       goods, fees: sum(ownFees, (f) => Number(f.cost.amount)), duty: all(duty), levies: all(levies), vat: all(vat), withholding: all(held),
       all: goods + sum(ownFees, (f) => Number(f.cost.amount)) + all(duty) + all(levies) + all(vat) + (withholding === "cost" ? all(held) : 0),
