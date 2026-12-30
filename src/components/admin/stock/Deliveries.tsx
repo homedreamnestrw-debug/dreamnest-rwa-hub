@@ -4,7 +4,7 @@ import { Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatRwfPrice } from "@/lib/money";
-import { hasArrivals, isOpen, itemName, orderStatus, usePurchasing, type SupplierOrder } from "@/lib/purchasing";
+import { hasArrivals, isOpen, itemName, orderStatus, supplierOf, usePurchasing, type SupplierOrder } from "@/lib/purchasing";
 import { cn } from "@/lib/utils";
 import { ChipButton } from "./ChipButton";
 import { LoadState } from "./LoadState";
@@ -57,7 +57,7 @@ export function Deliveries() {
             return (
               <li key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                 <button type="button" className="min-w-0 flex-1 basis-60 text-left" onClick={() => setOpened({ id: o.id })}>
-                  <span className="block font-medium">{o.suppliers?.name ?? "Unknown supplier"} <span className="font-normal text-muted-foreground">{o.po_number}</span></span>
+                  <span className="block font-medium">{supplierOf(o)} <span className="font-normal text-muted-foreground">{o.po_number}</span></span>
                   <span className="block truncate text-sm text-muted-foreground">{o.purchase_order_items.map((i) => `${i.quantity} ${itemName(i)}`).join(", ") || "Empty order"}</span>
                   <span className="block text-xs text-muted-foreground">
                     {hasArrivals(o) ? `${arrived} of ${ordered} arrived` : `${ordered} piece${ordered === 1 ? "" : "s"}`} · {formatRwfPrice(o.total)}

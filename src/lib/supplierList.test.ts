@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SupplierOrder } from "@/lib/purchasing";
 import type { StockLine } from "@/lib/stock";
-import { checkList, COLUMNS, findProduct, invoiceName, isOurList, lineForPhoto, lineProblems, pieceVolume, readTable, tableText, toListLine, type ListLine } from "./supplierList";
+import { checkList, COLUMNS, findProduct, ordersOf, invoiceName, isOurList, lineForPhoto, lineProblems, pieceVolume, readTable, tableText, toListLine, type ListLine } from "./supplierList";
 import { csvCells } from "./supplierListFiles";
 
 const stockLine = (id: string, name: string, option: string | null = null, sku: string | null = null) =>
@@ -9,7 +9,7 @@ const stockLine = (id: string, name: string, option: string | null = null, sku: 
 const stock = [stockLine("t", "Tencel Sheet Set", "Queen / Beige"), stockLine("t", "Tencel Sheet Set", "King / Beige"), stockLine("b", "Bath Towel", null, "DN-BAT-001")];
 const order = (product_id: string, supplier_name: string) => ({ purchase_order_items: [{ product_id, variant_id: null, supplier_name }] }) as unknown as SupplierOrder;
 const line = (part: Partial<ListLine> = {}): ListLine =>
-  ({ id: Math.random().toString(), code: "", supplierName: "", name: "Cloud Quilt", size: "", color: "", quantity: 2, price: 10, cbm: null, cbmTotal: null, category: "c", match: null, maybe: null, photos: [], ...part });
+  ({ id: Math.random().toString(), supplier: "", code: "", supplierName: "", name: "Cloud Quilt", size: "", color: "", quantity: 2, price: 10, cbm: null, cbmTotal: null, category: "c", match: null, maybe: null, photos: [], ...part });
 
 describe("what the AI read", () => {
   it("keeps only what can be right", () => {
@@ -35,11 +35,23 @@ describe("what the AI read", () => {
   });
 });
 
+describe("suppliers", () => {
+  it("come from their column, or from the head of a paper", () => {
+    const list = readTable([["供应商", "品名", "数量"], ["永发布艺", "面料", "5"], ["", "台灯", "2"]])!;
+    expect(list.lines.map((l) => l.supplier)).toEqual(["永发布艺", null]);
+    expect(readTable([["Supplier", "Product name", "Name on the supplier's invoice", "Pieces"], ["A", "Lamp", "台灯", "2"]])!.lines[0]).toMatchObject({ supplier: "A", name: "Lamp", supplierName: "台灯" });
+    expect(checkList({ supplier: "Shop A", items: [{ name: "Lamp" }, { name: "Rug", supplier: "Shop B" }] }).lines.map((l) => l.supplier)).toEqual(["Shop A", "Shop B"]);
+  });
+  it("get one order each, and none is fine", () =>
+    expect(ordersOf([line({ supplier: "shop  a" }), line({ supplier: "New one" }), line(), line({ supplier: "Shop A " })], [{ name: "Shop A" }])).toEqual([
+      { name: "Shop A", isNew: false, lines: 2 }, { name: "New one", isNew: true, lines: 1 }, { name: null, isNew: false, lines: 1 }]));
+});
+
 describe("a sheet", () => {
   it("is read by its column names, English or Chinese", () => {
     const list = readTable([["Shanghai Textile"], ["货号", "品名", "规格", "数量", "单价(元)"], ["A1", "云朵被", "200*230", "40", "85"], ["", "", "", "", ""], ["", "合计", "", "40", "3400"]])!;
     expect(list.currency).toBe("CNY");
-    expect(list.lines).toEqual([{ row: 3, code: "A1", supplierName: "云朵被", name: null, size: "200*230", color: null, category: null, quantity: 40, price: 85, cbm: null, cbmTotal: null }]);
+    expect(list.lines).toEqual([{ row: 3, supplier: null, code: "A1", supplierName: "云朵被", name: null, size: "200*230", color: null, category: null, quantity: 40, price: 85, cbm: null, cbmTotal: null }]);
     expect(readTable([["Hello"], ["a", "b"]])).toBeNull();
   });
   it("knows our own list", () => {
@@ -50,7 +62,7 @@ describe("a sheet", () => {
     const row = (part: Record<string, string>) => COLUMNS.map((c) => part[c.key] ?? "");
     const list = readTable([COLUMNS.map((c) => c.title), row({ name: "Duvet", cbmTotal: "0.95" }), row({ name: "Pillow", quantity: "50", cbmTotal: "0.95" })])!;
     expect(list.lines.map((l) => [l.name, l.cbm, l.cbmTotal])).toEqual([["Duvet", null, 0.95], ["Pillow", 0.019, null]]);
-    expect(isOurList([COLUMNS.map((c) => c.title).slice(0, -1)])).toBe(true);
+    expect(isOurList([COLUMNS.map((c) => c.title).slice(1, -1)])).toBe(true);
   });
   it("keeps the row numbers in the text for the AI", () => expect(tableText([["a", ""], ["", ""], ["b", "2"]])).toBe("1|a\n3|b|2"));
   it("reads CSV", () => expect(csvCells('a;"b;""c"""\r\n1;2')).toEqual([["a", 'b;"c"'], ["1", "2"]]));
@@ -75,7 +87,7 @@ describe("products the shop has", () => {
 });
 
 it("fills a line with the category the AI chose", () => {
-  const read = { row: 1, code: null, supplierName: "台灯", name: "Table Lamp", size: null, color: null, quantity: 1, price: 2, cbm: null, cbmTotal: null, category: "home decor" };
+  const read = { row: 1, supplier: null, code: null, supplierName: "台灯", name: "Table Lamp", size: null, color: null, quantity: 1, price: 2, cbm: null, cbmTotal: null, category: "home decor" };
   expect(toListLine(read, stock, [], [{ id: "h", name: "Home Decor" }])).toMatchObject({ name: "Table Lamp", category: "h", match: null, size: "" });
 });
 it("keeps the code with the invoice name once", () => {

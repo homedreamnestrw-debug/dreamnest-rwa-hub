@@ -11,6 +11,8 @@ import type { StockLine } from "@/lib/stock";
 export interface ReadLine {
   /** Row in the sheet, to find its picture. */
   row: number | null;
+  /** Who sells it, when the list says so. */
+  supplier: string | null;
   code: string | null; supplierName: string | null; name: string | null; size: string | null; color: string | null;
   quantity: number | null; price: number | null;
   /** Of one piece. */
@@ -23,7 +25,10 @@ export interface ReadList { currency: Currency | null; lines: ReadLine[] }
 export interface Photo { id: string; file: File; preview: string; /** Address after the upload. */ url?: string }
 /** A line on the screen, before it is saved. */
 export interface ListLine {
-  id: string; code: string; supplierName: string; name: string; size: string; color: string; quantity: number | null; price: number | null; cbm: number | null;
+  id: string;
+  /** The seller's name. Empty when it is not known. */
+  supplier: string;
+  code: string; supplierName: string; name: string; size: string; color: string; quantity: number | null; price: number | null; cbm: number | null;
   /** Of the whole line: gives the CBM of one once the pieces are typed. */
   cbmTotal: number | null;
   category: string;
@@ -66,7 +71,7 @@ export function pieceVolume(raw: Record<string, unknown>, quantity: number | nul
 
 /** Keeps only what can be right in the answer of the AI. The person checks the rest. */
 export function checkList(raw: unknown): ReadList {
-  const list = (raw ?? {}) as { currency?: unknown; items?: unknown };
+  const list = (raw ?? {}) as { currency?: unknown; supplier?: unknown; items?: unknown };
   const currency = String(list.currency ?? "").trim().toUpperCase();
   const items = Array.isArray(list.items) ? list.items.slice(0, 300) : [];
   return {
@@ -76,7 +81,7 @@ export function checkList(raw: unknown): ReadList {
       const i = x as Record<string, unknown>;
       const quantity = count(i.quantity), cbm = pieceVolume(i, quantity);
       const line = {
-        row: count(i.row), code: text(i.code, 80), supplierName: text(i.supplier_name), name: text(i.name), size: text(i.size, 60), color: text(i.color, 60),
+        row: count(i.row), supplier: text(i.supplier) ?? text(list.supplier), code: text(i.code, 80), supplierName: text(i.supplier_name), name: text(i.name), size: text(i.size, 60), color: text(i.color, 60),
         quantity, price: number(i.unit_price, 1e8), cbm, cbmTotal: cbm ? null : totalVolume(i), category: text(i.category, 80),
       };
       return line.name || line.supplierName || line.code ? [line] : [];
@@ -86,6 +91,7 @@ export function checkList(raw: unknown): ReadList {
 
 /** Columns of the empty list. The other names are those suppliers often use. */
 export const COLUMNS = [
+  { key: "supplier", title: "Supplier", like: /^(supplier( name)?|vendor|factory|供应商|供货商|厂家|工厂)$/i },
   { key: "name", title: "Product name", like: /^(product( name)?|name|item( name)?|description( of goods)?)$/i },
   { key: "supplierName", title: "Name on the supplier's invoice", like: /supplier'?s? (invoice|name)|chinese name|^(品名|名称|产品名称|商品名称|产品|货品|货物名称)$/i },
   { key: "code", title: "Code", like: /^(code|item (no|code|number)\.?|model( no\.?)?|sku|货号|型号|款号|编号)$/i },
@@ -109,7 +115,7 @@ export function readTable(cells: string[][]): ReadList | null {
     const cell = (k: Column) => (col[k] === undefined ? null : text(row[col[k]!]));
     const quantity = count(cell("quantity")), cbm = volume(number(cell("cbm"), 20)), total = number(cell("cbmTotal"), 1000);
     const line = {
-      row: at + i + 2, name: cell("name"), supplierName: cell("supplierName"), code: cell("code"), size: cell("size"), color: cell("color"), category: cell("category"),
+      row: at + i + 2, supplier: cell("supplier"), name: cell("name"), supplierName: cell("supplierName"), code: cell("code"), size: cell("size"), color: cell("color"), category: cell("category"),
       quantity, price: number(cell("price"), 1e8), cbm: cbm ?? shareVolume(total, quantity), cbmTotal: cbm || quantity ? null : total,
     };
     const name = line.name ?? line.supplierName;
@@ -125,8 +131,8 @@ function findColumns(row: string[]): Partial<Record<Column, number>> {
   });
   return out;
 }
-/** Our own empty list: nothing in it needs the AI. The first lists had no total CBM. */
-export const isOurList = (cells: string[][]) => cells.slice(0, 20).some((row) => COLUMNS.every((c) => c.key === "cbmTotal" || row.some((x) => x.trim() === c.title)));
+/** Our own empty list: nothing in it needs the AI. The first lists had no supplier and no total CBM. */
+export const isOurList = (cells: string[][]) => cells.slice(0, 20).some((row) => COLUMNS.every((c) => c.key === "cbmTotal" || c.key === "supplier" || row.some((x) => x.trim() === c.title)));
 
 /** "12|品名|数量": the AI gives the numbers back, so pictures find their line. */
 export const tableText = (cells: string[][]) => cells.map((row, i) => (row.some((c) => c.trim()) ? `${i + 1}|${row.map((c) => c.replace(/\s+/g, " ").trim()).join("|").replace(/\|+$/, "")}` : "")).filter(Boolean).join("\n");
@@ -194,7 +200,7 @@ export function findProduct(l: Pick<ListLine, "code" | "supplierName" | "name" |
 
 export function toListLine(r: ReadLine, stock: StockLine[], orders: SupplierOrder[], categories: { id: string; name: string }[], photos: Photo[] = []): ListLine {
   const line = {
-    code: r.code ?? "", supplierName: r.supplierName ?? "", name: r.name ?? "", size: r.size ?? "", color: r.color ?? "",
+    supplier: r.supplier ?? "", code: r.code ?? "", supplierName: r.supplierName ?? "", name: r.name ?? "", size: r.size ?? "", color: r.color ?? "",
     quantity: r.quantity, price: r.price, cbm: r.cbm, cbmTotal: r.cbmTotal,
   };
   return {
@@ -238,6 +244,7 @@ export function lineForPhoto(fileName: string, lines: ListLine[]): string | null
 type Failure = { code?: string; message: string };
 const missing = (code?: string) => ["PGRST205", "42P01", "PGRST202"].includes(code ?? "");
 const NOT_READY = "The database update for new products has not been run yet.";
+const NO_SUPPLIERS = "The database update for lists with several suppliers has not been run yet.";
 
 const bucket = () => supabase.storage.from("product-images");
 /** Puts the photos online. One that is there already is not sent again. */
@@ -256,21 +263,37 @@ export async function uploadPhotos(photos: Photo[], done?: () => void): Promise<
   return null;
 }
 
-export async function saveList(input: { shipmentId: string; supplierId: string; currency: Currency; rate: number | null; lines: ListLine[]; stock: StockLine[] }): Promise<string | null> {
+/** Case and spaces make no other supplier. The database compares names in the same way. */
+const sameName = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+export const findSupplier = <T extends { name: string }>(name: string, suppliers: T[]) => suppliers.find((s) => sameName(s.name) === sameName(name)) ?? null;
+/** The orders a list becomes: one for each supplier, and one for what has none. */
+export function ordersOf<T extends { name: string }>(lines: ListLine[], suppliers: T[]) {
+  const out = new Map<string, { name: string | null; isNew: boolean; lines: number }>();
+  lines.forEach((l) => {
+    const key = sameName(l.supplier), known = findSupplier(l.supplier, suppliers);
+    const order = out.get(key) ?? { name: known?.name ?? (l.supplier.trim() || null), isNew: !!key && !known, lines: 0 };
+    order.lines++;
+    out.set(key, order);
+  });
+  return [...out.values()];
+}
+
+export async function saveList(input: { shipmentId: string; currency: Currency; rate: number | null; lines: ListLine[]; stock: StockLine[] }): Promise<string | null> {
   const lines = input.lines.map((l) => {
     const known = input.stock.find((s) => s.key === l.match);
     const attributes = Object.fromEntries([["Size", l.size.trim()], ["Color", l.color.trim()]].filter(([, v]) => v));
     return {
       ...(known ? { product_id: known.product.id, variant_id: known.option?.id ?? null }
         : { name: l.name, category_id: l.category, images: l.photos.flatMap((p) => p.url ?? []), ...(optionName(l) && { variant_name: optionName(l), attributes }) }),
-      supplier_name: invoiceName(l) || null, quantity: l.quantity, cbm: l.cbm,
+      supplier: l.supplier.trim() || null, supplier_name: invoiceName(l) || null, quantity: l.quantity, cbm: l.cbm,
       ...(input.currency === "RWF" ? { unit_cost: Math.round(l.price ?? 0) } : { unit_price: l.price }),
     };
   });
   // The generated types do not know this function yet.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error } = await (supabase.rpc as any)("add_shipment_list", { p_shipment: input.shipmentId, p_supplier: input.supplierId, p_lines: lines, p_currency: input.currency, p_rate: input.rate });
-  return error ? (missing(error.code) ? NOT_READY : error.message) : null;
+  const { error } = await (supabase.rpc as any)("add_shipment_list", { p_shipment: input.shipmentId, p_supplier: null, p_lines: lines, p_currency: input.currency, p_rate: input.rate });
+  // The version before this update wants one supplier for the whole list.
+  return error ? (missing(error.code) ? NOT_READY : error.message === "Choose the supplier" ? NO_SUPPLIERS : error.message) : null;
 }
 
 /** A product that is hidden until its shipment is approved. */

@@ -8,7 +8,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
 import { loadPayees } from "@/lib/expenses";
 import { formatRwfPrice } from "@/lib/money";
-import { isOpen, itemName, orderStatus, usePurchasing } from "@/lib/purchasing";
+import { isOpen, itemName, orderStatus, supplierOf, usePurchasing } from "@/lib/purchasing";
 import {
   costRate, currencyName, deleteShipment, formatMoney, formatRate, isLate, nextStep, orderAmount, PARTS, piecesOf, reached, stepDay, STEPS, supplierBalance,
   useRefreshShipments, useShipmentCosts, useShipmentFiles, useShipments, type ShipmentCost, type ShipmentPart, type StepKey,
@@ -134,7 +134,7 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
                 {orders.map((o) => (
                   <li key={o.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
                     <button type="button" className="min-w-0 flex-1 basis-48 text-left text-sm" onClick={() => setOrder({ id: o.id })}>
-                      <span className="block font-medium">{o.suppliers?.name} <span className="font-normal text-muted-foreground">{o.po_number}, {orderStatus(o).toLowerCase()}</span></span>
+                      <span className="block font-medium">{supplierOf(o)} <span className="font-normal text-muted-foreground">{o.po_number}, {orderStatus(o).toLowerCase()}</span></span>
                       <span className="block text-muted-foreground">{o.purchase_order_items.map((i) => `${i.quantity} ${itemName(i)}`).join(", ")}</span>
                     </button>
                     <span className="text-sm font-medium tabular-nums">{formatMoney(orderAmount(o), o.currency ?? "RWF")}</span>

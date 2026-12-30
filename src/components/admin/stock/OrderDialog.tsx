@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { ProductThumb } from "@/components/ui/product-thumb";
 import { toast } from "@/hooks/use-toast";
 import { formatRwfPrice } from "@/lib/money";
-import { hasArrivals, isOpen, itemName, missing, orderMessageUrl, orderStatus, setOrderStatus, whatsAppNumber, type Purchasing, type SupplierOrder } from "@/lib/purchasing";
+import { hasArrivals, isOpen, itemName, missing, orderMessageUrl, orderStatus, setOrderStatus, supplierOf, whatsAppNumber, type Purchasing, type SupplierOrder } from "@/lib/purchasing";
 import { formatMoney, formatRate, currencyName, orderAmount } from "@/lib/shipments";
 import { visibleImages } from "@/lib/utils";
 import { OrderForm } from "./OrderForm";
@@ -37,7 +37,7 @@ export function OrderDialog({ order, data, refresh, onClose, startReceiving = fa
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90dvh] max-w-lg grid-cols-1 overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{order.po_number}, {order.suppliers?.name}</DialogTitle>
+          <DialogTitle>{order.po_number}, {supplierOf(order)}</DialogTitle>
           <DialogDescription>
             {[orderStatus(order), `made ${format(parseISO(order.created_at), "d MMM yyyy")}`, order.expected_delivery && `expected ${format(parseISO(order.expected_delivery), "d MMM yyyy")}`].filter(Boolean).join(" · ")}
           </DialogDescription>

@@ -71,6 +71,23 @@ BEGIN
   END LOOP;
   IF n <> (SELECT count(*) FROM public.products) THEN RAISE EXCEPTION 'A refused list left products'; END IF;
 
+  -- One list, several suppliers: one order each. A known name is found, a new one is added once, and none is fine.
+  DECLARE s2 uuid := public.save_shipment('{"cny_rate":200}', ARRAY[]::uuid[]); BEGIN
+    PERFORM public.add_shipment_list(s2, NULL, jsonb_build_array(
+      jsonb_build_object('supplier', ' supplier  TEST ', 'product_id', towel, 'quantity', 1, 'unit_price', 5),
+      jsonb_build_object('supplier', '永发布艺', 'name', 'Fabric roll', 'category_id', cat, 'quantity', 2, 'unit_price', 5),
+      jsonb_build_object('supplier', '永发布艺', 'product_id', towel, 'quantity', 3, 'unit_price', 5),
+      jsonb_build_object('product_id', towel, 'quantity', 4, 'unit_price', 5)), 'CNY');
+    SELECT string_agg(COALESCE(u.name, 'none') || ':' || (SELECT string_agg(i.quantity::text, '+' ORDER BY i.quantity) FROM public.purchase_order_items i WHERE i.purchase_order_id = o.id), ', ' ORDER BY o.po_number) INTO code
+      FROM public.purchase_orders o LEFT JOIN public.suppliers u ON u.id = o.supplier_id WHERE o.shipment_id = s2;
+    IF code <> 'Supplier test:1, 永发布艺:2+3, none:4' THEN RAISE EXCEPTION 'Orders by supplier are wrong: %', code; END IF;
+    IF (SELECT count(*) FROM public.suppliers WHERE name = '永发布艺') <> 1 THEN RAISE EXCEPTION 'The supplier was added more than once'; END IF;
+    -- The supplier of a product is closed to the browser, so this looks as the owner.
+    RESET ROLE;
+    IF NOT EXISTS (SELECT 1 FROM public.products p JOIN public.suppliers u ON u.id = p.supplier_id WHERE p.name = 'Fabric roll' AND u.name = '永发布艺') THEN RAISE EXCEPTION 'The new product has no supplier'; END IF;
+    SET LOCAL ROLE authenticated;
+  END;
+
   -- Everything but the lamp arrives. Approving puts what came in the shop.
   PERFORM public.receive_delivery(po, store, (SELECT jsonb_agg(jsonb_build_object('item_id', id, 'quantity', quantity, 'before', 0)) FROM public.purchase_order_items WHERE purchase_order_id = po AND product_id <> lamp), true);
   IF EXISTS (SELECT 1 FROM public.products WHERE id IN (quilt, old) AND is_active) THEN RAISE EXCEPTION 'Live before the approval'; END IF;
