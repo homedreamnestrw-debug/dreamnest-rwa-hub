@@ -84,7 +84,7 @@ export const UPDATE_LIBRARY: LibraryUpdate[] = [
     what: "Cost and price in a shipment shares transport by volume and clearing by value, and adds duty and import VAT for each tax group. Set a margin to get a price. A price that would go down waits for your decision.",
     helps: "Prices cover everything you paid, and the profit of past sales stays as it was." },
   { id: "stock-new-products", area: "stock", jobs: ["stock"], needs: ["pending_products", "product_id"], title: "New products ready before they arrive",
-    what: "Open a shipment and press Upload a list. An Excel file, PDF, photo or WeChat text becomes a supplier order, Chinese included. New products stay hidden while you add photos, all at once if you like, and go in the shop when the shipment is approved.",
+    what: "Open a shipment and press Upload a list. An Excel file, PDF, photo or WeChat text becomes a supplier order, Chinese included. New products stay hidden while you add photos, all at once if you like, and go in the shop when the shipment is approved. Add by hand is for products without a list.",
     helps: "On the day the goods arrive there is nothing left to type." },
   { id: "stock-import", area: "stock", jobs: ["stock"], needs: ["stock_movements", "cause"], title: "Safer imports",
     what: "Empty cells in an import file keep what the product already has. A file you exported can be imported again without making double products.",
