@@ -67,6 +67,7 @@ export const BACKUP_GROUPS: { id: string; label: string; lists: BackupList[] }[]
     { table: 'shipment_files', title: 'Shipment papers' },
     { table: 'shipment_costing', title: 'Shipment cost settings', key: 'shipment_id' },
     { table: 'shipment_costs', title: 'Landed costs', key: 'shipment_id,item_id' },
+    { table: 'pending_products', title: 'Products before arrival', key: 'product_id' },
   ] },
   { id: 'money', label: 'Expenses and goals', lists: [
     { table: 'expenses', title: 'Expenses' },
