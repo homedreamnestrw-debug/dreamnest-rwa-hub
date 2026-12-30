@@ -128,10 +128,11 @@ export function guessShare(c: Pick<ShipmentCost, "shipment_part" | "description"
   if (c.shipment_part === "landed" && TAXES.test(name)) return "taxes";
   return FEE.test(name) ? "value" : "volume";
 }
+/** Taxes are only paid after landing, and a fee agreed with the agent is no payment to customs. */
+export const canBeTaxes = (c: Pick<ShipmentCost, "id" | "shipment_part">) => c.shipment_part === "landed" && c.id !== CLEARING;
 export const shareOf = (s: CostingSettings, c: Pick<ShipmentCost, "id" | "shipment_part" | "description">): ShareBy => {
   const share = s.fees?.[c.id] ?? guessShare(c);
-  // Taxes are only paid after landing.
-  return share === "taxes" && c.shipment_part !== "landed" ? "value" : share;
+  return share === "taxes" && !canBeTaxes(c) ? "value" : share;
 };
 
 /** The ids of the costs that are known but not paid yet, among the expenses. */
