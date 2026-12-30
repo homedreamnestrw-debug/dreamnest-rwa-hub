@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useRef, useState } from "react";
-import logo from "@/assets/logo.png";
+import logo from "@/assets/logo-dreamnest.png";
 import bedroom from "@/assets/voucher-bedroom.jpg";
 
 export interface VoucherCardProps {
@@ -117,19 +117,8 @@ export const VoucherArtwork = forwardRef<HTMLDivElement, VoucherCardProps>(
             flexDirection: "column",
           }}
         >
-          <img src={logo} alt="DreamNest" style={{ width: 300, height: 200, maxWidth: "none", margin: "-42px 0 -58px -49px", flexShrink: 0 }} />
-          <div
-            style={{
-              marginTop: 6,
-              fontSize: 13,
-              letterSpacing: "0.32em",
-              color: GOLD,
-              fontWeight: 500,
-            }}
-          >
-            BEDDING &amp; HOME DÉCOR
-          </div>
-
+          {/* The logo of the website, with its line of text. */}
+          <img src={logo} alt="DreamNest, Beddings, Literie, Home Décor" style={{ width: 440, height: 72, maxWidth: "none", margin: "14px 0 18px -13px", flexShrink: 0 }} />
           <div
             style={{
               marginTop: 26,

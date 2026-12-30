@@ -1,6 +1,8 @@
 // Premium DreamNest gift voucher PDF (vector, landscape DL ratio 1050x700 -> 600x400pt)
 // Matches the on-site VoucherCard design: cream, warm gold, dark forest green.
 
+import { LOGO_HEIGHT, LOGO_JPEG, LOGO_WIDTH } from "./voucherLogo.ts";
+
 const CREAM = [0.972, 0.961, 0.937];
 const GOLD = [0.710, 0.541, 0.271];
 const GOLD_LIGHT = [0.906, 0.780, 0.518];
@@ -66,6 +68,10 @@ class Canvas {
   }
   path(d: string, mode = "f") {
     this.ops.push(d, mode);
+    return this;
+  }
+  image(name: string, x: number, y: number, w: number, h: number) {
+    this.ops.push(`q ${w} 0 0 ${h} ${x} ${y} cm /${name} Do Q`);
     return this;
   }
   text(t: string, x: number, y: number, size: number, font: Font, color: number[], spacing = 0) {
@@ -135,8 +141,7 @@ export function buildVoucherPdf(v: VoucherPdfData, biz?: any): string {
 
   // ── Left content ───────────────────────────────
   const L = 34;
-  c.text(brand.toUpperCase(), L, H - 56, 26, "HB", GREEN, 1.6);
-  c.text("BEDDING & HOME DECOR", L, H - 76, 7.5, "S", GOLD, 2.4);
+  c.image("Logo", L, H - 76, 250, 250 * LOGO_HEIGHT / LOGO_WIDTH);
 
   c.text("eGIFT CARD", L, H - 118, 27, "H", GREEN, 1.2);
 
@@ -202,13 +207,18 @@ function assemblePdf(content: string): string {
   objs.push(`<< /Type /Catalog /Pages 2 0 R >>`);
   objs.push(`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`);
   objs.push(
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents 4 0 R /Resources << /Font << /S 5 0 R /SB 6 0 R /H 7 0 R /HB 8 0 R >> >> >>`,
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents 4 0 R /Resources << /Font << /S 5 0 R /SB 6 0 R /H 7 0 R /HB 8 0 R >> /XObject << /Logo 9 0 R >> >> >>`,
   );
   objs.push(`<< /Length ${streamBytes.length} >>\nstream\n${stream}\nendstream`);
   objs.push(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>`);
   objs.push(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>`);
   objs.push(`<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>`);
   objs.push(`<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>`);
+  // Written as hex, so the file stays plain text.
+  const logo = Array.from(atob(LOGO_JPEG), (ch) => ch.charCodeAt(0).toString(16).padStart(2, "0")).join("") + ">";
+  objs.push(
+    `<< /Type /XObject /Subtype /Image /Width ${LOGO_WIDTH} /Height ${LOGO_HEIGHT} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length ${logo.length} >>\nstream\n${logo}\nendstream`,
+  );
 
   let pdf = "%PDF-1.4\n";
   const offsets: number[] = [];
