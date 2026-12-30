@@ -16,7 +16,10 @@ const HEADS = ["Product", "Pieces", "Bought at", "Fees", "Duty, levies", "Import
 export const printCosting = (number: string) => printPaper(`${number} costs and prices`);
 
 /** The costs as they go to the printer, never seen on the screen. */
-export function CostingPrint({ shipment, costing: c }: { shipment: Shipment; costing: Costing }) {
+export function CostingPrint({ shipment, costing: c, detailed }: { shipment: Shipment; costing: Costing; detailed: boolean }) {
+  // One column for each tax, the same for all products. The rate of the duty differs by product.
+  const taxes = c.lines[0]?.parts.filter((x) => x.kind !== "fees") ?? [];
+  const taxHeads = taxes.map((x) => `${x.label}${x.key === "duty" || x.rate === null || c.taxes.usesPaid ? "" : ` ${x.rate}%`}${x.kind === "apart" ? ", not in the cost" : ""}`);
   return createPortal(
     <div data-print-paper="" aria-hidden="true" className="hidden text-[12px] text-black print:block">
       <style>{STYLE}</style>
@@ -33,6 +36,19 @@ export function CostingPrint({ shipment, costing: c }: { shipment: Shipment; cos
           ))}
         </tbody>
       </table>
+      {detailed && (
+        <table className="mt-4 w-full border-collapse tabular-nums">
+          <thead><tr>{["Every tax, for one piece", "Bought at", "Fees", ...taxHeads, "Landed cost"].map((h) => <th key={h} className="border-b border-black py-1 pl-2 text-right align-bottom first:pl-0 first:text-left">{h}</th>)}</tr></thead>
+          <tbody>
+            {c.lines.map((l) => (
+              <tr key={l.key}>
+                {[[l.name, l.option].filter(Boolean).join(", "), n(l.each.goods), n(l.each.fees), ...taxes.map((x) => n(l.parts.find((y) => y.key === x.key && y.kind !== "fees")?.amount ?? 0)), n(l.landed)]
+                  .map((x, i) => <td key={i} className="border-b border-neutral-300 py-1.5 pl-2 text-right first:pl-0 first:text-left">{x}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <p className="mt-3">Goods {n(c.totals.goods)}, transport and fees {n(c.totals.fees)}, import duty {n(c.totals.duty)}, levies and processing {n(c.totals.levies)}, import VAT {n(c.totals.vat)}{c.taxes.withholding === "cost" && `, withholding tax ${n(c.totals.withholding)}`}. Whole shipment: Rwf {n(c.totals.all)}.</p>
       <table className="mt-4 w-1/2 border-collapse tabular-nums">
         <thead><tr>{["Customs, calculated", "Counted on", "Rate", "RWF"].map((h) => <th key={h} className="border-b border-black py-1 text-right first:text-left">{h}</th>)}</tr></thead>
