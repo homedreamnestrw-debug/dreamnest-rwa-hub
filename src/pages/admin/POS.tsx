@@ -22,7 +22,7 @@ import {
   Gift, HandCoins, PauseCircle, ListOrdered, Lock, Wallet, List, Columns2, LayoutGrid,
 } from "lucide-react";
 import { format, parseISO } from "date-fns";
-import { shopBlock, totalLines, type Paper } from "@/lib/documentPaper";
+import { receiptLogo, shopBlock, totalLines, type Paper } from "@/lib/documentPaper";
 import { documentPdf, pdfName } from "@/components/admin/documents/documentPdf";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useHideAdminBottomNav } from "@/hooks/useHideAdminBottomNav";
@@ -406,7 +406,7 @@ export default function POS() {
 
   const vatRate = vatPercent(settings) / 100;
   const businessName = settings?.business_name ?? "DreamNest";
-  const receiptLogoUrl = (settings as any)?.receipt_logo_url || settings?.logo_url || "";
+  const { logo: receiptLogoUrl, logoHasName } = receiptLogo(settings);
   const receiptHeader = (settings as any)?.receipt_header || "";
   const receiptFooter = (settings as any)?.receipt_footer || "";
   const sellerName = sellerProfile?.full_name || user?.email || "Staff";
@@ -1112,11 +1112,13 @@ export default function POS() {
     <div className="p-8 max-w-[210mm] mx-auto bg-white text-black text-sm" style={{ fontFamily: "Inter, sans-serif" }}>
       <div className="flex items-start justify-between mb-6">
         <div className="flex items-center gap-4">
-          {receiptLogoUrl && <img src={receiptLogoUrl} alt="Logo" className="h-28 object-contain" />}
-          <div>
-            <h1 className="text-2xl font-bold">{businessName}</h1>
-            {settings?.tagline && <p className="text-gray-500 text-xs">{settings.tagline}</p>}
-          </div>
+          <img src={receiptLogoUrl} alt={businessName} className={logoHasName ? "h-auto w-72 max-w-full" : "h-28 object-contain"} />
+          {!logoHasName && (
+            <div>
+              <h1 className="text-2xl font-bold">{businessName}</h1>
+              {settings?.tagline && <p className="text-gray-500 text-xs">{settings.tagline}</p>}
+            </div>
+          )}
         </div>
         <div className="text-right text-xs text-gray-600">
           {settings?.address && <p>{settings.address}</p>}
@@ -1198,7 +1200,7 @@ export default function POS() {
   const ThermalReceipt = ({ order }: { order: CompletedOrder }) => (
     <div className="p-4 max-w-[300px] mx-auto text-sm">
       <div className="text-center mb-4">
-        {receiptLogoUrl && <img src={receiptLogoUrl} alt="Logo" className="h-20 mx-auto mb-2 object-contain" />}
+        <img src={receiptLogoUrl} alt="" className={logoHasName ? "h-auto w-full mb-2" : "h-20 mx-auto mb-2 object-contain"} />
         <h2 className="font-bold text-lg">{businessName}</h2>
         {settings?.address && <p className="text-xs">{settings.address}, {settings?.city}</p>}
         {settings?.phone && <p className="text-xs">{settings.phone}</p>}
@@ -1868,8 +1870,8 @@ export default function POS() {
               ) : (
                 <div className="space-y-4">
                   <div className="text-center border-b pb-4">
-                    {receiptLogoUrl && <img src={receiptLogoUrl} alt="Logo" className="h-10 mx-auto mb-2 object-contain" />}
-                    <h3 className="font-serif text-xl font-semibold">{businessName}</h3>
+                    <img src={receiptLogoUrl} alt={businessName} className="h-10 mx-auto mb-2 object-contain" />
+                    {!logoHasName && <h3 className="font-serif text-xl font-semibold">{businessName}</h3>}
                     {settings?.address && <p className="text-xs text-muted-foreground">{settings.address}, {settings?.city}</p>}
                     {settings?.phone && <p className="text-xs text-muted-foreground">{settings.phone}</p>}
                     {receiptHeader && <p className="text-xs text-muted-foreground mt-1">{receiptHeader}</p>}
