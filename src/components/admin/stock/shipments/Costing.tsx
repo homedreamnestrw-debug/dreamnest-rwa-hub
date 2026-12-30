@@ -12,6 +12,7 @@ import {
 import { formatRwfPrice } from "@/lib/money";
 import { isOpen, type SupplierOrder } from "@/lib/purchasing";
 import type { Shipment, ShipmentCost } from "@/lib/shipments";
+import { goodsByCode, sortByGoods, TARIFF } from "@/lib/tariff";
 import { stillToDo, useNewProducts } from "@/lib/supplierList";
 import { visibleImages } from "@/lib/utils";
 import { ChipButton } from "../ChipButton";
@@ -77,6 +78,7 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
   const group = (id: string, part: Partial<TaxGroup>) => change({ groups: groups.map((g) => (g.id === id ? { ...g, ...part } : g)), ...("duty" in part && { rates: c.taxes.rates }) });
   const rate = (key: keyof TaxRates) => (settings.rates && key in settings.rates ? settings.rates[key] ?? null : c.taxes.rates[key]);
   const setRate = (key: keyof TaxRates, value: number | null) => change({ rates: { ...c.taxes.rates, ...settings.rates, [key]: value } });
+  const sorted = sortByGoods(c.lines, groups, settings.lines ?? {});
   const addGroup = () => change({ groups: [...groups, { id: crypto.randomUUID(), name: `Group ${groups.length + 1}`, duty: null, margin: groups[0]?.margin ?? null }] });
 
   if (!c.lines.length) return <p className={`${CARD} text-sm text-muted-foreground`}>Add the supplier orders to this shipment first. Their products appear here.</p>;
@@ -121,15 +123,26 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
         <section aria-label="Tax groups" className={`${CARD} space-y-3`}>
           <div>
             <h3 className="font-semibold">Tax groups and margins</h3>
-            <p className="text-sm text-muted-foreground">The import duty follows the HS code of the goods: look it up on <a className="font-medium text-foreground underline underline-offset-4" href="https://rwandatrade.rw/Tariffs?l=en" target="_blank" rel="noreferrer">rwandatrade.rw</a>. The other taxes are added below. Margin is your share of the price before VAT.</p>
+            <p className="text-sm text-muted-foreground">Choose what the goods are and the duty is filled in, from the East African tariff of July 2023. Rwanda can have another rate this year, so check it on <a className="font-medium text-foreground underline underline-offset-4" href="https://rwandatrade.rw/Tariffs?l=en" target="_blank" rel="noreferrer">rwandatrade.rw</a>. The other taxes are added below. Margin is your share of the price before VAT.</p>
           </div>
-          <ul className="space-y-3">
+          {sorted && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2.5 text-sm">
+              <span className="min-w-0 flex-1 basis-52">Goods with another duty need their own group, for example duvets 25% and pillows 35%.</span>
+              <Button size="sm" variant="outline" className="bg-background" onClick={() => change({ ...sorted, rates: c.taxes.rates })}>Sort my products</Button>
+            </div>
+          )}
+          <ul className="divide-y [&>li]:py-4 [&>li:first-child]:pt-0">
             {c.groups.map((g) => {
               const used = c.lines.some((l) => l.group.id === g.id);
               return (
                 <li key={g.id} className="grid grid-cols-[1fr_4.75rem_4.75rem_1.25rem] items-end gap-2 text-sm sm:grid-cols-[1fr_7rem_4.75rem_4.75rem_1.25rem]">
                   <label className="col-span-full min-w-0 sm:col-span-1"><span className="mb-1 block text-xs text-muted-foreground">Group</span><Input aria-label="Name of the group" className="h-11" maxLength={60} value={g.name} onChange={(e) => group(g.id, { name: e.target.value })} /></label>
-                  <label className="min-w-0"><span className="mb-1 block text-xs text-muted-foreground">HS code</span><Input aria-label={`HS code ${g.name}`} className="h-11 px-2" maxLength={20} inputMode="decimal" placeholder="Optional" value={g.hs ?? ""} onChange={(e) => group(g.id, { hs: e.target.value })} /></label>
+                  <select className={`${SELECT} order-first col-span-full h-11 w-full min-w-0`} aria-label={`Kind of goods ${g.name}`} value={goodsByCode(g.hs)?.hs ?? ""}
+                    onChange={(e) => { const goods = goodsByCode(e.target.value); group(g.id, goods ? { hs: goods.hs, duty: goods.duty } : { hs: "" }); }}>
+                    <option value="">What are these goods?</option>
+                    {TARIFF.map((t) => <optgroup key={t.title} label={t.title}>{t.goods.map((x) => <option key={x.id} value={x.hs}>{x.label}, {x.duty}%</option>)}</optgroup>)}
+                  </select>
+                  <label className="min-w-0"><span className="mb-1 block text-xs text-muted-foreground">HS code</span><Input aria-label={`HS code ${g.name}`} className="h-11 px-2" maxLength={20} placeholder="Optional" value={g.hs ?? ""} onChange={(e) => { const goods = goodsByCode(e.target.value); group(g.id, { hs: e.target.value, ...(goods && { duty: goods.duty }) }); }} /></label>
                   <label><span className="mb-1 block text-xs text-muted-foreground">Duty %</span><DecimalBox label={`Duty % ${g.name}`} className="w-full px-1" placeholder="?" value={g.duty} onChange={(duty) => group(g.id, { duty: duty !== null && duty > 300 ? 300 : duty })} /></label>
                   <label><span className="mb-1 block text-xs text-muted-foreground">Margin %</span><DecimalBox label={`Margin % ${g.name}`} className="w-full px-1" placeholder="?" value={g.margin} onChange={(margin) => group(g.id, { margin })} /></label>
                   {!used ? <button type="button" className="mb-3 text-muted-foreground hover:text-destructive" aria-label={`Remove ${g.name}`} onClick={() => change({ groups: groups.filter((x) => x.id !== g.id) })}><X className="h-4 w-4" /></button> : <span />}
