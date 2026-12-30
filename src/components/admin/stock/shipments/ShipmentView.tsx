@@ -41,7 +41,7 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
   const [order, setOrder] = useState<{ id: string; receive?: boolean } | null>(null);
   const [money, setMoney] = useState<{ cost: ShipmentCost | null; part: ShipmentPart } | null>(null);
   const [pricing, setPricing] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [adding, setAdding] = useState<"list" | "hand" | null>(null);
   const cache = useQueryClient();
   const { data: categories = [] } = useQuery({
     queryKey: ["admin-category-names"],
@@ -73,7 +73,7 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
     await refresh();
   };
 
-  if (uploading) return <UploadList shipment={shipment} shipments={data!} data={purchasing.data} categories={categories} onBack={() => setUploading(false)} onSaved={allRefresh} />;
+  if (adding) return <UploadList shipment={shipment} shipments={data!} data={purchasing.data} categories={categories} byHand={adding === "hand"} onBack={() => setAdding(null)} onSaved={allRefresh} />;
   return (
     <div className="space-y-4">
       {back}
@@ -125,9 +125,12 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
       {!pricing && <div className="grid items-start gap-4 lg:grid-cols-[1.35fr_1fr]">
         <div className="space-y-4">
           <section aria-label="Supplier orders" className="rounded-lg border bg-card p-4">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="font-semibold">Supplier orders</h3>
-              {!stepDay(shipment, "in_stock") && <Button size="sm" variant="outline" onClick={() => setUploading(true)}><FileUp className="mr-1.5 h-4 w-4" /> Upload a list</Button>}
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="mr-auto font-semibold">Supplier orders</h3>
+              {!stepDay(shipment, "in_stock") && <>
+                <Button size="sm" variant="outline" onClick={() => setAdding("hand")}><Plus className="mr-1.5 h-4 w-4" /> Add by hand</Button>
+                <Button size="sm" variant="outline" onClick={() => setAdding("list")}><FileUp className="mr-1.5 h-4 w-4" /> Upload a list</Button>
+              </>}
             </div>
             {orders.length ? (
               <ul className="divide-y">
@@ -142,7 +145,7 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
                   </li>
                 ))}
               </ul>
-            ) : <p className="text-sm text-muted-foreground">No orders in it yet. Upload the list of the supplier, or tap Change to add an order you made.</p>}
+            ) : <p className="text-sm text-muted-foreground">No orders in it yet. Add the products by hand or upload the list of the supplier, or tap Change to add an order you made.</p>}
           </section>
 
           <NewProducts shipmentId={id} categories={categories} />
