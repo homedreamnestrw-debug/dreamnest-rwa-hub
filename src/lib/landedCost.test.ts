@@ -49,6 +49,11 @@ describe("landed cost", () => {
     expect(c.totals.fees).toBe(0);
     expect(run({ calculated: true }, paid).totals.duty).toBe(200_000 * 0.35 + 100_000 * 0.25);
     expect(run({ vatInCost: false }).totals.vat).toBe(0);
+    // Only what a person marks among the taxes takes their place. The old choice beside volume and value no longer does.
+    const shop = [cost("Transport to the shop", "landed", 80_000)];
+    expect(run({ fees: { "Transport to the shop": "taxes" } }, shop)).toMatchObject({ taxes: { usesPaid: false }, totals: { fees: 80_000 }, fees: [{ share: "volume" }] });
+    expect(run({ customs: { "Transport to the shop": true } }, shop)).toMatchObject({ taxes: { usesPaid: true, paid: 80_000 }, totals: { fees: 0 } });
+    expect(run({ customs: { "Customs taxes": false } }, paid)).toMatchObject({ taxes: { usesPaid: false }, totals: { fees: 80_000 } });
     expect((["Clearing agent", "Transport to the shop", "Customs taxes", "RRA import VAT"]).map((description) => guessShare({ shipment_part: "landed", description }))).toEqual(["value", "volume", "taxes", "taxes"]);
   });
   it("works out the cargo from the price for one CBM until it is paid, never both", () => {
