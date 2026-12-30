@@ -12,6 +12,7 @@ import {
 import { formatRwfPrice } from "@/lib/money";
 import { isOpen, type SupplierOrder } from "@/lib/purchasing";
 import type { Shipment, ShipmentCost } from "@/lib/shipments";
+import { stillToDo, useNewProducts } from "@/lib/supplierList";
 import { visibleImages } from "@/lib/utils";
 import { ChipButton } from "../ChipButton";
 import { DecimalBox } from "../DecimalBox";
@@ -36,6 +37,7 @@ export function Costing(props: Props) {
 function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }: Props & { data: CostingData; reload: () => Promise<unknown> }) {
   const refresh = useRefreshCosts();
   const keep = useKeepSettings(shipment.id);
+  const pending = useNewProducts(shipment.id);
   const [settings, setSettings] = useState<CostingSettings>(data.settings);
   const [saved, setSaved] = useState<"yes" | "waiting" | "failed">("yes");
   const [approving, setApproving] = useState(false);
@@ -85,9 +87,14 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
   const stop = c.problems[0] ?? (open ? "Receive the orders first" : review.length ? `Decide ${review.length === 1 ? "1 lower price" : `${review.length} lower prices`}` : null);
   const approvedOn = approved && format(new Date(data.approved[0].approved_at), "d MMM yyyy");
 
+  // New products go in the shop with this approval. Without a photo only the POS gets them.
+  const live = (pending.data ?? []).filter((p) => c.lines.some((l) => l.productId === p.id));
+  const noPhoto = live.filter((p) => stillToDo(p).includes("photo"));
+  const several = (x: number, one: string) => `${x} ${one}${x === 1 ? "" : "s"}`;
+
   const approve = async () => {
     const moving = c.lines.filter((l) => l.price !== l.priceNow).length;
-    if (!window.confirm(`Give ${c.lines.length} ${c.lines.length === 1 ? "product its" : "products their"} new cost${moving ? `, and change ${moving} ${moving === 1 ? "price" : "prices"} in the shop` : ""}?`)) return;
+    if (!window.confirm(`Give ${c.lines.length} ${c.lines.length === 1 ? "product its" : "products their"} new cost${moving ? `, and change ${moving} ${moving === 1 ? "price" : "prices"} in the shop` : ""}?${live.length ? ` ${several(live.length, "new product")} will be for sale.` : ""}`)) return;
     setApproving(true);
     let error = await flush();
     if (!error) error = await approveCosts(shipment.id, c.lines);
@@ -251,6 +258,12 @@ function CostingForm({ shipment, orders, costs, onChangeShipment, data, reload }
           ))}
         </div>
         <p className="text-xs text-muted-foreground">Suggested prices include {VAT}% VAT and go up to the next {ROUND_TO}. "You keep" is what is left after VAT and the landed cost.</p>
+        {live.length > 0 && (
+          <div className="rounded-lg bg-muted px-3 py-2.5 text-sm">
+            <p><b>{several(live.length, "new product")}</b> will be for sale when you approve: {live.map((p) => p.name).join(", ")}.</p>
+            {noPhoto.length > 0 && <p className="mt-1 text-amber-900">Without a photo, {noPhoto.map((p) => p.name).join(", ")} will be in the POS but not on the website. Add the photo under Follow first.</p>}
+          </div>
+        )}
         {c.notes.map((x) => <p key={x} className="rounded-lg bg-muted px-3 py-2.5 text-sm">{x}</p>)}
         <div className="flex flex-wrap items-center justify-end gap-3">
           <span aria-live="polite" className="text-sm text-muted-foreground">{saved === "yes" ? "" : saved === "waiting" ? "Saving..." : <button type="button" className="text-destructive underline" onClick={() => change({})}>Not saved, try again</button>}</span>

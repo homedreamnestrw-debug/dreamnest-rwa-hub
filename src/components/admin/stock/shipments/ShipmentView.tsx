@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
-import { ArrowLeft, Check, Paperclip, Pencil, Plus } from "lucide-react";
+import { ArrowLeft, Check, FileUp, Paperclip, Pencil, Plus } from "lucide-react";
 import { kigaliToday } from "@/components/admin/calendar/agenda";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
@@ -12,6 +13,7 @@ import {
   costRate, currencyName, deleteShipment, formatMoney, formatRate, isLate, nextStep, orderAmount, PARTS, piecesOf, reached, stepDay, STEPS, supplierBalance,
   useRefreshShipments, useShipmentCosts, useShipmentFiles, useShipments, type ShipmentCost, type ShipmentPart, type StepKey,
 } from "@/lib/shipments";
+import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { LoadState } from "../LoadState";
 import { OrderDialog } from "../OrderDialog";
@@ -19,8 +21,10 @@ import { ChipButton } from "../ChipButton";
 import { CostDialog } from "./CostDialog";
 import { Costing } from "./Costing";
 import { ShipmentFiles } from "./ShipmentFiles";
+import { NewProducts } from "./NewProducts";
 import { ShipmentForm } from "./ShipmentForm";
 import { StepDialog } from "./StepDialog";
+import { UploadList } from "./UploadList";
 
 const day = (d: string) => format(parseISO(d), "d MMM");
 
@@ -37,6 +41,12 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
   const [order, setOrder] = useState<{ id: string; receive?: boolean } | null>(null);
   const [money, setMoney] = useState<{ cost: ShipmentCost | null; part: ShipmentPart } | null>(null);
   const [pricing, setPricing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const cache = useQueryClient();
+  const { data: categories = [] } = useQuery({
+    queryKey: ["admin-category-names"],
+    queryFn: async () => { const { data, error } = await supabase.from("categories").select("id, name").order("name"); if (error) throw error; return data; },
+  });
   const [payees, setPayees] = useState<string[]>([]);
   useEffect(() => { if (isAdmin) loadPayees().then(setPayees).catch(() => undefined); }, [isAdmin]);
 
@@ -53,7 +63,7 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
   const paid = costs.data ?? [];
   const sum = (part?: ShipmentPart) => paid.filter((c) => !part || c.shipment_part === part).reduce((s, c) => s + Number(c.amount), 0);
   const opened = purchasing.data.orders.find((o) => o.id === order?.id);
-  const allRefresh = async () => { await refresh(); await purchasing.refresh(); };
+  const allRefresh = async () => { await refresh(); await Promise.all([purchasing.refresh(), cache.invalidateQueries({ queryKey: ["admin-new-products"] })]); };
 
   const remove = async () => {
     if (!window.confirm(`Delete ${shipment.shipment_number}? Its supplier orders stay.`)) return;
@@ -63,6 +73,7 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
     await refresh();
   };
 
+  if (uploading) return <UploadList shipment={shipment} shipments={data!} data={purchasing.data} categories={categories} onBack={() => setUploading(false)} onSaved={allRefresh} />;
   return (
     <div className="space-y-4">
       {back}
@@ -114,7 +125,10 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
       {!pricing && <div className="grid items-start gap-4 lg:grid-cols-[1.35fr_1fr]">
         <div className="space-y-4">
           <section aria-label="Supplier orders" className="rounded-lg border bg-card p-4">
-            <h3 className="mb-1 font-semibold">Supplier orders</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold">Supplier orders</h3>
+              {!stepDay(shipment, "in_stock") && <Button size="sm" variant="outline" onClick={() => setUploading(true)}><FileUp className="mr-1.5 h-4 w-4" /> Upload a list</Button>}
+            </div>
             {orders.length ? (
               <ul className="divide-y">
                 {orders.map((o) => (
@@ -128,8 +142,10 @@ export function ShipmentView({ id, onBack }: { id: string; onBack: () => void })
                   </li>
                 ))}
               </ul>
-            ) : <p className="text-sm text-muted-foreground">No orders in it yet. Tap Change to add them.</p>}
+            ) : <p className="text-sm text-muted-foreground">No orders in it yet. Upload the list of the supplier, or tap Change to add an order you made.</p>}
           </section>
+
+          <NewProducts shipmentId={id} categories={categories} />
 
           {isAdmin && (
             <section aria-label="Expenses" className="rounded-lg border bg-card p-4">

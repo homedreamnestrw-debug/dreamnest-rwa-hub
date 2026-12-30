@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
 import { formatRwfPrice } from "@/lib/money";
-import { costOf, itemName, saveOrder, type Purchasing, type SupplierOrder } from "@/lib/purchasing";
+import { costOf, isOpen, itemName, saveOrder, type Purchasing, type SupplierOrder } from "@/lib/purchasing";
 import { CURRENCIES, currencyName, formatMoney, lastRate, rateOf, useShipments } from "@/lib/shipments";
 import { buildStockGroups, filterGroups, type StockLine } from "@/lib/stock";
 import { ChipButton } from "./ChipButton";
@@ -55,7 +55,11 @@ export function OrderForm({ order, data, refresh, onClose }: {
     setRows((old) => old.map((r) => ({ ...r, price: c === "RWF" ? null : lastPrice(r, c) })));
   };
 
-  const groups = useMemo(() => buildStockGroups(data.stock, null).filter((g) => g.product.is_active), [data]);
+  // Products that are being prepared are not active yet, but they are on an open order.
+  const groups = useMemo(() => {
+    const coming = new Set(data.orders.filter(isOpen).flatMap((o) => o.purchase_order_items.map((i) => i.product_id)));
+    return buildStockGroups(data.stock, null).filter((g) => g.product.is_active || coming.has(g.product.id));
+  }, [data]);
   const chosen = new Set(rows.map((r) => r.optionId ?? r.productId));
   const found = search.trim() ? filterGroups(groups, search, new Set()).flatMap((g) => g.lines).filter((l) => !chosen.has(l.key)).slice(0, 15) : [];
   const withOptions = new Set(data.stock.options.map((o) => o.product_id));
