@@ -3,7 +3,8 @@ import { budgetRows, byCategory, isOneMonth, matches, STOCK_PAYMENT, total, type
 
 const expense = (e: Partial<Expense>): Expense => ({
   id: "1", category: "Transport", amount: 8000, description: "Moto delivery", expense_date: "2026-12-28", receipt_url: null, receipt_drive_file_id: null,
-  created_by: null, location_id: null, payment_method: "cash", paid_to: "Rider", created_at: "", updated_at: "", ...e,
+  created_by: null, location_id: null, payment_method: "cash", paid_to: "Rider", created_at: "", updated_at: "",
+  currency: null, foreign_amount: null, own_rate: null, shipment_id: null, shipment_part: null, ...e,
 });
 const rows = [
   expense({}), expense({ category: "Rent", amount: 600_000 }), expense({ amount: 2000 }), expense({ category: STOCK_PAYMENT, amount: 812_000 }),

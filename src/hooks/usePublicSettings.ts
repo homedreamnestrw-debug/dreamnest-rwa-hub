@@ -15,7 +15,7 @@ export async function loadPublicSettings() {
   const { data, error } = await supabase.rpc("get_public_business_settings");
   if (error) throw error;
   const row = data?.[0];
-  return row ? (row as Omit<typeof row, keyof Added> & Added) : null;
+  return row ? (row as unknown as Omit<typeof row, keyof Added> & Added) : null;
 }
 
 export type PublicSettings = NonNullable<Awaited<ReturnType<typeof loadPublicSettings>>>;
