@@ -1052,6 +1052,7 @@ export type Database = {
       document_links: {
         Row: {
           first_opened_at: string | null
+          id: string | null
           invoice_id: string
           last_opened_at: string | null
           reminded_at: string | null
@@ -1060,6 +1061,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           first_opened_at?: string | null
+          id?: string | null
           invoice_id: string
           last_opened_at?: string | null
           reminded_at?: string | null
@@ -1067,6 +1069,7 @@ export type Database = {
         }
         Update: {
           first_opened_at?: string | null
+          id?: string | null
           invoice_id?: string
           last_opened_at?: string | null
           reminded_at?: string | null
